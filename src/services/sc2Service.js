@@ -6,6 +6,7 @@ import {
     SelectionTracker,
 } from '../sc2reader/index.js';
 import { buildActiveProductionIntervals, sumActiveProductionAt } from './sc2Costs.js';
+import { hashReplayBytesSync } from '../wasm/sc2WasmKernel.js';
 
 export const SAMPLE_REPLAYS = [
     { filename: 'Fear and Faith LE.SC2Replay', label: 'Fear and Faith LE (ZvT)' },
@@ -39,16 +40,7 @@ export function slugifyMapName(mapName) {
 }
 
 function shortBufferHash(bytes) {
-    let h1 = 0x811c9dc5;
-    let h2 = 0x811c9dc5;
-    const len = bytes?.length || 0;
-    for (let i = 0; i < len; i++) {
-        h1 ^= bytes[i];
-        h1 = Math.imul(h1, 0x01000193) >>> 0;
-        h2 ^= bytes[len - 1 - i];
-        h2 = Math.imul(h2, 0x01000193) >>> 0;
-    }
-    return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`.slice(0, 12);
+    return hashReplayBytesSync(bytes);
 }
 
 export function normalizeHexColor(raw) {

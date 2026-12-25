@@ -1,6 +1,6 @@
 <script>
 import { h } from 'vue';
-import iconDefs from '../../../pb_public/icons/icons.json';
+import iconDefs from '../../../pb_public/svg/icons.json';
 
 export default {
     name: 'AppIcon',

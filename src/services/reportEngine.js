@@ -79,6 +79,17 @@ function matchesFilterValue(actual, filterSpec) {
     return matcher ? matcher(actual, filterSpec.value) : true;
 }
 
+const CUSTOM_CATEGORIES = new Set(['custom', 'private', 'public']);
+
+function matchesGameTypeFilter(category, gameTypeSpec) {
+    const val = gameTypeSpec?.value;
+    if (!val || val === 'ALL') return true;
+    if (String(val).toLowerCase() === 'custom') {
+        return CUSTOM_CATEGORIES.has(String(category ?? '').toLowerCase());
+    }
+    return matchesFilterValue(category, gameTypeSpec);
+}
+
 export function filterReplayEntries(replays, filters = {}, settings = {}) {
     const accountName = settings.account_name || filters.player_name?.value || 'ALL';
     const ownedAccounts = settings.owned_accounts || [];
@@ -89,7 +100,7 @@ export function filterReplayEntries(replays, filters = {}, settings = {}) {
         if (!primary) continue;
 
         if (!matchesFilterValue(replay.gameType, filters.format)) continue;
-        if (!matchesFilterValue(replay.category, filters.game_type)) continue;
+        if (!matchesGameTypeFilter(replay.category, filters.game_type)) continue;
         if (!matchesFilterValue(primary.race, filters.race)) continue;
         if (!matchesFilterValue(replay.date, filters.replay_date || filters.replay_date_time)) continue;
 

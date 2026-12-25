@@ -125,7 +125,7 @@ const unconfirmedAliases = computed(() => suggestedAliases.value.filter((a) => !
 
 const VALID_RACES = new Set(['ALL', 'Terran', 'Zerg', 'Protoss']);
 const VALID_FORMATS = new Set(['1v1', '2v2', '3v3', '4v4', 'ALL']);
-const VALID_GAME_TYPES = new Set(['ALL', 'AutoMM', 'Ladder', 'Custom']);
+const VALID_GAME_TYPES = new Set(['ALL', 'Ladder', 'Custom']);
 
 function syncFiltersFromRoute(q = route.query) {
     const qAccount = typeof q?.account === 'string' && q.account.trim() ? q.account.trim() : null;
@@ -603,7 +603,20 @@ onMounted(() => {
                         :series-label="widget.label"
                         :chart-type="widget.chartType || 'line'"
                         :wide="widget.size === 'large' || widget.size === 'medium'"
-                    />
+                    >
+                        <template #controls>
+                            <select v-model="widget.groupBy" aria-label="Fullscreen group by" class="select select-bordered select-xs">
+                                <option v-for="g in GROUP_BY_OPTIONS" :key="g.value" :value="g.value">{{ g.label }}</option>
+                            </select>
+                            <select v-model="widget.range" aria-label="Fullscreen chart range" class="select select-bordered select-xs">
+                                <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
+                            </select>
+                            <select v-model="widget.chartType" aria-label="Fullscreen chart type" class="select select-bordered select-xs">
+                                <option value="line">Line</option>
+                                <option value="bar">Bar</option>
+                            </select>
+                        </template>
+                    </TrendLineChart>
                 </div>
             </article>
         </section>
@@ -624,7 +637,18 @@ onMounted(() => {
                 </div>
             </div>
             <div class="p-4">
-                <TrendLineChart :series="mmrComparisonSeries" chart-type="line" wide :height="230" />
+                <TrendLineChart :series="mmrComparisonSeries" title="MMR Comparison" chart-type="line" wide :height="230">
+                    <template #controls>
+                        <select v-model="mmrTrendGroupBy" aria-label="Fullscreen MMR trend group by" class="select select-bordered select-xs">
+                            <option v-for="g in GROUP_BY_OPTIONS.filter((o) => o.value !== 'map_name')" :key="g.value" :value="g.value">
+                                {{ g.label }}
+                            </option>
+                        </select>
+                        <select v-model="mmrTrendRange" aria-label="Fullscreen MMR trend range" class="select select-bordered select-xs">
+                            <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
+                        </select>
+                    </template>
+                </TrendLineChart>
             </div>
         </section>
 
@@ -637,15 +661,22 @@ onMounted(() => {
                 <table class="table table-sm w-full">
                     <thead>
                         <tr class="text-base-content/70 border-b border-base-content/10">
-                            <th>Matchup</th>
-                            <th>Games</th>
-                            <th>Win - Loss</th>
-                            <th>Supply Block Avg</th>
-                            <th>Spending Quotient Avg</th>
-                            <th>Avg Unspent Resources</th>
-                            <th>APM Avg</th>
-                            <th>Opp MMR Avg</th>
-                            <th>Opp MMR Max</th>
+                            <th
+                                v-for="col in [
+                                    'Matchup',
+                                    'Games',
+                                    'Win - Loss',
+                                    'Supply Block Avg',
+                                    'Spending Quotient Avg',
+                                    'Avg Unspent Resources',
+                                    'APM Avg',
+                                    'Opp MMR Avg',
+                                    'Opp MMR Max',
+                                ]"
+                                :key="col"
+                            >
+                                {{ col }}
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
@@ -688,7 +719,24 @@ onMounted(() => {
                     </select>
                 </div>
                 <div class="p-4">
-                    <TrendLineChart :series="sqVsUnspentSeries" chart-type="bar" wide :height="220" />
+                    <TrendLineChart
+                        :series="sqVsUnspentSeries"
+                        title="Spending Quotient vs Unspent"
+                        chart-type="bar"
+                        wide
+                        :height="220"
+                    >
+                        <template #controls>
+                            <select v-model="sqUnspentGroupBy" aria-label="Fullscreen spending group by" class="select select-bordered select-xs">
+                                <option v-for="g in GROUP_BY_OPTIONS.filter((o) => o.value !== 'map_name')" :key="g.value" :value="g.value">
+                                    {{ g.label }}
+                                </option>
+                            </select>
+                            <select v-model="sqUnspentRange" aria-label="Fullscreen spending range" class="select select-bordered select-xs">
+                                <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
+                            </select>
+                        </template>
+                    </TrendLineChart>
                 </div>
             </article>
 

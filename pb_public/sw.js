@@ -18,7 +18,7 @@ function trimCache(cacheName, maxEntries) {
 
 const PRECACHE_ASSETS = [
     '/site.webmanifest',
-    '/icons/favicon.svg',
+    '/svg/favicon.svg',
     '/icons/favicon-32x32.png',
     '/icons/favicon-16x16.png',
     '/icons/apple-touch-icon.png',

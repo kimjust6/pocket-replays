@@ -4,7 +4,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useReplayStore } from '../stores/replays';
 import { DEFAULT_SITE_NAME, useConfigStore } from '../stores/config';
-import { SAMPLE_REPLAYS, formatDuration, loadSampleReplay, parseReplayBuffer } from '../services/sc2Service';
+import { SAMPLE_REPLAYS, formatDuration, loadSampleReplay } from '../services/sc2Service';
+import { parseReplayInBackground } from '../services/replayWorkerClient';
 import { deleteReplayFromDb, fetchUserReplays } from '../services/replayStorageService';
 import { getLeagueTierFromMmr } from '../services/statsPerformance';
 import { useQueryParamString, useQueryParamTab } from '../composables/useQueryParamTab';
@@ -44,6 +45,34 @@ const KIND_BADGE_CLASSES = {
     building: 'badge-info',
     upgrade: 'badge-warning',
 };
+
+const ECONOMY_CHARTS = [
+    { key: 'income', title: 'Collection Rate' },
+    { key: 'unspent', title: 'Unspent Resources' },
+    { key: 'sq', title: 'Spending Quotient' },
+    { key: 'workers', title: 'Workers Active' },
+];
+
+const UNIT_CHARTS = [
+    { key: 'armyValue', title: 'Army Value' },
+    { key: 'foodUsed', title: 'Supply Used' },
+    { key: 'resourcesLost', title: 'Resources Lost' },
+    { key: 'resourcesKilled', title: 'Resources Killed' },
+];
+
+function getPlayerOverviewStats(p) {
+    return [
+        { label: 'Avg APM', value: p.avgApm },
+        { label: 'Avg SPM', value: p.avgSpm ?? 0 },
+        { label: 'Spending Quotient', value: p.spendingQuotient, highlight: true },
+        { label: 'Avg Unspent', value: p.avgUnspentResources },
+        { label: 'Supply Block', value: formatDuration(p.supplyBlockTime) },
+        { label: 'Workers / Killed', value: `${p.workers} / ${p.workersKilled}` },
+        { label: 'Units Produced', value: p.unitsProduced },
+        { label: 'Units Killed', value: p.unitsKilled },
+        { label: 'Commands', value: p.commandStats?.total ?? 0 },
+    ];
+}
 
 const loading = ref(false);
 const errorMessage = ref('');
@@ -148,15 +177,14 @@ function buildTimelineSeries(metricKey) {
 }
 
 const activeTimelineSeries = computed(() => buildTimelineSeries(activeTimelineMetric.value));
-const incomeSeries = computed(() => buildTimelineSeries('income'));
-const unspentSeries = computed(() => buildTimelineSeries('unspent'));
-const sqSeries = computed(() => buildTimelineSeries('sq'));
-const workersSeries = computed(() => buildTimelineSeries('workers'));
 const queuedSeries = computed(() => buildTimelineSeries('queued'));
-const armyValueSeries = computed(() => buildTimelineSeries('armyValue'));
-const supplySeries = computed(() => buildTimelineSeries('foodUsed'));
-const resourcesLostSeries = computed(() => buildTimelineSeries('resourcesLost'));
-const resourcesKilledSeries = computed(() => buildTimelineSeries('resourcesKilled'));
+const chartSeriesByKey = computed(() => {
+    const out = {};
+    for (const c of [...ECONOMY_CHARTS, ...UNIT_CHARTS]) {
+        out[c.key] = buildTimelineSeries(c.key);
+    }
+    return out;
+});
 
 const spawnMarkers = computed(() => {
     const withSpawn = players.value.filter((p) => p.spawn && Number.isFinite(p.spawn.x) && Number.isFinite(p.spawn.y));
@@ -234,7 +262,9 @@ async function hydrateTimelineIfMissing() {
         const res = await fetch(current.downloadUrl);
         if (!res.ok) return;
         const buf = await res.arrayBuffer();
-        const reparsed = parseReplayBuffer(buf, current.filename || 'replay.SC2Replay');
+        const reparsed = await parseReplayInBackground(buf, current.filename || 'replay.SC2Replay', {
+            priority: 10,
+        });
         replayStore.updateReplay({
             ...current,
             players: reparsed.players,
@@ -484,7 +514,17 @@ onMounted(() => {
                     <div v-if="!hasTimelineData" class="py-8 text-center text-sm text-base-content/60">
                         No timeline telemetry available for this replay.
                     </div>
-                    <TrendLineChart v-else :series="activeTimelineSeries" chart-type="line" wide :height="240" />
+                    <TrendLineChart v-else :series="activeTimelineSeries" title="Match timeline" chart-type="line" wide :height="240">
+                        <template #controls>
+                            <select
+                                v-model="activeTimelineMetric"
+                                aria-label="Fullscreen match timeline metric"
+                                class="select select-bordered select-xs"
+                            >
+                                <option v-for="m in TIMELINE_METRICS" :key="m.key" :value="m.key">{{ m.label }}</option>
+                            </select>
+                        </template>
+                    </TrendLineChart>
                 </section>
 
                 <!-- Player Breakdown Cards -->
@@ -509,41 +549,11 @@ onMounted(() => {
                         </div>
 
                         <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-                            <div>
-                                <div class="text-base-content/60">Avg APM</div>
-                                <div class="font-mono text-sm font-semibold">{{ p.avgApm }}</div>
-                            </div>
-                            <div>
-                                <div class="text-base-content/60">Avg SPM</div>
-                                <div class="font-mono text-sm font-semibold">{{ p.avgSpm ?? 0 }}</div>
-                            </div>
-                            <div>
-                                <div class="text-base-content/60">Spending Quotient</div>
-                                <div class="font-mono text-sm font-semibold text-info">{{ p.spendingQuotient }}</div>
-                            </div>
-                            <div>
-                                <div class="text-base-content/60">Avg Unspent</div>
-                                <div class="font-mono text-sm font-semibold">{{ p.avgUnspentResources }}</div>
-                            </div>
-                            <div>
-                                <div class="text-base-content/60">Supply Block</div>
-                                <div class="font-mono text-sm font-semibold">{{ formatDuration(p.supplyBlockTime) }}</div>
-                            </div>
-                            <div>
-                                <div class="text-base-content/60">Workers / Killed</div>
-                                <div class="font-mono text-sm font-semibold">{{ p.workers }} / {{ p.workersKilled }}</div>
-                            </div>
-                            <div>
-                                <div class="text-base-content/60">Units Produced</div>
-                                <div class="font-mono text-sm font-semibold">{{ p.unitsProduced }}</div>
-                            </div>
-                            <div>
-                                <div class="text-base-content/60">Units Killed</div>
-                                <div class="font-mono text-sm font-semibold">{{ p.unitsKilled }}</div>
-                            </div>
-                            <div>
-                                <div class="text-base-content/60">Commands</div>
-                                <div class="font-mono text-sm font-semibold">{{ p.commandStats?.total ?? 0 }}</div>
+                            <div v-for="stat in getPlayerOverviewStats(p)" :key="stat.label">
+                                <div class="text-base-content/60">{{ stat.label }}</div>
+                                <div class="font-mono text-sm font-semibold" :class="{ 'text-info': stat.highlight }">
+                                    {{ stat.value }}
+                                </div>
                             </div>
                         </div>
 
@@ -684,21 +694,13 @@ onMounted(() => {
 
             <!-- TAB: Economy -->
             <div v-else-if="activeTab === 'economy'" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <section class="glass-surface rounded-lg border border-base-content/15 p-4">
-                    <h2 class="text-sm font-semibold text-base-content mb-2">Collection Rate</h2>
-                    <TrendLineChart :series="incomeSeries" chart-type="line" wide :height="220" />
-                </section>
-                <section class="glass-surface rounded-lg border border-base-content/15 p-4">
-                    <h2 class="text-sm font-semibold text-base-content mb-2">Unspent Resources</h2>
-                    <TrendLineChart :series="unspentSeries" chart-type="line" wide :height="220" />
-                </section>
-                <section class="glass-surface rounded-lg border border-base-content/15 p-4">
-                    <h2 class="text-sm font-semibold text-base-content mb-2">Spending Quotient</h2>
-                    <TrendLineChart :series="sqSeries" chart-type="line" wide :height="220" />
-                </section>
-                <section class="glass-surface rounded-lg border border-base-content/15 p-4">
-                    <h2 class="text-sm font-semibold text-base-content mb-2">Workers Active</h2>
-                    <TrendLineChart :series="workersSeries" chart-type="line" wide :height="220" />
+                <section
+                    v-for="chart in ECONOMY_CHARTS"
+                    :key="chart.key"
+                    class="glass-surface rounded-lg border border-base-content/15 p-4"
+                >
+                    <h2 class="text-sm font-semibold text-base-content mb-2">{{ chart.title }}</h2>
+                    <TrendLineChart :series="chartSeriesByKey[chart.key]" chart-type="line" wide :height="220" />
                 </section>
                 <section class="glass-surface rounded-lg border border-base-content/15 p-4 lg:col-span-2">
                     <div class="flex items-baseline justify-between gap-2 mb-2">
@@ -713,21 +715,13 @@ onMounted(() => {
 
             <!-- TAB: Units -->
             <div v-else-if="activeTab === 'units'" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <section class="glass-surface rounded-lg border border-base-content/15 p-4">
-                    <h2 class="text-sm font-semibold text-base-content mb-2">Army Value</h2>
-                    <TrendLineChart :series="armyValueSeries" chart-type="line" wide :height="220" />
-                </section>
-                <section class="glass-surface rounded-lg border border-base-content/15 p-4">
-                    <h2 class="text-sm font-semibold text-base-content mb-2">Supply Used</h2>
-                    <TrendLineChart :series="supplySeries" chart-type="line" wide :height="220" />
-                </section>
-                <section class="glass-surface rounded-lg border border-base-content/15 p-4">
-                    <h2 class="text-sm font-semibold text-base-content mb-2">Resources Lost</h2>
-                    <TrendLineChart :series="resourcesLostSeries" chart-type="line" wide :height="220" />
-                </section>
-                <section class="glass-surface rounded-lg border border-base-content/15 p-4">
-                    <h2 class="text-sm font-semibold text-base-content mb-2">Resources Killed</h2>
-                    <TrendLineChart :series="resourcesKilledSeries" chart-type="line" wide :height="220" />
+                <section
+                    v-for="chart in UNIT_CHARTS"
+                    :key="chart.key"
+                    class="glass-surface rounded-lg border border-base-content/15 p-4"
+                >
+                    <h2 class="text-sm font-semibold text-base-content mb-2">{{ chart.title }}</h2>
+                    <TrendLineChart :series="chartSeriesByKey[chart.key]" chart-type="line" wide :height="220" />
                 </section>
             </div>
 

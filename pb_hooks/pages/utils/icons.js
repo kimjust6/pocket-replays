@@ -1,4 +1,4 @@
-const ICON_DEFS = require("../../../pb_public/icons/icons.json");
+const ICON_DEFS = require("../../../pb_public/svg/icons.json");
 
 function escapeAttr(val) {
     return String(val)
@@ -9,7 +9,7 @@ function escapeAttr(val) {
 }
 
 /**
- * Render an SVG icon from `pb_public/icons/icons.json` for server-side EJS templates.
+ * Render an SVG icon from `pb_public/svg/icons.json` for server-side EJS templates.
  * @param {string} name
  * @param {{ svgId?: string, iconClass?: string }} [opts]
  * @returns {string}

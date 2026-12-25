@@ -16,6 +16,18 @@ const router = useRouter();
 const authStore = useAuthStore();
 const isHidden = ref(false);
 
+const GENERAL_MENU_ITEMS = [
+    { href: '/account/display/1430', label: 'My Profile' },
+    { href: '/account/upload/1430', label: 'Upload Replays' },
+    { href: '/account/download', label: 'Download Application' },
+];
+
+const ELITE_MENU_ITEMS = [
+    { href: '/stats/eliteAnalytics', label: 'Account Reporting' },
+    { href: '/search', label: 'Search' },
+    { href: '/TrainingCenter/display/1430', label: 'Training Center' },
+];
+
 function handleLogout() {
     authStore.logout();
     if (route.path === '/login' || route.path === '/register') return;
@@ -95,13 +107,7 @@ onBeforeUnmount(() => {
                 @mousedown.prevent
                 class="hamburger-btn group flex items-center justify-center w-10 h-10 rounded-xl cursor-pointer bg-transparent text-base-content hover:text-accent focus:outline-none active:scale-95 transition-all duration-200"
             >
-                <svg class="hamburger-svg" viewBox="0 0 32 32" aria-hidden="true">
-                    <path
-                        class="hamburger-line hamburger-line-top-bottom"
-                        d="M27 10 13 10C10.8 10 9 8.2 9 6 9 3.5 10.8 2 13 2 15.2 2 17 3.8 17 6L17 26C17 28.2 18.8 30 21 30 23.2 30 25 28.2 25 26 25 23.8 23.2 22 21 22L7 22"
-                    />
-                    <path class="hamburger-line" d="M7 16 27 16" />
-                </svg>
+                <AppIcon name="hamburger" />
             </label>
         </div>
         <div class="menu menu-horizontal mx-2 flex-1 px-2">
@@ -122,13 +128,7 @@ onBeforeUnmount(() => {
                         class="btn btn-ghost btn-xs sm:btn-sm gap-1 font-medium"
                     >
                         <span>My Account</span>
-                        <svg class="w-3.5 h-3.5 opacity-75" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                            <path
-                                fill-rule="evenodd"
-                                d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
-                                clip-rule="evenodd"
-                            />
-                        </svg>
+                        <AppIcon name="chevron-down" />
                     </button>
                     <ul
                         tabindex="0"
@@ -137,28 +137,18 @@ onBeforeUnmount(() => {
                         <li class="menu-title text-[11px] uppercase tracking-wider text-base-content/60 px-2 py-1">
                             General Features
                         </li>
-                        <li><a href="/account/display/1430" class="no-underline">My Profile</a></li>
-                        <li><a href="/account/upload/1430" class="no-underline">Upload Replays</a></li>
-                        <li><a href="/account/download" class="no-underline">Download Application</a></li>
+                        <li v-for="item in GENERAL_MENU_ITEMS" :key="item.href">
+                            <a :href="item.href" class="no-underline">{{ item.label }}</a>
+                        </li>
                         <li><router-link to="/account/settings/1430" class="no-underline">Settings</router-link></li>
                         <li><button type="button" @click="handleLogout">Sign out</button></li>
                         <li class="my-1 border-t border-base-content/10" role="separator"></li>
                         <li class="menu-title text-[11px] uppercase tracking-wider text-base-content/60 px-2 py-1">
                             Elite Features
                         </li>
-                        <li>
-                            <a href="/stats/eliteAnalytics" target="_blank" rel="noopener noreferrer" class="no-underline">
-                                Account Reporting
-                            </a>
-                        </li>
-                        <li>
-                            <a href="/search" target="_blank" rel="noopener noreferrer" class="no-underline">
-                                Search
-                            </a>
-                        </li>
-                        <li>
-                            <a href="/TrainingCenter/display/1430" target="_blank" rel="noopener noreferrer" class="no-underline">
-                                Training Center
+                        <li v-for="item in ELITE_MENU_ITEMS" :key="item.href">
+                            <a :href="item.href" target="_blank" rel="noopener noreferrer" class="no-underline">
+                                {{ item.label }}
                             </a>
                         </li>
                     </ul>

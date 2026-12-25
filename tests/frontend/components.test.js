@@ -9,7 +9,7 @@ import SiteFooter from '../../src/components/layout/SiteFooter.vue';
 import TrendLineChart from '../../src/components/analytics/TrendLineChart.vue';
 import Sc2AnalyticsView from '../../src/views/Sc2AnalyticsView.vue';
 import { parseReplayBuffer, formatDuration } from '../../src/services/sc2Service';
-import { runReport } from '../../src/services/reportEngine';
+import { filterReplayEntries, runReport } from '../../src/services/reportEngine';
 import { useThemeStore } from '../../src/stores/theme';
 
 function makeTestRouter() {
@@ -142,6 +142,9 @@ describe('SC2 Analytics UI, reportEngine & layout components', () => {
                     { label: '2026-12-21', value: 5 },
                 ],
             },
+            slots: {
+                controls: '<select aria-label="Fullscreen test select"><option value="a">A</option><option value="b">B</option></select>',
+            },
             global: {
                 stubs: { teleport: true },
             },
@@ -153,6 +156,7 @@ describe('SC2 Analytics UI, reportEngine & layout components', () => {
         const dialog = wrapper.find('[role="dialog"]');
         expect(dialog.exists()).toBe(true);
         expect(dialog.find('svg').attributes('viewBox')).toBe('0 0 760 380');
+        expect(dialog.find('select[aria-label="Fullscreen test select"]').exists()).toBe(true);
 
         await dialog.find('button[aria-label="Close enlarged chart"]').trigger('click');
         expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
@@ -248,5 +252,35 @@ describe('SC2 Analytics UI, reportEngine & layout components', () => {
         expect(wrapper.find('select[aria-label="Select replay"]').findAll('option').length).toBe(2);
         expect(wrapper.text()).toContain('Taito Citadel LE');
         expect(wrapper.text()).not.toContain('Seram');
+    });
+
+    it('filters Ladder and Custom game types cleanly', () => {
+        const makeReplay = (id, gameType, category) => ({
+            id,
+            gameType,
+            category,
+            players: [
+                { pid: 1, name: 'MLT', race: 'Terran', raceShort: 'T', result: 'Win' },
+                { pid: 2, name: 'Opp', race: 'Zerg', raceShort: 'Z', result: 'Loss' },
+            ],
+        });
+
+        const list = [
+            makeReplay('1v1-ladder', '1v1', 'Ladder'),
+            makeReplay('1v1-private', '1v1', 'Private'),
+            makeReplay('1v1-custom', '1v1', 'Custom'),
+        ];
+
+        const ladderOnly = filterReplayEntries(list, {
+            format: { logic: 'equal', value: '1v1' },
+            game_type: { logic: 'equal', value: 'Ladder' },
+        });
+        expect(ladderOnly.map((e) => e.replay.id)).toEqual(['1v1-ladder']);
+
+        const customOnly = filterReplayEntries(list, {
+            format: { logic: 'equal', value: '1v1' },
+            game_type: { logic: 'equal', value: 'Custom' },
+        });
+        expect(customOnly.map((e) => e.replay.id)).toEqual(['1v1-private', '1v1-custom']);
     });
 });

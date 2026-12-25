@@ -44,7 +44,9 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
                     const res = await fetch(replay.downloadUrl);
                     if (!res.ok) continue;
                     const buffer = await res.arrayBuffer();
-                    const parsed = await parseReplayInBackground(buffer, replay.filename || 'replay.SC2Replay');
+                    const parsed = await parseReplayInBackground(buffer, replay.filename || 'replay.SC2Replay', {
+                        priority: -1,
+                    });
                     const parsedPlayers = Array.isArray(parsed?.players) ? parsed.players : [];
                     if (parsedPlayers.length === 0) continue;
 
@@ -125,39 +127,44 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
         const job = queueChain.then(async () => {
             let savedCount = 0;
             let skippedCount = 0;
+            const batchHashes = new Set();
             try {
-                for (const file of files) {
-                    try {
-                        const buffer = await file.arrayBuffer();
-                        const hash = await computeReplayHash(buffer);
-                        if (replays.value.some((r) => r.hash && r.hash === hash)) {
-                            skippedCount += 1;
-                            continue;
-                        }
-                        const parsed = await parseReplayInBackground(buffer, file.name);
-                        if (replays.value.some((r) => (r.hash && r.hash === hash) || r.id === parsed.id)) {
-                            skippedCount += 1;
-                            continue;
-                        }
-                        const result = await saveReplayToDb({
-                            userId,
-                            file,
-                            buffer,
-                            parsed,
-                            hash,
-                        });
-                        if (result.duplicate) {
-                            skippedCount += 1;
+                await Promise.all(
+                    files.map(async (file) => {
+                        try {
+                            const buffer = await file.arrayBuffer();
+                            const hash = await computeReplayHash(buffer);
+                            if (batchHashes.has(hash) || replays.value.some((r) => r.hash && r.hash === hash)) {
+                                skippedCount += 1;
+                                return;
+                            }
+                            batchHashes.add(hash);
+
+                            const parsed = await parseReplayInBackground(buffer, file.name);
+                            if (replays.value.some((r) => (r.hash && r.hash === hash) || r.id === parsed.id)) {
+                                skippedCount += 1;
+                                return;
+                            }
+                            const result = await saveReplayToDb({
+                                userId,
+                                file,
+                                buffer,
+                                parsed,
+                                hash,
+                            });
+                            if (result.duplicate) {
+                                skippedCount += 1;
+                                replayStore.addReplay(result.replay);
+                                return;
+                            }
                             replayStore.addReplay(result.replay);
-                            continue;
+                            savedCount += 1;
+                            trackReplayAnalyzed(parsed.mapName, parsed.gameType);
+                        } finally {
+                            backgroundQueueCount.value = Math.max(0, backgroundQueueCount.value - 1);
                         }
-                        replayStore.addReplay(result.replay);
-                        savedCount += 1;
-                        trackReplayAnalyzed(parsed.mapName, parsed.gameType);
-                    } finally {
-                        backgroundQueueCount.value = Math.max(0, backgroundQueueCount.value - 1);
-                    }
-                }
+                    })
+                );
                 if (typeof onReplaysChanged === 'function') onReplaysChanged();
                 if (savedCount > 0) {
                     statusMessage.value = `Saved ${savedCount} replay${savedCount === 1 ? '' : 's'} to your account${skippedCount ? ` (${skippedCount} duplicate skipped)` : ''}.`;

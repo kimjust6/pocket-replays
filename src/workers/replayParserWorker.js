@@ -7,6 +7,7 @@ initWasmKernel();
 self.onmessage = async (event) => {
     const { id, buffer, filename } = event.data || {};
     try {
+        await initWasmKernel();
         const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer || 0);
         const [{ hash: wasmHash, wasm }, parsed] = await Promise.all([
             hashReplayBytesWasm(bytes),

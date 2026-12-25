@@ -6,13 +6,7 @@
         <label for="my-drawer-3" aria-label="Open sidebar menu"
             onmousedown="event.preventDefault()"
             class="hamburger-btn group flex items-center justify-center w-10 h-10 rounded-xl cursor-pointer bg-transparent text-base-content hover:text-accent focus:outline-none active:scale-95 transition-all duration-200">
-            <svg class="hamburger-svg" viewBox="0 0 32 32" aria-hidden="true">
-                <path
-                    class="hamburger-line hamburger-line-top-bottom"
-                    d="M27 10 13 10C10.8 10 9 8.2 9 6 9 3.5 10.8 2 13 2 15.2 2 17 3.8 17 6L17 26C17 28.2 18.8 30 21 30 23.2 30 25 28.2 25 26 25 23.8 23.2 22 21 22L7 22"
-                />
-                <path class="hamburger-line" d="M7 16 27 16" />
-            </svg>
+            <%- include('icon.ejs', { name: 'hamburger' }) %>
         </label>
     </div>
 
@@ -22,25 +16,27 @@
             aria-current="<%= data.currentPath === '/' ? 'page' : 'false' %>">Pocket SC2 Stats</a>
     </div>
     <div class="flex-none flex items-center gap-2 ml-2">
-        <a href="/login" class="btn btn-ghost btn-xs sm:btn-sm no-underline">
-            Log in
-        </a>
-        <a href="/register" class="btn btn-info btn-xs sm:btn-sm no-underline">
-            Create Account
-        </a>
+        <% [
+            { href: '/login', label: 'Log in', variant: 'btn-ghost' },
+            { href: '/register', label: 'Create Account', variant: 'btn-info' },
+        ].forEach(function(link) { %>
+            <a href="<%= link.href %>" class="btn <%= link.variant %> btn-xs sm:btn-sm no-underline">
+                <%= link.label %>
+            </a>
+        <% }); %>
         <button onmousedown="event.preventDefault()" onclick="toggleTheme()" type="button"
             class="flex items-center justify-center group cursor-pointer bg-transparent p-2 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-base-300 transition-all duration-200"
             aria-label="Toggle theme">
-            <%- include('icon.ejs', {
-                name: 'sun',
-                svgId: 'theme-icon-sun',
-                iconClass: `h-5 w-5 fill-transparent stroke-accent group-hover:fill-accent group-hover:scale-110 transition-all duration-200 ${data.theme === 'dark' ? '' : 'hidden'}`
-            }) %>
-            <%- include('icon.ejs', {
-                name: 'moon',
-                svgId: 'theme-icon-moon',
-                iconClass: `h-5 w-5 fill-transparent stroke-accent group-hover:fill-accent group-hover:scale-110 transition-all duration-200 ${data.theme === 'nord' ? '' : 'hidden'}`
-            }) %>
+            <% [
+                { name: 'sun', id: 'theme-icon-sun', activeTheme: 'dark' },
+                { name: 'moon', id: 'theme-icon-moon', activeTheme: 'nord' },
+            ].forEach(function(icon) { %>
+                <%- include('icon.ejs', {
+                    name: icon.name,
+                    svgId: icon.id,
+                    iconClass: `h-5 w-5 fill-transparent stroke-accent group-hover:fill-accent group-hover:scale-110 transition-all duration-200 ${data.theme === icon.activeTheme ? '' : 'hidden'}`
+                }) %>
+            <% }); %>
         </button>
     </div>
 </nav>

@@ -24,6 +24,16 @@ const TIMELINE_METRICS = [
     { key: 'resourcesKilled', label: 'Resources Killed' },
 ];
 
+function commandBreakdownItems(stats) {
+    if (!stats) return [];
+    return [
+        { label: 'Total', value: stats.total },
+        { label: 'Shift-Queued', value: stats.queued },
+        { label: 'Target Point', value: stats.targetPoint },
+        { label: 'Target Unit', value: stats.targetUnit },
+    ];
+}
+
 const activeTab = ref('overview');
 const selectedPlayerIdx = ref(0);
 const buildFilter = ref('all'); // 'all' | 'building' | 'unit' | 'upgrade'
@@ -380,21 +390,13 @@ function kindBadgeClass(kind) {
                                 Command Breakdown
                             </h4>
                             <div v-if="activePlayer?.commandStats" class="grid grid-cols-2 gap-2 text-xs">
-                                <div class="rounded bg-base-200/70 px-2.5 py-1.5 flex justify-between">
-                                    <span class="text-base-content/70">Total</span>
-                                    <span class="font-mono font-bold">{{ activePlayer.commandStats.total }}</span>
-                                </div>
-                                <div class="rounded bg-base-200/70 px-2.5 py-1.5 flex justify-between">
-                                    <span class="text-base-content/70">Shift-Queued</span>
-                                    <span class="font-mono font-bold">{{ activePlayer.commandStats.queued }}</span>
-                                </div>
-                                <div class="rounded bg-base-200/70 px-2.5 py-1.5 flex justify-between">
-                                    <span class="text-base-content/70">Target Point</span>
-                                    <span class="font-mono font-bold">{{ activePlayer.commandStats.targetPoint }}</span>
-                                </div>
-                                <div class="rounded bg-base-200/70 px-2.5 py-1.5 flex justify-between">
-                                    <span class="text-base-content/70">Target Unit</span>
-                                    <span class="font-mono font-bold">{{ activePlayer.commandStats.targetUnit }}</span>
+                                <div
+                                    v-for="item in commandBreakdownItems(activePlayer.commandStats)"
+                                    :key="item.label"
+                                    class="rounded bg-base-200/70 px-2.5 py-1.5 flex justify-between"
+                                >
+                                    <span class="text-base-content/70">{{ item.label }}</span>
+                                    <span class="font-mono font-bold">{{ item.value }}</span>
                                 </div>
                             </div>
                             <div v-if="activePlayer?.commandStats?.topAbilities?.length" class="pt-1">

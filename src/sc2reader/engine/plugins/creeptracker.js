@@ -1,3 +1,5 @@
+import { creepSpreadCountWasm } from '../../../wasm/sc2WasmKernel.js';
+
 const CGU_RADII = {
     CreepTumor: 10,
     Hatchery: 8,
@@ -105,16 +107,25 @@ class CreepCalculator {
         const list = this.creep_gen_units[pid] || [];
         const times = this.creep_gen_units_times[pid] || [];
         for (let i = 0; i < list.length; i++) {
-            const points = new Set();
+            const unitCoords = [];
             for (const [, loc, unitType] of list[i]) {
                 const radius = CGU_RADII[unitType];
                 const imgX = Math.floor(this.map_width - this.transX + this.image_scale * loc[0]);
                 const imgY = Math.floor(this.transY - this.image_scale * loc[1]);
-                for (const [dx, dy] of this.radius_to_coordinates[radius]) {
-                    points.add(`${imgX + dx},${imgY + dy}`);
-                }
+                unitCoords.push([imgX, imgY, radius]);
             }
-            this.creep_spread_by_minute[pid][times[i]] = (points.size / this.mapSize) * 100;
+
+            let count = creepSpreadCountWasm(unitCoords);
+            if (count === null) {
+                const points = new Set();
+                for (const [imgX, imgY, radius] of unitCoords) {
+                    for (const [dx, dy] of this.radius_to_coordinates[radius]) {
+                        points.add(`${imgX + dx},${imgY + dy}`);
+                    }
+                }
+                count = points.size;
+            }
+            this.creep_spread_by_minute[pid][times[i]] = (count / this.mapSize) * 100;
         }
         return this.creep_spread_by_minute[pid];
     }

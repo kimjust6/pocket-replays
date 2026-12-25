@@ -1,5 +1,6 @@
 import { inflateZlib, decompressBzip2 } from './decompress.js';
 import { MPQError } from './exceptions.js';
+import { mpqHashWasm, mpqDecryptWasm } from '../wasm/sc2WasmKernel.js';
 
 const MPQ_FILE_IMPLODE = 0x00000100;
 const MPQ_FILE_COMPRESS = 0x00000200;
@@ -33,6 +34,11 @@ const ENCRYPTION_TABLE = (() => {
 })();
 
 export function mpqHash(str, hashType) {
+    const wasmHash = mpqHashWasm(str, hashType, ENCRYPTION_TABLE);
+    if (wasmHash !== null) {
+        return wasmHash;
+    }
+
     let seed1 = 0x7fed7fed;
     let seed2 = 0xeeeeeeee;
     const upper = str.toUpperCase();
@@ -47,6 +53,11 @@ export function mpqHash(str, hashType) {
 }
 
 export function mpqDecrypt(data, key) {
+    const wasmOut = mpqDecryptWasm(data, key, ENCRYPTION_TABLE);
+    if (wasmOut !== null) {
+        return wasmOut;
+    }
+
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
     const out = new Uint8Array(data.byteLength);
     const outView = new DataView(out.buffer);

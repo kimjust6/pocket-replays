@@ -6,6 +6,7 @@ const DEFAULT_COLORS = ['#4fd1c5', '#a3e635', '#60a5fa', '#f59e0b', '#f472b6'];
 const props = defineProps({
     points: { type: Array, default: () => [] }, // [{ label: string, value: number }]
     seriesLabel: { type: String, default: 'Value' },
+    title: { type: String, default: '' },
     // Optional multi-series: [{ key?: string, label: string, color?: string, points: [{ label, value }] }]
     series: { type: Array, default: null },
     chartType: { type: String, default: 'line' }, // 'line' | 'bar'
@@ -405,12 +406,15 @@ const tooltipEntries = computed(() => {
                 class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
                 role="dialog"
                 aria-modal="true"
-                :aria-label="`${seriesLabel} enlarged chart`"
+                :aria-label="`${title || seriesLabel} enlarged chart`"
                 @click.self="closeEnlarged"
             >
                 <div class="glass-surface w-full max-w-6xl rounded-xl border border-base-content/20 bg-base-200/95 p-5 shadow-2xl space-y-3">
-                    <div class="flex items-center justify-between gap-2 border-b border-base-content/10 pb-2">
-                        <h3 class="text-base font-bold text-base-content">{{ seriesLabel }}</h3>
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-content/10 pb-2">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 class="text-base font-bold text-base-content mr-1">{{ title || seriesLabel }}</h3>
+                            <slot name="controls" />
+                        </div>
                         <button
                             type="button"
                             class="btn btn-ghost btn-xs sm:btn-sm"
