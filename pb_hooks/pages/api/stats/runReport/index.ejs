@@ -1,0 +1,25 @@
+<script server>
+    const { parseRunReportRequest } = require(`${__hooks}/pages/utils/statsReport.js`);
+
+    let payload = {};
+    try {
+        const body = typeof request?.body === "function" ? request.body() : request?.body;
+        const formData = typeof request?.formData === "function" ? request.formData() : null;
+        payload = parseRunReportRequest(body, formData);
+    } catch (err) {
+        response.json(400, { error: "Invalid runReport request payload" });
+        return;
+    }
+
+    response.json(200, {
+        ok: true,
+        request: {
+            metrics: Array.isArray(payload.metrics) ? payload.metrics : [],
+            group_bys: Array.isArray(payload.group_bys) ? payload.group_bys : [],
+            filters: payload.filters || {},
+            order: Array.isArray(payload.order) ? payload.order : [],
+            limit: payload.limit ?? null,
+        },
+        rows: [],
+    });
+</script>

@@ -48,39 +48,77 @@ export {
 export * from './exceptions.js';
 export * from './events/index.js';
 
+export let _defaultFactory = null;
+
+export function setFactory(factory) {
+    _defaultFactory = factory;
+}
+
+export function useDictCache(cacheMaxSize = 0, options = {}) {
+    setFactory(new DictCachedSC2Factory(cacheMaxSize, options));
+}
+
+export function configure(options = {}) {
+    return _defaultFactory.configure(options);
+}
+
+export function reset() {
+    return _defaultFactory.reset();
+}
+
+export function registerPlugin(plugin) {
+    return _defaultFactory.registerPlugin(plugin);
+}
+
 /**
  * Parses a StarCraft II .SC2Replay binary buffer (ArrayBuffer or Uint8Array).
  */
 export function loadReplay(buffer, options = {}) {
-    return new Replay(buffer, options);
+    return _defaultFactory.loadReplay(buffer, options);
+}
+
+export function loadReplays(buffers, options = {}) {
+    return _defaultFactory.loadReplays(buffers, options);
 }
 
 /**
  * Parses a StarCraft II .s2ma map archive.
  */
 export function loadMap(buffer, options = {}) {
-    return new SC2Map(buffer, options);
+    return _defaultFactory.loadMap(buffer, options);
+}
+
+export function loadMaps(buffers, options = {}) {
+    return _defaultFactory.loadMaps(buffers, options);
 }
 
 /**
  * Parses a StarCraft II .s2ml localization XML file.
  */
 export function loadLocalization(input, options = {}) {
-    return new Localization(input, options);
+    return _defaultFactory.loadLocalization(input, options);
+}
+
+export function loadLocalizations(inputs, options = {}) {
+    return _defaultFactory.loadLocalizations(inputs, options);
 }
 
 /**
  * Parses a StarCraft II .s2gs Game Summary file.
  */
 export function loadGameSummary(buffer, options = {}) {
-    return new GameSummary(buffer, options);
+    return _defaultFactory.loadGameSummary(buffer, options);
+}
+
+export function loadGameSummaries(buffers, options = {}) {
+    return _defaultFactory.loadGameSummaries(buffers, options);
 }
 
 /**
  * Parses a StarCraft II MapHeader binary buffer.
  */
 export function loadMapHeader(buffer, options = {}) {
-    return new MapHeader(buffer, options);
+    return _defaultFactory.loadMapHeader(buffer, options);
 }
 
 export class SC2Factory {
@@ -189,3 +227,5 @@ export class DictCachedSC2Factory extends SC2Factory {
         return res;
     }
 }
+
+setFactory(new SC2Factory());

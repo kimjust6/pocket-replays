@@ -12,6 +12,11 @@ import {
     Length,
     SC2Factory,
     DictCachedSC2Factory,
+    configure,
+    reset,
+    useDictCache,
+    setFactory,
+    loadReplays,
     toDict,
 } from '../../../src/sc2reader/index.js';
 
@@ -88,5 +93,15 @@ describe('SC2Factory & DictCachedSC2Factory', () => {
         const a = cached.loadReplay(buf, { filename: 'Fear and Faith LE.SC2Replay' });
         const b = cached.loadReplay(buf, { filename: 'Fear and Faith LE.SC2Replay' });
         expect(b).toBe(a);
+
+        useDictCache(4);
+        const [p1] = loadReplays([buf], { filename: 'Fear and Faith LE.SC2Replay' });
+        const [p2] = loadReplays([buf], { filename: 'Fear and Faith LE.SC2Replay' });
+        expect(p2).toBe(p1);
+
+        configure({ load_level: 1 });
+        expect(p1.load_level).toBe(4);
+        reset();
+        setFactory(new SC2Factory());
     });
 });

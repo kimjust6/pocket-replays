@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.2",
   "scripts": {
-    "dev": "concurrently \"VITE_DEV=true vite\" \"VITE_DEV=true pocketbase serve --dir=pb_data --dev\"",
+    "dev": "node scripts/dev.mjs",
     "start": "npm run build && pocketbase serve --dir=pb_data --dev",
     "wsl": "wsl bash -c \"set -a && source .env && set +a && npm run dev\"",
     "build": "vite build",
