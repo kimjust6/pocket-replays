@@ -1,33 +1,81 @@
 <script setup>
 import { computed, ref } from 'vue';
 
+const DEFAULT_COLORS = ['#4fd1c5', '#a3e635', '#60a5fa', '#f59e0b', '#f472b6'];
+
 const props = defineProps({
     points: { type: Array, default: () => [] }, // [{ label: string, value: number }]
     seriesLabel: { type: String, default: 'Value' },
-    height: { type: Number, default: 210 },
+    // Optional multi-series: [{ key?: string, label: string, color?: string, points: [{ label, value }] }]
+    series: { type: Array, default: null },
+    chartType: { type: String, default: 'line' }, // 'line' | 'bar'
+    height: { type: Number, default: 220 },
+    wide: { type: Boolean, default: false },
 });
 
 const hoveredIndex = ref(null);
 
-const width = 420;
-const padLeft = 46;
-const padRight = 18;
+const width = computed(() => (props.wide ? 760 : 420));
+const padLeft = 50;
+const padRight = 20;
 const padTop = 18;
 const padBottom = 52;
-const plotW = width - padLeft - padRight;
+const plotW = computed(() => width.value - padLeft - padRight);
 const plotH = computed(() => props.height - padTop - padBottom);
 
+const normalizedSeries = computed(() => {
+    if (Array.isArray(props.series) && props.series.length > 0) {
+        return props.series.map((s, idx) => ({
+            key: s.key || `series-${idx}`,
+            label: s.label || `Series ${idx + 1}`,
+            color: s.color || DEFAULT_COLORS[idx % DEFAULT_COLORS.length],
+            points: Array.isArray(s.points) ? s.points : [],
+        }));
+    }
+    return [
+        {
+            key: 'primary',
+            label: props.seriesLabel,
+            color: DEFAULT_COLORS[0],
+            points: Array.isArray(props.points) ? props.points : [],
+        },
+    ];
+});
+
+const categories = computed(() => {
+    const labels = [];
+    const seen = new Set();
+    for (const s of normalizedSeries.value) {
+        for (const p of s.points) {
+            const lbl = String(p.label ?? '');
+            if (!seen.has(lbl)) {
+                seen.add(lbl);
+                labels.push(lbl);
+            }
+        }
+    }
+    return labels;
+});
+
 const yBounds = computed(() => {
-    const vals = props.points.map((p) => Number(p.value) || 0);
+    const vals = [];
+    for (const s of normalizedSeries.value) {
+        for (const p of s.points) {
+            const v = Number(p.value);
+            if (Number.isFinite(v)) vals.push(v);
+        }
+    }
     if (vals.length === 0) return { min: 0, max: 10, ticks: [0, 2, 4, 6, 8, 10] };
-    let min = Math.min(...vals);
+
+    let min = props.chartType === 'bar' ? 0 : Math.min(...vals);
     let max = Math.max(...vals);
+
     if (min === max) {
-        min = Math.max(0, min - 1);
+        min = props.chartType === 'bar' ? 0 : Math.max(0, min - 1);
         max = max + 1;
     } else {
         const pad = (max - min) * 0.12;
-        min = Math.max(0, Math.floor((min - pad) * 10) / 10);
+        min = props.chartType === 'bar' ? 0 : Math.max(0, Math.floor((min - pad) * 10) / 10);
         max = Math.ceil((max + pad) * 10) / 10;
     }
     const steps = 5;
@@ -39,15 +87,35 @@ const yBounds = computed(() => {
     return { min, max, ticks };
 });
 
-const coords = computed(() => {
-    const pts = props.points;
-    if (pts.length === 0) return [];
+function yForValue(val) {
     const { min, max } = yBounds.value;
     const span = max - min || 1;
-    return pts.map((p, idx) => {
-        const x = pts.length === 1 ? padLeft + plotW / 2 : padLeft + (idx / (pts.length - 1)) * plotW;
-        const y = padTop + plotH.value - ((Number(p.value) - min) / span) * plotH.value;
-        return { x, y, label: p.label, value: p.value };
+    return padTop + plotH.value - ((Number(val) - min) / span) * plotH.value;
+}
+
+function xForCategory(idx) {
+    const count = categories.value.length;
+    if (props.chartType === 'bar') {
+        const slotW = plotW.value / Math.max(1, count);
+        return padLeft + slotW * idx + slotW / 2;
+    }
+    return count <= 1 ? padLeft + plotW.value / 2 : padLeft + (idx / (count - 1)) * plotW.value;
+}
+
+const seriesCoords = computed(() => {
+    const cats = categories.value;
+    return normalizedSeries.value.map((s) => {
+        const valueMap = new Map(s.points.map((p) => [String(p.label ?? ''), Number(p.value) || 0]));
+        const coords = cats.map((lbl, idx) => {
+            const val = valueMap.get(lbl) ?? 0;
+            return {
+                x: xForCategory(idx),
+                y: yForValue(val),
+                label: lbl,
+                value: val,
+            };
+        });
+        return { ...s, coords };
     });
 });
 
@@ -64,18 +132,30 @@ function buildSmoothPath(pts) {
     return d;
 }
 
-const linePath = computed(() => buildSmoothPath(coords.value));
+const barGeometry = computed(() => {
+    const count = Math.max(1, categories.value.length);
+    const sCount = Math.max(1, normalizedSeries.value.length);
+    const slotW = plotW.value / count;
+    const groupW = Math.min(slotW * 0.72, sCount * 42);
+    const barW = Math.max(10, Math.min(38, (groupW - (sCount - 1) * 4) / sCount));
+    const totalGroupW = sCount * barW + (sCount - 1) * 4;
+    const baselineY = yForValue(yBounds.value.min);
+    return { barW, totalGroupW, baselineY };
+});
 
-function yForTick(val) {
-    const { min, max } = yBounds.value;
-    const span = max - min || 1;
-    return padTop + plotH.value - ((val - min) / span) * plotH.value;
-}
+const tooltipEntries = computed(() => {
+    if (hoveredIndex.value === null) return [];
+    return seriesCoords.value.map((s) => ({
+        label: s.label,
+        color: s.color,
+        value: s.coords[hoveredIndex.value]?.value ?? 0,
+    }));
+});
 </script>
 
 <template>
     <div class="w-full select-none">
-        <div v-if="points.length === 0" class="flex h-48 items-center justify-center text-sm text-base-content/50">
+        <div v-if="categories.length === 0" class="flex h-48 items-center justify-center text-sm text-base-content/50">
             No data for selected filters
         </div>
         <div v-else class="relative">
@@ -85,14 +165,14 @@ function yForTick(val) {
                     <line
                         :x1="padLeft"
                         :x2="width - padRight"
-                        :y1="yForTick(tick)"
-                        :y2="yForTick(tick)"
+                        :y1="yForValue(tick)"
+                        :y2="yForValue(tick)"
                         class="stroke-base-content/15"
                         stroke-width="1"
                     />
                     <text
                         :x="padLeft - 8"
-                        :y="yForTick(tick) + 3.5"
+                        :y="yForValue(tick) + 3.5"
                         text-anchor="end"
                         class="fill-base-content/60 text-[10px]"
                     >
@@ -101,66 +181,98 @@ function yForTick(val) {
                 </g>
 
                 <!-- X Axis Labels -->
-                <g v-for="(pt, idx) in coords" :key="pt.label + idx">
+                <g v-for="(lbl, idx) in categories" :key="lbl + idx">
                     <text
-                        :x="pt.x"
+                        :x="xForCategory(idx)"
                         :y="height - padBottom + 14"
-                        text-anchor="end"
-                        :transform="`rotate(-35 ${pt.x} ${height - padBottom + 14})`"
+                        :text-anchor="chartType === 'bar' && categories.length <= 6 ? 'middle' : 'end'"
+                        :transform="chartType === 'bar' && categories.length <= 6 ? undefined : `rotate(-35 ${xForCategory(idx)} ${height - padBottom + 14})`"
                         class="fill-base-content/60 text-[10px]"
                     >
-                        {{ pt.label }}
+                        {{ lbl }}
                     </text>
                 </g>
 
-                <!-- Smooth Line -->
-                <path
-                    :d="linePath"
-                    fill="none"
-                    stroke="#4fd1c5"
-                    stroke-width="2.5"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                />
+                <!-- Bar Chart Mode -->
+                <template v-if="chartType === 'bar'">
+                    <g v-for="(lbl, catIdx) in categories" :key="'bar-cat-' + catIdx">
+                        <rect
+                            v-for="(s, sIdx) in seriesCoords"
+                            :key="s.key + '-' + catIdx"
+                            :x="xForCategory(catIdx) - barGeometry.totalGroupW / 2 + sIdx * (barGeometry.barW + 4)"
+                            :y="s.coords[catIdx].y"
+                            :width="barGeometry.barW"
+                            :height="Math.max(1, barGeometry.baselineY - s.coords[catIdx].y)"
+                            :fill="s.color"
+                            rx="2"
+                            class="cursor-pointer transition-opacity"
+                            :class="hoveredIndex !== null && hoveredIndex !== catIdx ? 'opacity-60' : 'opacity-95'"
+                            @mouseenter="hoveredIndex = catIdx"
+                            @mouseleave="hoveredIndex = null"
+                        />
+                    </g>
+                </template>
 
-                <!-- Interactive Points -->
-                <g v-for="(pt, idx) in coords" :key="'dot-' + idx">
-                    <circle
-                        :cx="pt.x"
-                        :cy="pt.y"
-                        :r="hoveredIndex === idx ? 5 : 3"
-                        fill="#4fd1c5"
-                        class="cursor-pointer transition-all"
-                        @mouseenter="hoveredIndex = idx"
-                        @mouseleave="hoveredIndex = null"
-                    />
-                </g>
+                <!-- Line Chart Mode -->
+                <template v-else>
+                    <g v-for="s in seriesCoords" :key="'line-' + s.key">
+                        <path
+                            :d="buildSmoothPath(s.coords)"
+                            fill="none"
+                            :stroke="s.color"
+                            stroke-width="2.5"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        />
+                        <circle
+                            v-for="(pt, idx) in s.coords"
+                            :key="s.key + '-dot-' + idx"
+                            :cx="pt.x"
+                            :cy="pt.y"
+                            :r="hoveredIndex === idx ? 5 : 3"
+                            :fill="s.color"
+                            class="cursor-pointer transition-all"
+                            @mouseenter="hoveredIndex = idx"
+                            @mouseleave="hoveredIndex = null"
+                        />
+                    </g>
+                </template>
 
                 <!-- Hover Tooltip -->
-                <g v-if="hoveredIndex !== null && coords[hoveredIndex]">
+                <g v-if="hoveredIndex !== null && categories[hoveredIndex] !== undefined">
                     <rect
-                        :x="Math.min(width - 110, Math.max(padLeft, coords[hoveredIndex].x - 48))"
-                        :y="Math.max(2, coords[hoveredIndex].y - 32)"
-                        width="96"
-                        height="24"
+                        :x="Math.min(width - 154, Math.max(padLeft, xForCategory(hoveredIndex) - 74))"
+                        :y="4"
+                        width="148"
+                        :height="20 + tooltipEntries.length * 14"
                         rx="4"
                         class="fill-base-300 stroke-base-content/20"
                     />
                     <text
-                        :x="Math.min(width - 62, Math.max(padLeft + 48, coords[hoveredIndex].x))"
-                        :y="Math.max(17, coords[hoveredIndex].y - 17)"
-                        text-anchor="middle"
+                        :x="Math.min(width - 146, Math.max(padLeft + 8, xForCategory(hoveredIndex) - 66))"
+                        y="18"
                         class="fill-base-content text-[10px] font-semibold"
                     >
-                        {{ coords[hoveredIndex].label }}: {{ coords[hoveredIndex].value }}
+                        {{ categories[hoveredIndex] }}
+                    </text>
+                    <text
+                        v-for="(entry, eIdx) in tooltipEntries"
+                        :key="entry.label"
+                        :x="Math.min(width - 146, Math.max(padLeft + 8, xForCategory(hoveredIndex) - 66))"
+                        :y="32 + eIdx * 14"
+                        class="fill-base-content/85 text-[10px]"
+                    >
+                        {{ entry.label }}: {{ entry.value }}
                     </text>
                 </g>
             </svg>
 
             <!-- Legend -->
-            <div class="mt-1 flex items-center justify-center gap-2 text-xs text-base-content/75">
-                <span class="inline-block h-2.5 w-2.5 rounded-full bg-[#4fd1c5]"></span>
-                <span>{{ seriesLabel }}</span>
+            <div class="mt-1 flex flex-wrap items-center justify-center gap-4 text-xs text-base-content/75">
+                <span v-for="s in seriesCoords" :key="'leg-' + s.key" class="inline-flex items-center gap-1.5">
+                    <span class="inline-block h-2.5 w-2.5 rounded-full" :style="{ backgroundColor: s.color }"></span>
+                    <span>{{ s.label }}</span>
+                </span>
             </div>
         </div>
     </div>

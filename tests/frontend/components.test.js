@@ -16,6 +16,8 @@ function makeTestRouter() {
         history: createMemoryHistory(),
         routes: [
             { path: '/', component: { template: '<div />' } },
+            { path: '/login', component: { template: '<div />' } },
+            { path: '/register', component: { template: '<div />' } },
             { path: '/faq', component: { template: '<div />' } },
         ],
     });

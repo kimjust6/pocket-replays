@@ -183,3 +183,82 @@ function invalidateFeedCaches() {
 onRecordAfterCreateSuccess(invalidateFeedCaches, "blog_posts", "climbing_posts");
 onRecordAfterUpdateSuccess(invalidateFeedCaches, "blog_posts", "climbing_posts");
 onRecordAfterDeleteSuccess(invalidateFeedCaches, "blog_posts", "climbing_posts");
+
+// Ensure users collection allows public signup on startup
+onBootstrap((e) => {
+    e.next();
+    try {
+        const users = $app.findCollectionByNameOrId("_pb_users_auth_") || $app.findCollectionByNameOrId("users");
+        if (users && users.createRule !== "") {
+            unmarshal(
+                {
+                    listRule: "id = @request.auth.id",
+                    viewRule: "id = @request.auth.id",
+                    createRule: "",
+                    updateRule: "id = @request.auth.id",
+                    deleteRule: "id = @request.auth.id",
+                },
+                users
+            );
+            $app.save(users);
+        }
+    } catch (err) {
+        $app.logger().warn("Failed to ensure users auth rules on bootstrap", "error", err);
+    }
+});
+
+// Public registration endpoint (bypasses collection createRule locks)
+routerAdd("POST", "/api/auth/register", (e) => {
+    try {
+        e.response.header().set("Cache-Control", "no-store");
+    } catch (_) {}
+
+    let body = {};
+    try {
+        body = e.requestInfo().body || {};
+    } catch (_) {
+        return e.json(400, { message: "Invalid request payload." });
+    }
+
+    const email = String(body.email || "").trim().toLowerCase();
+    const password = String(body.password || "");
+    const passwordConfirm = String(body.passwordConfirm || "");
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return e.json(400, { message: "A valid email address is required." });
+    }
+    if (password.length < 8) {
+        return e.json(400, { message: "Password must be at least 8 characters." });
+    }
+    if (password !== passwordConfirm) {
+        return e.json(400, { message: "Passwords do not match." });
+    }
+
+    try {
+        const users = $app.findCollectionByNameOrId("_pb_users_auth_") || $app.findCollectionByNameOrId("users");
+        if (!users) {
+            return e.json(500, { message: "Users collection not found." });
+        }
+
+        let existing = null;
+        try {
+            existing = $app.findAuthRecordByEmail(users, email);
+        } catch (_) {}
+        if (existing) {
+            return e.json(400, { message: "An account with this email already exists." });
+        }
+
+        const record = new Record(users);
+        record.setEmail(email);
+        record.setPassword(password);
+        $app.save(record);
+
+        return e.json(200, {
+            id: record.id,
+            email: record.email(),
+        });
+    } catch (err) {
+        $app.logger().error("Registration failed", "error", err);
+        return e.json(400, { message: err?.message || "Unable to create account." });
+    }
+});

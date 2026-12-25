@@ -6,9 +6,11 @@ import SiteFooter from './components/layout/SiteFooter.vue';
 import { drawerOpen } from './router';
 import { useConfigStore } from './stores/config';
 import { useThemeStore } from './stores/theme';
+import { useAuthStore } from './stores/auth';
 
 const configStore = useConfigStore();
 const themeStore = useThemeStore();
+const authStore = useAuthStore();
 
 function handleThemeEvent(evt) {
     themeStore.syncFromDom(evt);
@@ -17,6 +19,7 @@ function handleThemeEvent(evt) {
 onMounted(() => {
     window.addEventListener('pageshow', handleThemeEvent);
     window.addEventListener('theme-change', handleThemeEvent);
+    authStore.refreshAuth();
 });
 
 onBeforeUnmount(() => {

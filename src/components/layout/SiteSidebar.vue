@@ -1,9 +1,20 @@
 <script setup>
+import { useRouter } from 'vue-router';
+import { useAuthStore } from '../../stores/auth';
+
 defineProps({
     navigation: { type: Array, default: () => [] },
 });
 
-defineEmits(['close']);
+const emit = defineEmits(['close']);
+const router = useRouter();
+const authStore = useAuthStore();
+
+function handleLogout() {
+    authStore.logout();
+    emit('close');
+    router.push('/');
+}
 </script>
 
 <template>
@@ -52,6 +63,36 @@ defineEmits(['close']);
                     </router-link>
                 </li>
             </ul>
+            <div class="mt-auto pt-3 border-t border-base-content/10 flex flex-col gap-2">
+                <template v-if="authStore.isAuthenticated">
+                    <div class="px-3 py-1 text-xs text-base-content/70 truncate">
+                        Signed in as <span class="font-semibold text-base-content">{{ authStore.displayName }}</span>
+                    </div>
+                    <button
+                        type="button"
+                        class="btn btn-outline btn-sm w-full"
+                        @click="handleLogout"
+                    >
+                        Log out
+                    </button>
+                </template>
+                <template v-else>
+                    <router-link
+                        to="/login"
+                        @click="$emit('close')"
+                        class="btn btn-ghost btn-sm w-full no-underline"
+                    >
+                        Log in
+                    </router-link>
+                    <router-link
+                        to="/register"
+                        @click="$emit('close')"
+                        class="btn btn-info btn-sm w-full no-underline"
+                    >
+                        Create Account
+                    </router-link>
+                </template>
+            </div>
         </nav>
     </div>
 </template>

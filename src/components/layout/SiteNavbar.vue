@@ -1,6 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
+import { useAuthStore } from '../../stores/auth';
 import AppIcon from './AppIcon.vue';
 
 defineProps({
@@ -11,7 +12,15 @@ defineProps({
 defineEmits(['toggle-theme']);
 
 const route = useRoute();
+const router = useRouter();
+const authStore = useAuthStore();
 const isHidden = ref(false);
+
+function handleLogout() {
+    authStore.logout();
+    if (route.path === '/login' || route.path === '/register') return;
+    router.push('/');
+}
 let lastScrollY = 0;
 let ticking = false;
 
@@ -116,7 +125,27 @@ onBeforeUnmount(() => {
                 {{ item.title }}
             </router-link>
         </div>
-        <div class="flex-none ml-2">
+        <div class="flex-none flex items-center gap-2 ml-2">
+            <template v-if="authStore.isAuthenticated">
+                <span class="hidden sm:inline-block text-xs font-medium text-base-content/80 px-2 py-1 rounded-lg bg-base-content/10">
+                    {{ authStore.displayName }}
+                </span>
+                <button
+                    type="button"
+                    class="btn btn-ghost btn-xs sm:btn-sm"
+                    @click="handleLogout"
+                >
+                    Log out
+                </button>
+            </template>
+            <template v-else>
+                <router-link to="/login" class="btn btn-ghost btn-xs sm:btn-sm no-underline">
+                    Log in
+                </router-link>
+                <router-link to="/register" class="btn btn-info btn-xs sm:btn-sm no-underline">
+                    Create Account
+                </router-link>
+            </template>
             <button
                 @mousedown.prevent
                 @click="$emit('toggle-theme')"

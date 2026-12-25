@@ -4,6 +4,7 @@ import { useConfigStore } from '../stores/config';
 import { trackPageView } from '../services/analyticsService';
 
 const Sc2AnalyticsView = () => import('../views/Sc2AnalyticsView.vue');
+const AuthView = () => import('../views/AuthView.vue');
 const StaticPageView = () => import('../views/StaticPageView.vue');
 const NotFoundView = () => import('../views/NotFoundView.vue');
 
@@ -30,6 +31,20 @@ export function createAppRouter() {
             name: 'home',
             component: Sc2AnalyticsView,
             meta: { title: `${configStore.siteName} | StarCraft II Replay Analytics` },
+        },
+        {
+            path: '/login',
+            name: 'login',
+            component: AuthView,
+            props: { mode: 'login' },
+            meta: { title: `Log In | ${configStore.siteName}` },
+        },
+        {
+            path: '/register',
+            name: 'register',
+            component: AuthView,
+            props: { mode: 'register' },
+            meta: { title: `Create Account | ${configStore.siteName}` },
         },
         ...staticRoutes,
         {

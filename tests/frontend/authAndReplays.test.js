@@ -1,0 +1,204 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { mount, flushPromises } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { createRouter, createMemoryHistory } from 'vue-router';
+
+const mockUsersCollection = {
+    authWithPassword: vi.fn(),
+    create: vi.fn(),
+    authRefresh: vi.fn(),
+};
+
+const mockReplaysCollection = {
+    getFullList: vi.fn(),
+    create: vi.fn(),
+    delete: vi.fn(),
+};
+
+const mockListeners = [];
+
+vi.mock('../../src/services/pbClient', () => {
+    const authStore = {
+        record: null,
+        isValid: false,
+        onChange(cb) {
+            mockListeners.push(cb);
+            return () => {};
+        },
+        clear() {
+            authStore.record = null;
+            authStore.isValid = false;
+            mockListeners.forEach((cb) => cb('', null));
+        },
+    };
+    const pb = {
+        authStore,
+        collection(name) {
+            if (name === 'users') return mockUsersCollection;
+            if (name === 'replays') return mockReplaysCollection;
+            throw new Error(`Unexpected collection ${name}`);
+        },
+        files: {
+            getURL(record, filename) {
+                return `/api/files/replays/${record.id}/${filename}`;
+            },
+        },
+    };
+    return { pb, default: pb };
+});
+
+import { pb } from '../../src/services/pbClient';
+import { useAuthStore } from '../../src/stores/auth';
+import {
+    fetchUserReplays,
+    saveReplayToDb,
+    deleteReplayFromDb,
+    mapRecordToReplay,
+} from '../../src/services/replayStorageService';
+import AuthView from '../../src/views/AuthView.vue';
+
+function makeAuthRouter() {
+    return createRouter({
+        history: createMemoryHistory(),
+        routes: [
+            { path: '/', component: { template: '<div>Home</div>' } },
+            { path: '/login', component: AuthView, props: { mode: 'login' } },
+            { path: '/register', component: AuthView, props: { mode: 'register' } },
+        ],
+    });
+}
+
+describe('Auth Store, AuthView, and Replay DB Storage', () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        pb.authStore.clear();
+        vi.clearAllMocks();
+    });
+
+    it('registers a user with email and password, logs them in automatically, and supports logout', async () => {
+        const fakeUser = { id: 'usr_123', email: 'player@example.com' };
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => fakeUser,
+        });
+        mockUsersCollection.authWithPassword.mockImplementation(async () => {
+            pb.authStore.record = fakeUser;
+            pb.authStore.isValid = true;
+            return { token: 'tok', record: fakeUser };
+        });
+
+        const authStore = useAuthStore();
+        expect(authStore.isAuthenticated).toBe(false);
+
+        await authStore.register({
+            email: 'player@example.com',
+            password: 'password123',
+            passwordConfirm: 'password123',
+        });
+
+        expect(fetchSpy).toHaveBeenCalledWith(
+            '/api/auth/register',
+            expect.objectContaining({
+                method: 'POST',
+            })
+        );
+        expect(mockUsersCollection.authWithPassword).toHaveBeenCalledWith('player@example.com', 'password123');
+        expect(authStore.isAuthenticated).toBe(true);
+        expect(authStore.displayName).toBe('player@example.com');
+        fetchSpy.mockRestore();
+
+        authStore.logout();
+        expect(authStore.isAuthenticated).toBe(false);
+        expect(authStore.user).toBeNull();
+    });
+
+    it('saves, fetches, and deletes replays in PocketBase DB', async () => {
+        const parsed = {
+            id: 'test.SC2Replay-98745-2026-01-01T00:00:00.000Z',
+            filename: 'test.SC2Replay',
+            mapName: 'Old Sun Temple LE',
+            expansion: 'LotV',
+            releaseString: '5.0.17.98745',
+            build: 98745,
+            gameType: '1v1',
+            category: 'Ladder',
+            region: 'US',
+            durationSeconds: 600,
+            lengthText: '10:00',
+            date: '2026-01-01T00:00:00.000Z',
+            dateDay: '2026-01-01',
+            players: [{ pid: 1, name: 'MLT', raceShort: 'T', result: 'Win' }],
+            eventCounts: { total: 100, game: 80, tracker: 15, message: 5 },
+            messages: [],
+        };
+
+        const fakeRecord = {
+            id: 'rep_1',
+            replayKey: parsed.id,
+            filename: 'test.SC2Replay',
+            replayFile: 'test_abc123.SC2Replay',
+            mapName: 'Old Sun Temple LE',
+            parsedData: parsed,
+        };
+
+        mockReplaysCollection.create.mockResolvedValue(fakeRecord);
+        mockReplaysCollection.getFullList.mockResolvedValue([fakeRecord]);
+        mockReplaysCollection.delete.mockResolvedValue(true);
+
+        const fakeFile = new File(['SC2'], 'test.SC2Replay', { type: 'application/octet-stream' });
+        const saved = await saveReplayToDb({ userId: 'usr_123', file: fakeFile, parsed });
+
+        expect(mockReplaysCollection.create).toHaveBeenCalledTimes(1);
+        const formDataArg = mockReplaysCollection.create.mock.calls[0][0];
+        expect(formDataArg instanceof FormData).toBe(true);
+        expect(formDataArg.get('user')).toBe('usr_123');
+        expect(formDataArg.get('mapName')).toBe('Old Sun Temple LE');
+        expect(saved.dbId).toBe('rep_1');
+        expect(saved.downloadUrl).toBe('/api/files/replays/rep_1/test_abc123.SC2Replay');
+
+        const fetched = await fetchUserReplays();
+        expect(fetched).toHaveLength(1);
+        expect(fetched[0].mapName).toBe('Old Sun Temple LE');
+
+        await deleteReplayFromDb('rep_1');
+        expect(mockReplaysCollection.delete).toHaveBeenCalledWith('rep_1');
+    });
+
+    it('maps legacy stringified parsedData cleanly', () => {
+        const mapped = mapRecordToReplay({
+            id: 'rep_2',
+            replayKey: 'k2',
+            filename: 'match.SC2Replay',
+            parsedData: JSON.stringify({ mapName: 'Fear and Faith LE', players: [] }),
+        });
+        expect(mapped.dbId).toBe('rep_2');
+        expect(mapped.mapName).toBe('Fear and Faith LE');
+    });
+
+    it('submits AuthView login form with email and redirects to /', async () => {
+        const fakeUser = { id: 'usr_123', email: 'player@example.com' };
+        mockUsersCollection.authWithPassword.mockImplementation(async () => {
+            pb.authStore.record = fakeUser;
+            pb.authStore.isValid = true;
+            return { token: 'tok', record: fakeUser };
+        });
+
+        const router = makeAuthRouter();
+        await router.push('/login');
+        await router.isReady();
+
+        const wrapper = mount(AuthView, {
+            props: { mode: 'login' },
+            global: { plugins: [router] },
+        });
+
+        await wrapper.find('#auth-email').setValue('player@example.com');
+        await wrapper.find('#auth-password').setValue('password123');
+        await wrapper.find('form').trigger('submit');
+        await flushPromises();
+
+        expect(mockUsersCollection.authWithPassword).toHaveBeenCalledWith('player@example.com', 'password123');
+        expect(router.currentRoute.value.path).toBe('/');
+    });
+});

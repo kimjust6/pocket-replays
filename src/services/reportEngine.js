@@ -55,7 +55,7 @@ function matchesFilterValue(actual, filterSpec) {
     return true;
 }
 
-function filterReplayEntries(replays, filters = {}, settings = {}) {
+export function filterReplayEntries(replays, filters = {}, settings = {}) {
     const accountName = settings.account_name || filters.player_name?.value || 'ALL';
     const results = [];
 
@@ -89,48 +89,69 @@ function computeAggregates(entries) {
     let apmSum = 0;
     let workersSum = 0;
     let supplyBlockSum = 0;
+    let durationSum = 0;
     let unitsProducedSum = 0;
     let unitsKilledSum = 0;
     let workersKilledSum = 0;
+    let oppApmSum = 0;
+    const myApms = [];
+    const mySupplyBlocks = [];
     const myMmrs = [];
     const oppMmrs = [];
 
-    for (const { primary, opponent } of entries) {
+    for (const { replay, primary, opponent } of entries) {
         if (primary.result === 'Win') wins += 1;
         else if (primary.result === 'Loss') losses += 1;
 
+        const apm = Number(primary.avgApm) || 0;
+        const supplyBlock = Number(primary.supplyBlockTime) || 0;
+        const duration = Number(replay.durationSeconds) || 0;
+
         sqSum += Number(primary.spendingQuotient) || 0;
         unspentSum += Number(primary.avgUnspentResources) || 0;
-        apmSum += Number(primary.avgApm) || 0;
+        apmSum += apm;
         workersSum += Number(primary.workers) || 0;
-        supplyBlockSum += Number(primary.supplyBlockTime) || 0;
+        supplyBlockSum += supplyBlock;
+        durationSum += duration;
         unitsProducedSum += Number(primary.unitsProduced) || 0;
         unitsKilledSum += Number(primary.unitsKilled) || 0;
         workersKilledSum += Number(primary.workersKilled) || 0;
+        oppApmSum += Number(opponent?.avgApm) || 0;
 
+        myApms.push(apm);
+        mySupplyBlocks.push(supplyBlock);
         if (primary.mmr) myMmrs.push(Number(primary.mmr));
         if (opponent?.mmr) oppMmrs.push(Number(opponent.mmr));
     }
 
     const avg = (sum) => (games > 0 ? Math.round((sum / games) * 100) / 100 : 0);
+    const pctSupplyBlocked = durationSum > 0 ? Math.round((supplyBlockSum / durationSum) * 1000) / 10 : 0;
 
     return {
         games,
         wins,
         losses,
         win_rate: games > 0 ? Math.round((wins / games) * 1000) / 10 : 0,
+        avg_game_length: games > 0 ? Math.round(durationSum / games) : 0,
+        total_game_length: Math.round(durationSum),
+        percentage_supply_blocked: pctSupplyBlocked,
         player_spending_quotient_avg: avg(sqSum),
         player_avg_unspent_resources_avg: avg(unspentSum),
         player_apm_avg: avg(apmSum),
+        player_apm_min: myApms.length > 0 ? Math.min(...myApms) : 0,
+        player_apm_max: myApms.length > 0 ? Math.max(...myApms) : 0,
         player_workers_avg: avg(workersSum),
         player_supply_block_time_avg: avg(supplyBlockSum),
+        player_supply_block_time_max: mySupplyBlocks.length > 0 ? Math.max(...mySupplyBlocks) : 0,
         player_units_produced_avg: avg(unitsProducedSum),
         player_units_killed_avg: avg(unitsKilledSum),
         player_workers_killed_avg: avg(workersKilledSum),
         player_mmr_avg: myMmrs.length > 0 ? Math.round(myMmrs.reduce((a, b) => a + b, 0) / myMmrs.length) : 0,
         player_mmr_min: myMmrs.length > 0 ? Math.min(...myMmrs) : 0,
         player_mmr_max: myMmrs.length > 0 ? Math.max(...myMmrs) : 0,
+        opp_apm_avg: avg(oppApmSum),
         opp_mmr_avg: oppMmrs.length > 0 ? Math.round(oppMmrs.reduce((a, b) => a + b, 0) / oppMmrs.length) : 0,
+        opp_mmr_min: oppMmrs.length > 0 ? Math.min(...oppMmrs) : 0,
         opp_mmr_max: oppMmrs.length > 0 ? Math.max(...oppMmrs) : 0,
     };
 }
