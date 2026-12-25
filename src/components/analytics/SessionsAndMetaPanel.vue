@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import {
     buildSessionAndDimensionStats,
     buildAllPlayersStats,
+    winRateColorClass,
 } from '../../services/statsPerformance';
 
 const props = defineProps({
@@ -96,7 +97,7 @@ const dimensionGroups = computed(() => [
                             <td class="text-right font-mono">{{ r.wins }}-{{ r.losses }}</td>
                             <td
                                 class="text-right font-semibold"
-                                :class="r.winRate >= 55 ? 'text-success' : r.winRate >= 45 ? 'text-warning' : 'text-error'"
+                                :class="winRateColorClass(r.winRate)"
                             >
                                 {{ r.winRate }}%
                             </td>
@@ -135,7 +136,7 @@ const dimensionGroups = computed(() => [
                             <td class="font-mono">{{ s.wins }}-{{ s.losses }}</td>
                             <td
                                 class="font-semibold"
-                                :class="s.winRate >= 55 ? 'text-success' : s.winRate >= 45 ? 'text-warning' : 'text-error'"
+                                :class="winRateColorClass(s.winRate)"
                             >
                                 {{ s.winRate }}%
                             </td>

@@ -9,6 +9,11 @@ import {
     saveReplayToDb,
     updateReplayParsedData,
 } from '../services/replayStorageService';
+import {
+    MAX_UPLOAD_BATCH_SIZE,
+    validateReplayBuffer,
+    validateReplayFile,
+} from '../services/replayUploadValidator';
 import { trackReplayAnalyzed } from '../services/analyticsService';
 import { useReplayStore } from '../stores/replays';
 
@@ -119,6 +124,11 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
             return;
         }
 
+        if (files.length > MAX_UPLOAD_BATCH_SIZE) {
+            errorMessage.value = `Too many files selected (${files.length}). Please upload up to ${MAX_UPLOAD_BATCH_SIZE} replays at a time.`;
+            return;
+        }
+
         errorMessage.value = '';
         backgroundQueueCount.value += files.length;
         statusMessage.value = `Queued ${backgroundQueueCount.value} replay${backgroundQueueCount.value === 1 ? '' : 's'} for background processing…`;
@@ -127,12 +137,25 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
         const job = queueChain.then(async () => {
             let savedCount = 0;
             let skippedCount = 0;
+            const rejectedErrors = [];
             const batchHashes = new Set();
             try {
                 await Promise.all(
                     files.map(async (file) => {
                         try {
+                            const preCheck = await validateReplayFile(file);
+                            if (!preCheck.ok) {
+                                rejectedErrors.push(preCheck.error);
+                                return;
+                            }
+
                             const buffer = await file.arrayBuffer();
+                            const bufCheck = validateReplayBuffer(buffer, preCheck.filename);
+                            if (!bufCheck.ok) {
+                                rejectedErrors.push(bufCheck.error);
+                                return;
+                            }
+
                             const hash = await computeReplayHash(buffer);
                             if (batchHashes.has(hash) || replays.value.some((r) => r.hash && r.hash === hash)) {
                                 skippedCount += 1;
@@ -140,7 +163,7 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
                             }
                             batchHashes.add(hash);
 
-                            const parsed = await parseReplayInBackground(buffer, file.name);
+                            const parsed = await parseReplayInBackground(buffer, preCheck.filename);
                             if (replays.value.some((r) => (r.hash && r.hash === hash) || r.id === parsed.id)) {
                                 skippedCount += 1;
                                 return;
@@ -160,6 +183,8 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
                             replayStore.addReplay(result.replay);
                             savedCount += 1;
                             trackReplayAnalyzed(parsed.mapName, parsed.gameType);
+                        } catch (fileErr) {
+                            rejectedErrors.push(fileErr?.message || `Failed to process "${file?.name || 'file'}".`);
                         } finally {
                             backgroundQueueCount.value = Math.max(0, backgroundQueueCount.value - 1);
                         }
@@ -170,6 +195,12 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
                     statusMessage.value = `Saved ${savedCount} replay${savedCount === 1 ? '' : 's'} to your account${skippedCount ? ` (${skippedCount} duplicate skipped)` : ''}.`;
                 } else if (skippedCount > 0) {
                     statusMessage.value = `${skippedCount} duplicate replay${skippedCount === 1 ? '' : 's'} already in your account.`;
+                }
+                if (rejectedErrors.length > 0) {
+                    errorMessage.value =
+                        rejectedErrors.length === 1
+                            ? rejectedErrors[0]
+                            : `${rejectedErrors.length} files rejected: ${rejectedErrors[0]}`;
                 }
             } catch (err) {
                 errorMessage.value = err?.message || 'Unable to upload and parse .SC2Replay file.';

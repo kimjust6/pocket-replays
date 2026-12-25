@@ -1,5 +1,12 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
+import {
+    TIMELINE_METRICS_INSPECTOR as TIMELINE_METRICS,
+    buildPlayerTimelineSeries,
+    buildSpawnMarkers,
+    filterBuildOrderItems,
+    kindBadgeClass,
+} from '../../services/replayViewHelpers';
 import TrendLineChart from './TrendLineChart.vue';
 
 const props = defineProps({
@@ -10,19 +17,7 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'delete']);
 
-const PLAYER_COLORS = ['#4fd1c5', '#f59e0b', '#60a5fa', '#f472b6', '#a3e635', '#c084fc'];
-
-const TIMELINE_METRICS = [
-    { key: 'workers', label: 'Workers Active' },
-    { key: 'income', label: 'Collection Rate' },
-    { key: 'unspent', label: 'Unspent Resources' },
-    { key: 'sq', label: 'Spending Quotient' },
-    { key: 'spm', label: 'SPM (Screens/min)' },
-    { key: 'armyValue', label: 'Army Value' },
-    { key: 'foodUsed', label: 'Supply Used' },
-    { key: 'resourcesLost', label: 'Resources Lost' },
-    { key: 'resourcesKilled', label: 'Resources Killed' },
-];
+const MODAL_PLAYER_COLORS = ['#4fd1c5', '#f59e0b', '#60a5fa', '#f472b6', '#a3e635', '#c084fc'];
 
 function commandBreakdownItems(stats) {
     if (!stats) return [];
@@ -52,11 +47,7 @@ const players = computed(() => props.replay?.players || []);
 
 const activePlayer = computed(() => players.value[selectedPlayerIdx.value] || players.value[0] || null);
 
-const filteredBuildOrder = computed(() => {
-    const items = activePlayer.value?.buildOrder || [];
-    if (buildFilter.value === 'all') return items;
-    return items.filter((item) => item.kind === buildFilter.value);
-});
+const filteredBuildOrder = computed(() => filterBuildOrderItems(activePlayer.value, buildFilter.value));
 
 const hasBuildOrderData = computed(() =>
     players.value.some((p) => Array.isArray(p.buildOrder) && p.buildOrder.length > 0)
@@ -70,49 +61,11 @@ const hasControlData = computed(() =>
     players.value.some((p) => (p.controlGroups && p.controlGroups.length > 0) || (p.commandStats && p.commandStats.total > 0))
 );
 
-const spawnMarkers = computed(() => {
-    const withSpawn = players.value.filter((p) => p.spawn && Number.isFinite(p.spawn.x) && Number.isFinite(p.spawn.y));
-    if (withSpawn.length === 0) return [];
-    const maxCoord = Math.max(
-        200,
-        ...withSpawn.map((p) => Math.max(p.spawn.x, p.spawn.y) + 16)
-    );
-    return withSpawn.map((p, idx) => ({
-        key: `spawn-${p.pid ?? idx}`,
-        name: p.name,
-        raceShort: p.raceShort || '?',
-        color: p.color || PLAYER_COLORS[idx % PLAYER_COLORS.length],
-        cx: 10 + (p.spawn.x / maxCoord) * 100,
-        cy: 110 - (p.spawn.y / maxCoord) * 100,
-        rawX: p.spawn.x,
-        rawY: p.spawn.y,
-    }));
-});
+const spawnMarkers = computed(() => buildSpawnMarkers(players.value, MODAL_PLAYER_COLORS));
 
-const timelineSeries = computed(() => {
-    if (!hasTimelineData.value) return [];
-    const metricKey = selectedMetric.value;
-    return players.value
-        .filter((p) => Array.isArray(p.statsTimeline) && p.statsTimeline.length > 0)
-        .map((p, idx) => ({
-            key: `p-${p.pid ?? idx}`,
-            label: `${p.name} (${p.raceShort || p.race || '?'})`,
-            color: p.color || PLAYER_COLORS[idx % PLAYER_COLORS.length],
-            points: p.statsTimeline.map((pt) => ({
-                label: pt.time,
-                value: Number(pt[metricKey]) || 0,
-            })),
-        }));
-});
-
-const KIND_BADGE_CLASSES = {
-    building: 'badge-info',
-    upgrade: 'badge-warning',
-};
-
-function kindBadgeClass(kind) {
-    return KIND_BADGE_CLASSES[kind] || 'badge-success';
-}
+const timelineSeries = computed(() =>
+    hasTimelineData.value ? buildPlayerTimelineSeries(players.value, selectedMetric.value, MODAL_PLAYER_COLORS) : []
+);
 </script>
 
 <template>

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { buildOpponentPerformance, buildPlaymatePerformance } from '../../services/statsPerformance';
+import { buildOpponentPerformance, buildPlaymatePerformance, winRateColorClass } from '../../services/statsPerformance';
 import { useQueryParamTab } from '../../composables/useQueryParamTab';
 
 const props = defineProps({
@@ -116,7 +116,7 @@ const filteredRows = computed(() => {
                             <td>
                                 <span
                                     class="font-semibold"
-                                    :class="row.winRate >= 55 ? 'text-success' : row.winRate >= 45 ? 'text-warning' : 'text-error'"
+                                    :class="winRateColorClass(row.winRate)"
                                 >
                                     {{ row.winRate }}%
                                 </span>

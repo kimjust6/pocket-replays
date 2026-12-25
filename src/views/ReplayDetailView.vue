@@ -9,6 +9,14 @@ import { parseReplayInBackground } from '../services/replayWorkerClient';
 import { deleteReplayFromDb, fetchUserReplays } from '../services/replayStorageService';
 import { getLeagueTierFromMmr } from '../services/statsPerformance';
 import { useQueryParamString, useQueryParamTab } from '../composables/useQueryParamTab';
+import {
+    DEFAULT_PLAYER_COLORS as PLAYER_COLORS,
+    TIMELINE_METRICS_OVERVIEW as TIMELINE_METRICS,
+    buildPlayerTimelineSeries,
+    buildSpawnMarkers,
+    filterBuildOrderItems,
+    kindBadgeClass,
+} from '../services/replayViewHelpers';
 import TrendLineChart from '../components/analytics/TrendLineChart.vue';
 
 const props = defineProps({
@@ -21,8 +29,6 @@ const authStore = useAuthStore();
 const replayStore = useReplayStore();
 const configStore = useConfigStore();
 
-const PLAYER_COLORS = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#a855f7', '#ec4899'];
-
 const REPLAY_TABS = [
     { id: 'overview', label: 'Overview' },
     { id: 'economy', label: 'Economy' },
@@ -30,21 +36,6 @@ const REPLAY_TABS = [
     { id: 'build', label: 'Build orders' },
     { id: 'chat', label: 'Chat' },
 ];
-
-const TIMELINE_METRICS = [
-    { key: 'armyValue', label: 'Army Value' },
-    { key: 'workers', label: 'Workers' },
-    { key: 'foodUsed', label: 'Supply' },
-    { key: 'resourcesLost', label: 'Resources Lost' },
-    { key: 'income', label: 'Collection Rate' },
-    { key: 'incomeAdvantage', label: 'Income Advantage' },
-    { key: 'sq', label: 'Spending Quotient' },
-];
-
-const KIND_BADGE_CLASSES = {
-    building: 'badge-info',
-    upgrade: 'badge-warning',
-};
 
 const ECONOMY_CHARTS = [
     { key: 'income', title: 'Collection Rate' },
@@ -118,11 +109,7 @@ const winnerLabel = computed(() => {
 
 const activePlayer = computed(() => players.value[selectedPlayerIdx.value] || players.value[0] || null);
 
-const filteredBuildOrder = computed(() => {
-    const items = activePlayer.value?.buildOrder || [];
-    if (buildFilter.value === 'all') return items;
-    return items.filter((item) => item.kind === buildFilter.value);
-});
+const filteredBuildOrder = computed(() => filterBuildOrderItems(activePlayer.value, buildFilter.value));
 
 const hasTimelineData = computed(() =>
     players.value.some((p) => Array.isArray(p.statsTimeline) && p.statsTimeline.length > 0)
@@ -133,47 +120,7 @@ const hasBuildOrderData = computed(() =>
 );
 
 function buildTimelineSeries(metricKey) {
-    if (!hasTimelineData.value) return [];
-    const activePlayers = players.value.filter((p) => Array.isArray(p.statsTimeline) && p.statsTimeline.length > 0);
-    if (metricKey === 'incomeAdvantage') {
-        const incomeMaps = new Map(
-            activePlayers.map((o) => [
-                o,
-                new Map(o.statsTimeline.map((pt) => [pt.time, Number(pt.income) || 0])),
-            ])
-        );
-        return activePlayers.map((p, idx) => {
-            const others = activePlayers.filter((o) => o !== p);
-            return {
-                key: `p-${p.pid ?? idx}`,
-                label: `${p.name} (${p.raceShort || p.race || '?'})`,
-                color: p.color || PLAYER_COLORS[idx % PLAYER_COLORS.length],
-                points: p.statsTimeline.map((pt, ptIdx) => {
-                    const oppAvgIncome =
-                        others.length > 0
-                            ? others.reduce((sum, o) => {
-                                  const map = incomeMaps.get(o);
-                                  const val = map?.has(pt.time) ? map.get(pt.time) : Number(o.statsTimeline[ptIdx]?.income) || 0;
-                                  return sum + val;
-                              }, 0) / others.length
-                            : 0;
-                    return {
-                        label: pt.time,
-                        value: Math.round((Number(pt.income) || 0) - oppAvgIncome),
-                    };
-                }),
-            };
-        });
-    }
-    return activePlayers.map((p, idx) => ({
-        key: `p-${p.pid ?? idx}`,
-        label: `${p.name} (${p.raceShort || p.race || '?'})`,
-        color: p.color || PLAYER_COLORS[idx % PLAYER_COLORS.length],
-        points: p.statsTimeline.map((pt) => ({
-            label: pt.time,
-            value: Number(pt[metricKey]) || 0,
-        })),
-    }));
+    return hasTimelineData.value ? buildPlayerTimelineSeries(players.value, metricKey) : [];
 }
 
 const activeTimelineSeries = computed(() => buildTimelineSeries(activeTimelineMetric.value));
@@ -186,21 +133,7 @@ const chartSeriesByKey = computed(() => {
     return out;
 });
 
-const spawnMarkers = computed(() => {
-    const withSpawn = players.value.filter((p) => p.spawn && Number.isFinite(p.spawn.x) && Number.isFinite(p.spawn.y));
-    if (withSpawn.length === 0) return [];
-    const maxCoord = Math.max(200, ...withSpawn.map((p) => Math.max(p.spawn.x, p.spawn.y) + 16));
-    return withSpawn.map((p, idx) => ({
-        key: `spawn-${p.pid ?? idx}`,
-        name: p.name,
-        raceShort: p.raceShort || '?',
-        color: p.color || PLAYER_COLORS[idx % PLAYER_COLORS.length],
-        cx: 10 + (p.spawn.x / maxCoord) * 100,
-        cy: 110 - (p.spawn.y / maxCoord) * 100,
-        rawX: p.spawn.x,
-        rawY: p.spawn.y,
-    }));
-});
+const spawnMarkers = computed(() => buildSpawnMarkers(players.value));
 
 const heroUnitTeams = computed(() => {
     const teamMap = new Map();
@@ -234,10 +167,6 @@ function unitAbbr(name) {
     const words = String(name || 'U').trim().split(/\s+/);
     if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
     return String(name || 'U').slice(0, 2).toUpperCase();
-}
-
-function kindBadgeClass(kind) {
-    return KIND_BADGE_CLASSES[kind] || 'badge-success';
 }
 
 function playerLeagueLabel(mmr) {

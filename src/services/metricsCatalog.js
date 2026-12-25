@@ -42,6 +42,8 @@ export const GROUP_BY_OPTIONS = [
     { value: 'map_name', label: 'Map' },
 ];
 
+export const GROUP_BY_NO_MAP_OPTIONS = GROUP_BY_OPTIONS.filter((o) => o.value !== 'map_name');
+
 export const DATE_RANGE_OPTIONS = [
     { value: 'all_time', label: 'All Loaded' },
     { value: 'current_season', label: 'Current Season' },

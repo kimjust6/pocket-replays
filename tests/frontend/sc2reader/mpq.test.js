@@ -1,22 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { MPQArchive, mpqHash, mpqDecrypt } from '../../../src/sc2reader/mpq.js';
+import { ENCRYPTION_TABLE, MPQArchive, mpqHash, mpqDecrypt } from '../../../src/sc2reader/mpq.js';
 
 function mpqEncrypt(data, key) {
     // Symmetric test helper using the same Storm key schedule
-    const ENCRYPTION_TABLE = new Uint32Array(0x500);
-    let seed = 0x00100001;
-    for (let index1 = 0; index1 < 0x100; index1++) {
-        let index2 = index1;
-        for (let i = 0; i < 5; i++) {
-            seed = (seed * 125 + 3) % 0x2aaaab;
-            const temp1 = (seed & 0xffff) << 16;
-            seed = (seed * 125 + 3) % 0x2aaaab;
-            const temp2 = seed & 0xffff;
-            ENCRYPTION_TABLE[index2] = (temp1 | temp2) >>> 0;
-            index2 += 0x100;
-        }
-    }
-
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
     const out = new Uint8Array(data.byteLength);
     const outView = new DataView(out.buffer);

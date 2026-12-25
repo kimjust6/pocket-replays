@@ -41,7 +41,7 @@
     "concurrently": "^9.2.1",
     "daisyui": "^4.12.23",
     "dotenv": "^17.2.3",
-    "jsdom": "^25.0.1",
+    "jsdom": "^31.3.0",
     "pinia": "^2.3.1",
     "prettier": "^3.6.2",
     "prettier-plugin-ejs": "^1.0.3",

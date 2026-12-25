@@ -15,7 +15,7 @@ import ActiveReplayCard from '../components/analytics/ActiveReplayCard.vue';
 import TrendLineChart from '../components/analytics/TrendLineChart.vue';
 import NewChartModal from '../components/analytics/NewChartModal.vue';
 import MetricPickerModal, { KPI_CATALOG } from '../components/analytics/MetricPickerModal.vue';
-import { DATE_RANGE_OPTIONS, GROUP_BY_OPTIONS } from '../services/metricsCatalog';
+import { DATE_RANGE_OPTIONS, GROUP_BY_NO_MAP_OPTIONS, GROUP_BY_OPTIONS } from '../services/metricsCatalog';
 import DivisionPerformancePanel from '../components/analytics/DivisionPerformancePanel.vue';
 import MapPerformancePanel from '../components/analytics/MapPerformancePanel.vue';
 import GameLengthPerformancePanel from '../components/analytics/GameLengthPerformancePanel.vue';
@@ -627,7 +627,7 @@ onMounted(() => {
                 <div class="flex items-center gap-2">
                     <span class="text-xs font-semibold uppercase tracking-wider text-base-content/70">MMR Comparison</span>
                     <select v-model="mmrTrendGroupBy" aria-label="MMR trend group by" class="select select-bordered select-xs">
-                        <option v-for="g in GROUP_BY_OPTIONS.filter((o) => o.value !== 'map_name')" :key="g.value" :value="g.value">
+                        <option v-for="g in GROUP_BY_NO_MAP_OPTIONS" :key="g.value" :value="g.value">
                             {{ g.label }}
                         </option>
                     </select>
@@ -640,7 +640,7 @@ onMounted(() => {
                 <TrendLineChart :series="mmrComparisonSeries" title="MMR Comparison" chart-type="line" wide :height="230">
                     <template #controls>
                         <select v-model="mmrTrendGroupBy" aria-label="Fullscreen MMR trend group by" class="select select-bordered select-xs">
-                            <option v-for="g in GROUP_BY_OPTIONS.filter((o) => o.value !== 'map_name')" :key="g.value" :value="g.value">
+                            <option v-for="g in GROUP_BY_NO_MAP_OPTIONS" :key="g.value" :value="g.value">
                                 {{ g.label }}
                             </option>
                         </select>
@@ -710,7 +710,7 @@ onMounted(() => {
                 <div class="flex flex-wrap items-center gap-2 border-b border-base-content/10 px-4 py-2.5 bg-base-200/40">
                     <span class="text-xs font-semibold uppercase tracking-wider text-base-content/70">Spending Quotient vs Unspent</span>
                     <select v-model="sqUnspentGroupBy" aria-label="Spending group by" class="select select-bordered select-xs">
-                        <option v-for="g in GROUP_BY_OPTIONS.filter((o) => o.value !== 'map_name')" :key="g.value" :value="g.value">
+                        <option v-for="g in GROUP_BY_NO_MAP_OPTIONS" :key="g.value" :value="g.value">
                             {{ g.label }}
                         </option>
                     </select>
@@ -728,7 +728,7 @@ onMounted(() => {
                     >
                         <template #controls>
                             <select v-model="sqUnspentGroupBy" aria-label="Fullscreen spending group by" class="select select-bordered select-xs">
-                                <option v-for="g in GROUP_BY_OPTIONS.filter((o) => o.value !== 'map_name')" :key="g.value" :value="g.value">
+                                <option v-for="g in GROUP_BY_NO_MAP_OPTIONS" :key="g.value" :value="g.value">
                                     {{ g.label }}
                                 </option>
                             </select>

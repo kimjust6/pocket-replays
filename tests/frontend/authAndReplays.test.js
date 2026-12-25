@@ -149,7 +149,15 @@ describe('Auth Store, AuthView, and Replay DB Storage', () => {
         mockReplaysCollection.getFullList.mockResolvedValue([fakeRecord]);
         mockReplaysCollection.delete.mockResolvedValue(true);
 
-        const buf = new TextEncoder().encode('SC2');
+        const buf = new Uint8Array(64);
+        const view = new DataView(buf.buffer);
+        buf.set([0x4d, 0x50, 0x51, 0x1a], 0); // MPQ\x1a
+        view.setUint32(4, 32, true); // headerSize
+        view.setUint32(8, 64, true); // archiveSize
+        view.setUint32(16, 32, true); // hashTableOffset
+        view.setUint32(20, 48, true); // blockTableOffset
+        view.setUint32(24, 1, true); // hashTableEntries
+        view.setUint32(28, 1, true); // blockTableEntries
         const expectedHash = await computeReplayHash(buf);
         expect(expectedHash).toMatch(/^[0-9a-f]{24,}$/);
 

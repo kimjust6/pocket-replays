@@ -16,7 +16,7 @@ const HASH_TYPE_NAME_A = 1;
 const HASH_TYPE_NAME_B = 2;
 const HASH_TYPE_FILE_KEY = 3;
 
-const ENCRYPTION_TABLE = (() => {
+export const ENCRYPTION_TABLE = (() => {
     const table = new Uint32Array(0x500);
     let seed = 0x00100001;
     for (let index1 = 0; index1 < 0x100; index1++) {

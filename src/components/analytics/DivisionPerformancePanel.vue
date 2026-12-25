@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { buildDivisionPerformance } from '../../services/statsPerformance';
 import { useQueryParamTab } from '../../composables/useQueryParamTab';
 import PerformanceHeaderCard from './PerformanceHeaderCard.vue';
+import MatchupRecordTable from './MatchupRecordTable.vue';
 
 const props = defineProps({
     replays: { type: Array, default: () => [] },
@@ -116,33 +117,12 @@ function leagueBadgeClass(league) {
                             </div>
                         </div>
 
-                        <div class="overflow-x-auto">
-                            <table class="table table-xs w-full">
-                                <thead>
-                                    <tr class="text-base-content/60 border-b border-base-content/10">
-                                        <th>Matchup</th>
-                                        <th class="text-right">Record</th>
-                                        <th class="text-right">Win rate</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr v-for="m in div.matchups" :key="m.matchup" :class="{ 'bg-error/5': m.winRate < 50 }">
-                                        <td class="font-medium text-accent">{{ m.matchup }}</td>
-                                        <td class="text-right">{{ m.wins }}–{{ m.losses }}</td>
-                                        <td class="text-right font-medium" :class="m.winRate >= 50 ? 'text-success' : 'text-error'">
-                                            {{ m.winRate }}%
-                                        </td>
-                                    </tr>
-                                    <tr class="font-semibold border-t border-base-content/10">
-                                        <td>Total</td>
-                                        <td class="text-right">{{ div.wins }}–{{ div.losses }}</td>
-                                        <td class="text-right" :class="div.winRate >= 50 ? 'text-success' : 'text-error'">
-                                            {{ div.winRate }}%
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
+                        <MatchupRecordTable
+                            :matchups="div.matchups"
+                            :wins="div.wins"
+                            :losses="div.losses"
+                            :win-rate="div.winRate"
+                        />
                     </article>
                 </div>
 
@@ -152,25 +132,8 @@ function leagueBadgeClass(league) {
                         <div class="font-bold text-sm text-base-content">{{ raceGroup.race }} totals</div>
                         <div class="text-xs text-base-content/60">Combined across every division shown above</div>
                     </div>
-                    <div class="md:col-span-2 overflow-x-auto">
-                        <table class="table table-xs w-full">
-                            <thead>
-                                <tr class="text-base-content/60 border-b border-base-content/10">
-                                    <th>Matchup</th>
-                                    <th class="text-right">Record</th>
-                                    <th class="text-right">Win rate</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr v-for="m in raceGroup.totalsByMatchup" :key="m.matchup" :class="{ 'bg-error/5': m.winRate < 50 }">
-                                    <td class="font-medium text-accent">{{ m.matchup }}</td>
-                                    <td class="text-right">{{ m.wins }}–{{ m.losses }}</td>
-                                    <td class="text-right font-medium" :class="m.winRate >= 50 ? 'text-success' : 'text-error'">
-                                        {{ m.winRate }}%
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
+                    <div class="md:col-span-2">
+                        <MatchupRecordTable :matchups="raceGroup.totalsByMatchup" :show-total="false" />
                     </div>
                 </div>
             </div>

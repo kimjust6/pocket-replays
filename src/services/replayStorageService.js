@@ -1,5 +1,11 @@
 import { pb } from './pbClient';
 import { normalizeHexColor } from './sc2Service';
+import {
+    sanitizeReplayFilename,
+    validateParsedReplay,
+    validateReplayBuffer,
+    validateReplayFileMeta,
+} from './replayUploadValidator';
 
 export async function computeReplayHash(buffer) {
     const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer || 0);
@@ -92,6 +98,16 @@ export async function saveReplayToDb({ userId, file, buffer = null, parsed, hash
         throw new Error('You must be signed in to save replays.');
     }
 
+    const safeFilename = sanitizeReplayFilename(parsed?.filename || file?.name);
+    if (file) {
+        const meta = validateReplayFileMeta(file);
+        if (!meta.ok) throw new Error(meta.error);
+    }
+    if (buffer) {
+        const bufCheck = validateReplayBuffer(buffer, safeFilename);
+        if (!bufCheck.ok) throw new Error(bufCheck.error);
+    }
+
     let replayHash = hash;
     if (!replayHash) {
         if (buffer) {
@@ -99,6 +115,12 @@ export async function saveReplayToDb({ userId, file, buffer = null, parsed, hash
         } else if (file && typeof file.arrayBuffer === 'function') {
             replayHash = await computeReplayHash(await file.arrayBuffer());
         }
+    }
+
+    const parsedWithHash = { ...parsed, hash: replayHash };
+    const parsedCheck = validateParsedReplay(parsedWithHash);
+    if (!parsedCheck.ok) {
+        throw new Error(parsedCheck.error);
     }
 
     const existing = await findDuplicateReplay({
@@ -110,12 +132,11 @@ export async function saveReplayToDb({ userId, file, buffer = null, parsed, hash
         return { duplicate: true, replay: existing };
     }
 
-    const parsedWithHash = { ...parsed, hash: replayHash };
     const formData = new FormData();
     formData.append('user', userId);
     formData.append('replayKey', parsed.id);
     formData.append('hash', replayHash);
-    formData.append('filename', parsed.filename || file?.name || 'replay.SC2Replay');
+    formData.append('filename', safeFilename);
     formData.append('mapName', parsed.mapName || 'Unknown Map');
     formData.append('expansion', parsed.expansion || 'LotV');
     formData.append('releaseString', parsed.releaseString || '');
@@ -125,7 +146,7 @@ export async function saveReplayToDb({ userId, file, buffer = null, parsed, hash
     formData.append('region', parsed.region || 'GLOBAL');
     formData.append('durationSeconds', String(parsed.durationSeconds ?? 0));
     formData.append('replayDate', parsed.date || new Date().toISOString());
-    formData.append('parsedData', JSON.stringify(parsedWithHash));
+    formData.append('parsedData', parsedCheck.serialized);
     if (file) {
         formData.append('replayFile', file);
     }

@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { buildGameLengthPerformance } from '../../services/statsPerformance';
 import PerformanceHeaderCard from './PerformanceHeaderCard.vue';
+import MatchupRecordTable from './MatchupRecordTable.vue';
 
 const props = defineProps({
     replays: { type: Array, default: () => [] },
@@ -176,33 +177,12 @@ function getBarHeight(val, maxVal) {
                             </div>
                         </div>
 
-                        <div class="overflow-x-auto">
-                            <table class="table table-xs w-full">
-                                <thead>
-                                    <tr class="text-base-content/60 border-b border-base-content/10">
-                                        <th>Matchup</th>
-                                        <th class="text-right">Record</th>
-                                        <th class="text-right">Win rate</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr v-for="m in bucket.matchups" :key="m.matchup" :class="{ 'bg-error/5': m.winRate < 50 }">
-                                        <td class="font-medium text-accent">{{ m.matchup }}</td>
-                                        <td class="text-right">{{ m.wins }}–{{ m.losses }}</td>
-                                        <td class="text-right font-medium" :class="m.winRate >= 50 ? 'text-success' : 'text-error'">
-                                            {{ m.winRate }}%
-                                        </td>
-                                    </tr>
-                                    <tr class="font-semibold border-t border-base-content/10">
-                                        <td>Total</td>
-                                        <td class="text-right">{{ bucket.wins }}–{{ bucket.losses }}</td>
-                                        <td class="text-right" :class="bucket.winRate >= 50 ? 'text-success' : 'text-error'">
-                                            {{ bucket.winRate }}%
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
+                        <MatchupRecordTable
+                            :matchups="bucket.matchups"
+                            :wins="bucket.wins"
+                            :losses="bucket.losses"
+                            :win-rate="bucket.winRate"
+                        />
                     </article>
                 </div>
             </div>

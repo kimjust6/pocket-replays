@@ -10,26 +10,9 @@ import {
     mpqDecryptWasm,
     mpqHashWasm,
 } from '../../src/wasm/sc2WasmKernel';
-import { mpqDecrypt, mpqHash } from '../../src/sc2reader/mpq.js';
+import { ENCRYPTION_TABLE, mpqDecrypt, mpqHash } from '../../src/sc2reader/mpq.js';
 import { SC2Factory, CreepTracker } from '../../src/sc2reader/index.js';
 import { parseReplayBuffer } from '../../src/services/sc2Service';
-
-function buildMpqEncryptionTable() {
-    const table = new Uint32Array(0x500);
-    let seed = 0x00100001;
-    for (let index1 = 0; index1 < 0x100; index1++) {
-        let index2 = index1;
-        for (let i = 0; i < 5; i++) {
-            seed = (seed * 125 + 3) % 0x2aaaab;
-            const temp1 = (seed & 0xffff) << 16;
-            seed = (seed * 125 + 3) % 0x2aaaab;
-            const temp2 = seed & 0xffff;
-            table[index2] = (temp1 | temp2) >>> 0;
-            index2 += 0x100;
-        }
-    }
-    return table;
-}
 
 function jsCreepSpreadCount(units) {
     const pts = new Set();
@@ -70,7 +53,7 @@ describe('WebAssembly Replay Kernel (sc2-kernel.wasm)', () => {
 
     it('matches JS mpqHash and mpqDecrypt outputs', async () => {
         await initWasmKernel();
-        const table = buildMpqEncryptionTable();
+        const table = ENCRYPTION_TABLE;
 
         const names = ['(hash table)', '(block table)', 'replay.game.events', 'replay.tracker.events', 'Replay.Details'];
         for (const name of names) {

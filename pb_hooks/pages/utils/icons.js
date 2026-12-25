@@ -1,12 +1,5 @@
 const ICON_DEFS = require("../../../pb_public/svg/icons.json");
-
-function escapeAttr(val) {
-    return String(val)
-        .replace(/&/g, "&amp;")
-        .replace(/"/g, "&quot;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
-}
+const { escapeXml } = require("./format.js");
 
 /**
  * Render an SVG icon from `pb_public/svg/icons.json` for server-side EJS templates.
@@ -19,7 +12,7 @@ function renderIconSvg(name, opts = {}) {
     if (!def) return "";
 
     const attrs = [
-        opts.svgId ? `id="${escapeAttr(opts.svgId)}"` : "",
+        opts.svgId ? `id="${escapeXml(opts.svgId)}"` : "",
         'xmlns="http://www.w3.org/2000/svg"',
         def.width ? `width="${def.width}"` : "",
         def.height ? `height="${def.height}"` : "",
@@ -29,7 +22,7 @@ function renderIconSvg(name, opts = {}) {
         def.strokeWidth ? `stroke-width="${def.strokeWidth}"` : "",
         def.strokeLinecap ? `stroke-linecap="${def.strokeLinecap}"` : "",
         def.strokeLinejoin ? `stroke-linejoin="${def.strokeLinejoin}"` : "",
-        (opts.iconClass || def.defaultClass) ? `class="${escapeAttr(opts.iconClass || def.defaultClass)}"` : "",
+        (opts.iconClass || def.defaultClass) ? `class="${escapeXml(opts.iconClass || def.defaultClass)}"` : "",
         'aria-hidden="true"',
     ]
         .filter(Boolean)
@@ -38,7 +31,7 @@ function renderIconSvg(name, opts = {}) {
     const children = def.nodes
         .map(([tag, nodeAttrs]) => {
             const attrStr = Object.entries(nodeAttrs)
-                .map(([k, v]) => `${k}="${escapeAttr(v)}"`)
+                .map(([k, v]) => `${k}="${escapeXml(v)}"`)
                 .join(" ");
             return `<${tag} ${attrStr} />`;
         })

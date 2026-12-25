@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { buildMapPerformance } from '../../services/statsPerformance';
 import PerformanceHeaderCard from './PerformanceHeaderCard.vue';
+import MatchupRecordTable from './MatchupRecordTable.vue';
 
 const props = defineProps({
     replays: { type: Array, default: () => [] },
@@ -61,33 +62,12 @@ const report = computed(() =>
                     </div>
                 </div>
 
-                <div class="overflow-x-auto flex-1">
-                    <table class="table table-xs w-full">
-                        <thead>
-                            <tr class="text-base-content/60 border-b border-base-content/10">
-                                <th>Matchup</th>
-                                <th class="text-right">Record</th>
-                                <th class="text-right">Win rate</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr v-for="m in mapItem.matchups" :key="m.matchup" :class="{ 'bg-error/5': m.winRate < 50 }">
-                                <td class="font-medium text-accent">{{ m.matchup }}</td>
-                                <td class="text-right">{{ m.wins }}–{{ m.losses }}</td>
-                                <td class="text-right font-medium" :class="m.winRate >= 50 ? 'text-success' : 'text-error'">
-                                    {{ m.winRate }}%
-                                </td>
-                            </tr>
-                            <tr class="font-semibold border-t border-base-content/10">
-                                <td>Total</td>
-                                <td class="text-right">{{ mapItem.wins }}–{{ mapItem.losses }}</td>
-                                <td class="text-right" :class="mapItem.winRate >= 50 ? 'text-success' : 'text-error'">
-                                    {{ mapItem.winRate }}%
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
+                <MatchupRecordTable
+                    :matchups="mapItem.matchups"
+                    :wins="mapItem.wins"
+                    :losses="mapItem.losses"
+                    :win-rate="mapItem.winRate"
+                />
             </article>
         </section>
     </div>

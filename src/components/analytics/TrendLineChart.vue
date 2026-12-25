@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { normalizeHexColor } from '../../services/sc2Service';
 
 const DEFAULT_COLORS = ['#4fd1c5', '#a3e635', '#60a5fa', '#f59e0b', '#f472b6'];
 
@@ -57,11 +58,7 @@ const plotW = computed(() => width.value - padLeft - padRight);
 const plotH = computed(() => props.height - padTop - padBottom);
 
 function normalizeColor(raw, fallback) {
-    if (!raw) return fallback;
-    const str = String(raw).trim();
-    if (!str) return fallback;
-    if (/^[0-9a-fA-F]{3,8}$/.test(str)) return `#${str}`;
-    return str;
+    return normalizeHexColor(raw) || fallback;
 }
 
 const normalizedSeries = computed(() => {
