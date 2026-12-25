@@ -47,9 +47,11 @@ describe('Replay Build Orders, Stats Timeline & ReplayInspectorModal', () => {
             props: { replay, canDelete: false, deleting: false },
         });
 
-        // Overview tab
+        // Overview tab + Spawn Positions
         expect(wrapper.text()).toContain('Old Sun Temple LE');
         expect(wrapper.text()).toContain('Overview & Chat');
+        expect(wrapper.text()).toContain('Spawn Positions');
+        expect(replay.players.every((p) => p.spawn && typeof p.spawn.x === 'number')).toBe(true);
 
         // Switch to Build Orders tab
         const tabs = wrapper.findAll('.tab');
@@ -62,5 +64,12 @@ describe('Replay Build Orders, Stats Timeline & ReplayInspectorModal', () => {
         expect(wrapper.text()).toContain('Workers Active');
         expect(wrapper.text()).toContain('Army Value');
         expect(wrapper.find('svg').exists()).toBe(true);
+
+        // Switch to Controls & Commands tab
+        await tabs[3].trigger('click');
+        expect(wrapper.text()).toContain('Control Groups Used');
+        expect(wrapper.text()).toContain('Command Breakdown');
+        expect(replay.players.some((p) => p.commandStats.total > 0)).toBe(true);
+        expect(replay.players.some((p) => p.controlGroups.length > 0)).toBe(true);
     });
 });

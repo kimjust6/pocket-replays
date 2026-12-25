@@ -148,6 +148,106 @@ function extractPlayerCameraSwitches(replay, player) {
     return switches;
 }
 
+function extractPlayerControlAndCommands(replay, player) {
+    const groups = Array.from({ length: 10 }, (_, i) => ({
+        group: i,
+        sets: 0,
+        adds: 0,
+        selects: 0,
+        total: 0,
+    }));
+
+    let totalCommands = 0;
+    let basic = 0;
+    let targetPoint = 0;
+    let targetUnit = 0;
+    let queued = 0;
+    const abilityCounts = new Map();
+
+    for (const ev of replay.game_events || []) {
+        if (!ev) continue;
+        const matchesPlayer = ev.player === player || (ev.player && ev.player.pid === player.pid);
+        if (!matchesPlayer) continue;
+
+        if (
+            ev.name === 'SetControlGroupEvent' ||
+            ev.name === 'AddToControlGroupEvent' ||
+            ev.name === 'DeleteControlGroupEvent' ||
+            ev.name === 'ControlGroupEvent' ||
+            ev.name === 'GetControlGroupEvent'
+        ) {
+            const idx = Number(ev.control_group);
+            if (idx >= 0 && idx <= 9) {
+                if (ev.name === 'AddToControlGroupEvent' || ev.update_type === 1) {
+                    groups[idx].adds += 1;
+                } else if (ev.name === 'GetControlGroupEvent' || ev.update_type === 2) {
+                    groups[idx].selects += 1;
+                } else {
+                    groups[idx].sets += 1;
+                }
+                groups[idx].total += 1;
+            }
+        } else if (ev.name === 'SelectionEvent') {
+            const idx = Number(ev.control_group);
+            if (idx >= 0 && idx <= 9) {
+                groups[idx].selects += 1;
+                groups[idx].total += 1;
+            }
+        } else if (
+            ev.name === 'BasicCommandEvent' ||
+            ev.name === 'TargetPointCommandEvent' ||
+            ev.name === 'TargetUnitCommandEvent' ||
+            ev.name === 'CommandEvent'
+        ) {
+            totalCommands += 1;
+            if (ev.name === 'TargetPointCommandEvent') targetPoint += 1;
+            else if (ev.name === 'TargetUnitCommandEvent') targetUnit += 1;
+            else basic += 1;
+            if (ev.flag?.queued) queued += 1;
+
+            const rawAbility = ev.ability_name || ev.ability?.name || null;
+            if (rawAbility) {
+                const label = formatEntityName(rawAbility);
+                abilityCounts.set(label, (abilityCounts.get(label) || 0) + 1);
+            }
+        }
+    }
+
+    const controlGroups = groups.filter((g) => g.total > 0);
+    const topAbilities = Array.from(abilityCounts.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 8)
+        .map(([name, count]) => ({ name, count }));
+
+    return {
+        controlGroups,
+        commandStats: {
+            total: totalCommands,
+            basic,
+            targetPoint,
+            targetUnit,
+            queued,
+            topAbilities,
+        },
+    };
+}
+
+const TOWNHALL_UNITS = new Set(['Nexus', 'CommandCenter', 'Hatchery']);
+
+function extractPlayerSpawn(replay, pid) {
+    for (const ev of replay.tracker_events || []) {
+        if (!ev || ev.name !== 'UnitBornEvent' || ev.control_pid !== pid) continue;
+        if ((Number(ev.frame) || 0) !== 0) continue;
+        if (!TOWNHALL_UNITS.has(ev.unit_type_name)) continue;
+        const x = Number(ev.x);
+        const y = Number(ev.y);
+        if (Number.isFinite(x) && Number.isFinite(y)) {
+            return { x: Math.round(x), y: Math.round(y) };
+        }
+    }
+    return null;
+}
+
 function extractPlayerTrackerStats(replay, player) {
     const pid = player.pid;
     const statsEvents = (replay.tracker_events || [])
@@ -232,6 +332,9 @@ function extractPlayerTrackerStats(replay, player) {
         prevBucketSec = pt.second;
     }
 
+    const { controlGroups, commandStats } = extractPlayerControlAndCommands(replay, player);
+    const spawn = extractPlayerSpawn(replay, pid);
+
     return {
         workers,
         workersKilled,
@@ -243,6 +346,9 @@ function extractPlayerTrackerStats(replay, player) {
         avgSpm,
         statsTimeline,
         buildOrder,
+        controlGroups,
+        commandStats,
+        spawn,
     };
 }
 

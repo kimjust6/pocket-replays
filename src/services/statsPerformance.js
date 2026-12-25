@@ -76,6 +76,7 @@ function buildMatchupRows(entries) {
 export function buildDivisionPerformance(replays, filters = {}, settings = {}) {
     const entries = filterReplayEntries(replays, filters, settings);
     const overall = summarizeRecord(entries);
+    const useOpponent = settings.division_perspective === 'opponent';
 
     const byRace = new Map();
     for (const entry of entries) {
@@ -89,7 +90,8 @@ export function buildDivisionPerformance(replays, filters = {}, settings = {}) {
         .map(([race, raceEntries]) => {
             const divisionBuckets = new Map();
             for (const entry of raceEntries) {
-                const info = getLeagueTierFromMmr(entry.primary.mmr);
+                const mmr = useOpponent ? entry.opponent?.mmr : entry.primary.mmr;
+                const info = getLeagueTierFromMmr(mmr);
                 if (!divisionBuckets.has(info.key)) {
                     divisionBuckets.set(info.key, { info, entries: [] });
                 }

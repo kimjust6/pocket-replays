@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { buildDivisionPerformance } from '../../services/statsPerformance';
 
 const props = defineProps({
@@ -9,8 +9,13 @@ const props = defineProps({
     filterSummary: { type: String, default: '' },
 });
 
+const perspective = ref('player'); // 'player' | 'opponent'
+
 const report = computed(() =>
-    buildDivisionPerformance(props.replays, props.filters, { account_name: props.accountName })
+    buildDivisionPerformance(props.replays, props.filters, {
+        account_name: props.accountName,
+        division_perspective: perspective.value,
+    })
 );
 
 function leagueBadgeClass(league) {
@@ -43,10 +48,30 @@ function leagueBadgeClass(league) {
                 <h2 class="text-xl font-bold text-base-content">Division performance</h2>
                 <p v-if="filterSummary" class="text-xs text-base-content/60 mt-0.5">{{ filterSummary }}</p>
             </div>
-            <div class="text-right">
-                <div class="text-xs text-base-content/60">Overall record</div>
-                <div class="text-2xl font-bold text-base-content">{{ report.overall.wins }}–{{ report.overall.losses }}</div>
-                <div class="text-xs text-base-content/70">{{ report.overall.winRate }}% win rate</div>
+            <div class="flex items-center gap-4">
+                <div class="join">
+                    <button
+                        type="button"
+                        class="btn btn-xs join-item"
+                        :class="perspective === 'player' ? 'btn-info' : 'btn-ghost border border-base-content/15'"
+                        @click="perspective = 'player'"
+                    >
+                        My Division
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-xs join-item"
+                        :class="perspective === 'opponent' ? 'btn-info' : 'btn-ghost border border-base-content/15'"
+                        @click="perspective = 'opponent'"
+                    >
+                        vs. Opponent Division
+                    </button>
+                </div>
+                <div class="text-right">
+                    <div class="text-xs text-base-content/60">Overall record</div>
+                    <div class="text-2xl font-bold text-base-content">{{ report.overall.wins }}–{{ report.overall.losses }}</div>
+                    <div class="text-xs text-base-content/70">{{ report.overall.winRate }}% win rate</div>
+                </div>
             </div>
         </section>
 

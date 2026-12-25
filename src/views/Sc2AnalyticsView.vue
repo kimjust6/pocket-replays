@@ -15,6 +15,7 @@ import GameLengthPerformancePanel from '../components/analytics/GameLengthPerfor
 import ActivityCalendarPanel from '../components/analytics/ActivityCalendarPanel.vue';
 import OpponentPerformancePanel from '../components/analytics/OpponentPerformancePanel.vue';
 import TimeOfDayPerformancePanel from '../components/analytics/TimeOfDayPerformancePanel.vue';
+import ReplayListPanel from '../components/analytics/ReplayListPanel.vue';
 import ReplayInspectorModal from '../components/analytics/ReplayInspectorModal.vue';
 
 const LAYOUT_STORAGE_KEY = 'sc2_analytics_charts_v2';
@@ -118,6 +119,7 @@ function formatKpiValue(kpi) {
 
 const STATS_TABS = [
     { id: 'dashboard', label: 'Dashboard' },
+    { id: 'replays', label: 'Replays' },
     { id: 'division', label: 'Division' },
     { id: 'maps', label: 'Maps' },
     { id: 'game-length', label: 'Game Length' },
@@ -635,6 +637,15 @@ onMounted(() => {
             :filters="buildBaseFilters(summaryRange)"
             :account-name="appliedFilters.account"
             :filter-summary="filterSummaryText"
+        />
+
+        <ReplayListPanel
+            v-else-if="activeStatsTab === 'replays'"
+            :replays="replays"
+            :filters="buildBaseFilters(summaryRange)"
+            :account-name="appliedFilters.account"
+            :filter-summary="filterSummaryText"
+            @inspect="inspectedReplay = $event"
         />
 
         <MapPerformancePanel

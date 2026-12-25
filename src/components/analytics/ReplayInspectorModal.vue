@@ -56,6 +56,29 @@ const hasTimelineData = computed(() =>
     players.value.some((p) => Array.isArray(p.statsTimeline) && p.statsTimeline.length > 0)
 );
 
+const hasControlData = computed(() =>
+    players.value.some((p) => (p.controlGroups && p.controlGroups.length > 0) || (p.commandStats && p.commandStats.total > 0))
+);
+
+const spawnMarkers = computed(() => {
+    const withSpawn = players.value.filter((p) => p.spawn && Number.isFinite(p.spawn.x) && Number.isFinite(p.spawn.y));
+    if (withSpawn.length === 0) return [];
+    const maxCoord = Math.max(
+        200,
+        ...withSpawn.map((p) => Math.max(p.spawn.x, p.spawn.y) + 16)
+    );
+    return withSpawn.map((p, idx) => ({
+        key: `spawn-${p.pid ?? idx}`,
+        name: p.name,
+        raceShort: p.raceShort || '?',
+        color: p.color || PLAYER_COLORS[idx % PLAYER_COLORS.length],
+        cx: 10 + (p.spawn.x / maxCoord) * 100,
+        cy: 110 - (p.spawn.y / maxCoord) * 100,
+        rawX: p.spawn.x,
+        rawY: p.spawn.y,
+    }));
+});
+
 const timelineSeries = computed(() => {
     if (!hasTimelineData.value) return [];
     const metricKey = selectedMetric.value;
@@ -117,6 +140,14 @@ function kindBadgeClass(kind) {
                     >
                         Stats Over Time
                     </button>
+                    <button
+                        type="button"
+                        class="tab tab-sm"
+                        :class="{ 'tab-active': activeTab === 'controls' }"
+                        @click="activeTab = 'controls'"
+                    >
+                        Controls &amp; Commands
+                    </button>
                 </div>
             </div>
 
@@ -158,20 +189,43 @@ function kindBadgeClass(kind) {
                     </table>
                 </div>
 
-                <div>
-                    <h4 class="text-xs font-semibold uppercase tracking-wider text-base-content/70 mb-2">
-                        Chat Log ({{ replay.messages?.length || 0 }})
-                    </h4>
-                    <p v-if="!replay.messages || replay.messages.length === 0" class="text-sm text-base-content/50">
-                        No chat messages recorded.
-                    </p>
-                    <ul v-else class="max-h-56 overflow-y-auto space-y-1.5 text-sm">
-                        <li v-for="(msg, i) in replay.messages" :key="i" class="flex gap-2">
-                            <span class="font-mono text-xs text-base-content/50">[{{ msg.time }}]</span>
-                            <span class="font-semibold text-accent">{{ msg.player }}:</span>
-                            <span>{{ msg.text }}</span>
-                        </li>
-                    </ul>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+                    <div :class="spawnMarkers.length > 0 ? 'md:col-span-2' : 'md:col-span-3'">
+                        <h4 class="text-xs font-semibold uppercase tracking-wider text-base-content/70 mb-2">
+                            Chat Log ({{ replay.messages?.length || 0 }})
+                        </h4>
+                        <p v-if="!replay.messages || replay.messages.length === 0" class="text-sm text-base-content/50">
+                            No chat messages recorded.
+                        </p>
+                        <ul v-else class="max-h-56 overflow-y-auto space-y-1.5 text-sm">
+                            <li v-for="(msg, i) in replay.messages" :key="i" class="flex gap-2">
+                                <span class="font-mono text-xs text-base-content/50">[{{ msg.time }}]</span>
+                                <span class="font-semibold text-accent">{{ msg.player }}:</span>
+                                <span>{{ msg.text }}</span>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div v-if="spawnMarkers.length > 0" class="rounded-lg bg-base-100/60 p-3 flex flex-col items-center">
+                        <h4 class="text-xs font-semibold uppercase tracking-wider text-base-content/70 mb-2 self-start">
+                            Spawn Positions
+                        </h4>
+                        <svg viewBox="0 0 120 120" class="w-28 h-28 rounded border border-base-content/15 bg-base-300/60">
+                            <line x1="60" y1="0" x2="60" y2="120" class="stroke-base-content/10" stroke-dasharray="2 2" />
+                            <line x1="0" y1="60" x2="120" y2="60" class="stroke-base-content/10" stroke-dasharray="2 2" />
+                            <g v-for="m in spawnMarkers" :key="m.key">
+                                <circle :cx="m.cx" :cy="m.cy" r="5.5" :fill="m.color" stroke="#0f172a" stroke-width="1.2" />
+                                <text
+                                    :x="m.cx"
+                                    :y="m.cy < 20 ? m.cy + 13 : m.cy - 8"
+                                    text-anchor="middle"
+                                    class="fill-base-content text-[8px] font-semibold"
+                                >
+                                    {{ m.name }}
+                                </text>
+                            </g>
+                        </svg>
+                    </div>
                 </div>
             </div>
 
@@ -260,6 +314,95 @@ function kindBadgeClass(kind) {
                     </div>
                     <div class="rounded-lg bg-base-100/60 p-3">
                         <TrendLineChart :series="timelineSeries" chart-type="line" wide :height="240" />
+                    </div>
+                </template>
+            </div>
+
+            <!-- Tab 4: Controls & Commands -->
+            <div v-else-if="activeTab === 'controls'" class="mt-4 space-y-4">
+                <div v-if="!hasControlData" class="rounded-lg bg-base-100/60 p-4 text-sm text-base-content/60">
+                    No control group or command breakdown recorded for this replay. Re-upload or parse a replay to capture game events.
+                </div>
+                <template v-else>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button
+                            v-for="(p, idx) in players"
+                            :key="p.pid ?? idx"
+                            type="button"
+                            class="btn btn-xs"
+                            :class="selectedPlayerIdx === idx ? 'btn-primary' : 'btn-ghost bg-base-300/60'"
+                            @click="selectedPlayerIdx = idx"
+                        >
+                            {{ p.name }} ({{ p.raceShort || p.race }})
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="rounded-lg bg-base-100/60 p-3 space-y-2">
+                            <h4 class="text-xs font-semibold uppercase tracking-wider text-base-content/70">
+                                Control Groups Used
+                            </h4>
+                            <p v-if="!activePlayer?.controlGroups?.length" class="text-xs text-base-content/50">
+                                No control group hotkeys recorded.
+                            </p>
+                            <table v-else class="table table-xs">
+                                <thead>
+                                    <tr>
+                                        <th>Group</th>
+                                        <th class="text-right">Set</th>
+                                        <th class="text-right">Add</th>
+                                        <th class="text-right">Select</th>
+                                        <th class="text-right">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="cg in activePlayer.controlGroups" :key="cg.group">
+                                        <td class="font-mono font-bold">#{{ cg.group }}</td>
+                                        <td class="text-right font-mono">{{ cg.sets }}</td>
+                                        <td class="text-right font-mono">{{ cg.adds }}</td>
+                                        <td class="text-right font-mono">{{ cg.selects }}</td>
+                                        <td class="text-right font-mono font-semibold">{{ cg.total }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="rounded-lg bg-base-100/60 p-3 space-y-2">
+                            <h4 class="text-xs font-semibold uppercase tracking-wider text-base-content/70">
+                                Command Breakdown
+                            </h4>
+                            <div v-if="activePlayer?.commandStats" class="grid grid-cols-2 gap-2 text-xs">
+                                <div class="rounded bg-base-200/70 px-2.5 py-1.5 flex justify-between">
+                                    <span class="text-base-content/70">Total</span>
+                                    <span class="font-mono font-bold">{{ activePlayer.commandStats.total }}</span>
+                                </div>
+                                <div class="rounded bg-base-200/70 px-2.5 py-1.5 flex justify-between">
+                                    <span class="text-base-content/70">Shift-Queued</span>
+                                    <span class="font-mono font-bold">{{ activePlayer.commandStats.queued }}</span>
+                                </div>
+                                <div class="rounded bg-base-200/70 px-2.5 py-1.5 flex justify-between">
+                                    <span class="text-base-content/70">Target Point</span>
+                                    <span class="font-mono font-bold">{{ activePlayer.commandStats.targetPoint }}</span>
+                                </div>
+                                <div class="rounded bg-base-200/70 px-2.5 py-1.5 flex justify-between">
+                                    <span class="text-base-content/70">Target Unit</span>
+                                    <span class="font-mono font-bold">{{ activePlayer.commandStats.targetUnit }}</span>
+                                </div>
+                            </div>
+                            <div v-if="activePlayer?.commandStats?.topAbilities?.length" class="pt-1">
+                                <div class="text-[11px] font-semibold text-base-content/60 mb-1">Top Abilities</div>
+                                <ul class="space-y-1 text-xs">
+                                    <li
+                                        v-for="ab in activePlayer.commandStats.topAbilities"
+                                        :key="ab.name"
+                                        class="flex justify-between border-b border-base-content/10 pb-0.5"
+                                    >
+                                        <span>{{ ab.name }}</span>
+                                        <span class="font-mono text-base-content/75">{{ ab.count }}</span>
+                                    </li>
+                                </ul>
+                            </div>
+                        </div>
                     </div>
                 </template>
             </div>

@@ -134,6 +134,7 @@ describe('Division, Map, and Game Length Performance', () => {
         const buttons = viewWrapper.findAll('aside[aria-label="Statistics navigation"] button');
         expect(buttons.map((b) => b.text())).toEqual([
             'Dashboard',
+            'Replays',
             'Division',
             'Maps',
             'Game Length',
@@ -142,13 +143,13 @@ describe('Division, Map, and Game Length Performance', () => {
             'Time of Day',
         ]);
 
-        await buttons[1].trigger('click');
+        await buttons[2].trigger('click');
         expect(viewWrapper.text()).toContain('Division performance');
 
-        await buttons[2].trigger('click');
+        await buttons[3].trigger('click');
         expect(viewWrapper.text()).toContain('Map performance');
 
-        await buttons[3].trigger('click');
+        await buttons[4].trigger('click');
         expect(viewWrapper.text()).toContain('Game length performance');
 
         await buttons[0].trigger('click');

@@ -8,10 +8,13 @@ import {
     buildActivityCalendar,
     buildOpponentPerformance,
     buildHourPerformance,
+    buildDivisionPerformance,
 } from '../../src/services/statsPerformance';
+import DivisionPerformancePanel from '../../src/components/analytics/DivisionPerformancePanel.vue';
 import ActivityCalendarPanel from '../../src/components/analytics/ActivityCalendarPanel.vue';
 import OpponentPerformancePanel from '../../src/components/analytics/OpponentPerformancePanel.vue';
 import TimeOfDayPerformancePanel from '../../src/components/analytics/TimeOfDayPerformancePanel.vue';
+import ReplayListPanel from '../../src/components/analytics/ReplayListPanel.vue';
 
 describe('Scelight-inspired SPM, Calendar, Opponent, and Time-of-Day features', () => {
     it('computes avgSpm and per-interval spm from CameraEvent and aggregates player_spm_avg', () => {
@@ -100,5 +103,54 @@ describe('Scelight-inspired SPM, Calendar, Opponent, and Time-of-Day features', 
         const hrWrapper = mount(TimeOfDayPerformancePanel, { props: { replays: sampleReplays, accountName: 'MLT' } });
         expect(hrWrapper.text()).toContain('Time-of-Day Performance');
         expect(hrWrapper.find('svg').exists()).toBe(true);
+    });
+
+    it('supports vs. Opponent Division perspective in buildDivisionPerformance and DivisionPerformancePanel', async () => {
+        const replays = [
+            {
+                id: 'd1',
+                date: '2026-12-20T14:15:00.000Z',
+                gameType: '1v1',
+                category: 'Ladder',
+                players: [
+                    { name: 'MLT', race: 'Terran', raceShort: 'T', result: 'Win', teamId: 1, mmr: 3500 },
+                    { name: 'Opp1', race: 'Protoss', raceShort: 'P', result: 'Loss', teamId: 2, mmr: 4500 },
+                ],
+            },
+        ];
+
+        const oppDiv = buildDivisionPerformance(replays, {}, { account_name: 'MLT', division_perspective: 'opponent' });
+        expect(oppDiv.races[0].divisions[0]).toMatchObject({ league: 'Master', tier: 3, wins: 1, losses: 0 });
+
+        const wrapper = mount(DivisionPerformancePanel, { props: { replays, accountName: 'MLT' } });
+        expect(wrapper.text()).toContain('Diamond');
+        await wrapper.findAll('button').find((b) => b.text().includes('vs. Opponent Division')).trigger('click');
+        expect(wrapper.text()).toContain('Master');
+    });
+
+    it('renders ReplayListPanel, filters by search, and emits inspect on row click', async () => {
+        const replays = [
+            {
+                id: 'r1',
+                filename: 'map1.SC2Replay',
+                mapName: 'Old Sun Temple LE',
+                date: '2026-12-20T14:15:00.000Z',
+                dateDay: '2026-12-20',
+                gameType: '1v1',
+                category: 'Ladder',
+                durationSeconds: 600,
+                lengthText: '10:00',
+                players: [
+                    { name: 'MLT', race: 'Terran', raceShort: 'T', result: 'Win', teamId: 1, avgApm: 160, avgSpm: 22, spendingQuotient: 95 },
+                    { name: 'Hero', race: 'Protoss', raceShort: 'P', result: 'Loss', teamId: 2, avgApm: 150, avgSpm: 20, spendingQuotient: 85 },
+                ],
+            },
+        ];
+
+        const wrapper = mount(ReplayListPanel, { props: { replays, accountName: 'MLT' } });
+        expect(wrapper.text()).toContain('Old Sun Temple LE');
+        expect(wrapper.text()).toContain('Hero');
+        await wrapper.find('tbody tr').trigger('click');
+        expect(wrapper.emitted('inspect')?.[0]?.[0]?.id).toBe('r1');
     });
 });
