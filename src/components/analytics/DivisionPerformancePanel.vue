@@ -8,6 +8,7 @@ const props = defineProps({
     replays: { type: Array, default: () => [] },
     filters: { type: Object, default: () => ({}) },
     accountName: { type: String, default: 'ALL' },
+    ownedAccounts: { type: Array, default: () => [] },
     filterSummary: { type: String, default: '' },
 });
 
@@ -16,6 +17,7 @@ const { activeTab: perspective } = useQueryParamTab(['player', 'opponent'], 'pla
 const report = computed(() =>
     buildDivisionPerformance(props.replays, props.filters, {
         account_name: props.accountName,
+        owned_accounts: props.ownedAccounts,
         division_perspective: perspective.value,
     })
 );

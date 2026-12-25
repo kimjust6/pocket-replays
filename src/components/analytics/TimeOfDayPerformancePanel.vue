@@ -8,11 +8,15 @@ const props = defineProps({
     replays: { type: Array, default: () => [] },
     filters: { type: Object, default: () => ({}) },
     accountName: { type: String, default: 'ALL' },
+    ownedAccounts: { type: Array, default: () => [] },
     filterSummary: { type: String, default: '' },
 });
 
 const report = computed(() =>
-    buildHourPerformance(props.replays, props.filters, { account_name: props.accountName })
+    buildHourPerformance(props.replays, props.filters, {
+        account_name: props.accountName,
+        owned_accounts: props.ownedAccounts,
+    })
 );
 
 const activeHours = computed(() => report.value.hours.filter((h) => h.games > 0));

@@ -7,6 +7,7 @@ const props = defineProps({
     replays: { type: Array, default: () => [] },
     filters: { type: Object, default: () => ({}) },
     accountName: { type: String, default: 'ALL' },
+    ownedAccounts: { type: Array, default: () => [] },
     filterSummary: { type: String, default: '' },
 });
 
@@ -14,11 +15,17 @@ const searchQuery = ref('');
 const { activeTab: mode } = useQueryParamTab(['opponents', 'playmates'], 'opponents', 'oppMode');
 
 const oppReport = computed(() =>
-    buildOpponentPerformance(props.replays, props.filters, { account_name: props.accountName })
+    buildOpponentPerformance(props.replays, props.filters, {
+        account_name: props.accountName,
+        owned_accounts: props.ownedAccounts,
+    })
 );
 
 const playmateReport = computed(() =>
-    buildPlaymatePerformance(props.replays, props.filters, { account_name: props.accountName })
+    buildPlaymatePerformance(props.replays, props.filters, {
+        account_name: props.accountName,
+        owned_accounts: props.ownedAccounts,
+    })
 );
 
 const activeList = computed(() =>

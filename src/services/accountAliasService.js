@@ -38,9 +38,21 @@ function normalizeKey(val) {
     return String(val || '').trim().toLowerCase();
 }
 
-function isValidToonHandle(toonHandle) {
+export function isValidToonHandle(toonHandle) {
     const t = String(toonHandle || '').trim();
-    return Boolean(t) && !/^0-S2-0-0$/i.test(t);
+    return /^\d+-S2-\d+-[1-9]\d*$/i.test(t);
+}
+
+export function extractBattleNetId(val) {
+    if (val && typeof val === 'object') {
+        const direct = Number(val.toonId);
+        if (Number.isFinite(direct) && direct > 0) return String(Math.trunc(direct));
+        val = val.toonHandle || val.id || '';
+    }
+    const t = String(val || '').trim();
+    if (/^[1-9]\d*$/.test(t)) return t;
+    const match = t.match(/^\d+-S2-\d+-([1-9]\d*)$/i);
+    return match ? match[1] : null;
 }
 
 /**
@@ -57,7 +69,8 @@ export function analyzeUserAccounts(replays, prefs = { confirmed: [], rejected: 
         for (const p of r.players || []) {
             if (!p || !p.name) continue;
             const hasToon = isValidToonHandle(p.toonHandle);
-            const id = hasToon ? String(p.toonHandle).trim() : String(p.name).trim();
+            const numericToonId = extractBattleNetId(p);
+            const id = hasToon ? String(p.toonHandle).trim() : numericToonId || String(p.name).trim();
             const key = normalizeKey(id);
             if (!key || seenInReplay.has(key)) continue;
             seenInReplay.add(key);

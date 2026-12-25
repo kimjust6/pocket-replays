@@ -16,6 +16,13 @@ function matchesAccountIdentifier(player, target) {
     if (player.toonHandle && String(player.toonHandle).trim().toLowerCase() === t) {
         return true;
     }
+    if (player.toonId && String(player.toonId).trim().toLowerCase() === t) {
+        return true;
+    }
+    if (/^[1-9]\d*$/.test(t) && player.toonHandle) {
+        const parts = String(player.toonHandle).trim().split('-');
+        if (parts[3] && parts[3].toLowerCase() === t) return true;
+    }
     return String(player.name || '').trim().toLowerCase() === t;
 }
 

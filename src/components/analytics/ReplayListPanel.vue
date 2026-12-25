@@ -7,6 +7,7 @@ const props = defineProps({
     replays: { type: Array, default: () => [] },
     filters: { type: Object, default: () => ({}) },
     accountName: { type: String, default: 'ALL' },
+    ownedAccounts: { type: Array, default: () => [] },
     filterSummary: { type: String, default: '' },
 });
 
@@ -117,7 +118,10 @@ function matchesRule(entry, rule) {
 }
 
 const entries = computed(() => {
-    const base = filterReplayEntries(props.replays, props.filters, { account_name: props.accountName }).map(
+    const base = filterReplayEntries(props.replays, props.filters, {
+        account_name: props.accountName,
+        owned_accounts: props.ownedAccounts,
+    }).map(
         (entry) => ({
             ...entry,
             favored: getFavoredStatus(entry.primary, entry.opponent),

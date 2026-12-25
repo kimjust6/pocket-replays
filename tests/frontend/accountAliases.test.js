@@ -8,6 +8,8 @@ import { useAnalyticsFilters } from '../../src/composables/useAnalyticsFilters';
 import { useAuthStore } from '../../src/stores/auth';
 import { runReport } from '../../src/services/reportEngine';
 import AccountSettingsView from '../../src/views/AccountSettingsView.vue';
+import ActivityCalendarPanel from '../../src/components/analytics/ActivityCalendarPanel.vue';
+import Sc2AnalyticsView from '../../src/views/Sc2AnalyticsView.vue';
 
 function makeRouter() {
     return createRouter({
@@ -165,5 +167,141 @@ describe('Account Inference, Alias Confirmation & Settings', () => {
         await removeButtons[1].trigger('click');
         await flushPromises();
         expect(authStore.accountPreferences.confirmed).not.toContain('1-S2-1-2004');
+    });
+
+    it('uses ownedAccounts in ActivityCalendarPanel when accountName is ALL and resolves name query params to Battle.net IDs', async () => {
+        // Put opponent first in players[] so falling back to players[0] would invert win rate
+        const opponentFirstReplays = [
+            {
+                id: 'r1',
+                dateDay: '2026-12-20',
+                gameType: '1v1',
+                category: 'Ladder',
+                players: [
+                    { name: 'Hero', toonHandle: '1-S2-1-2001', race: 'Protoss', raceShort: 'P', result: 'Loss', teamId: 2 },
+                    { name: 'MLT', toonHandle: '1-S2-1-1001', race: 'Terran', raceShort: 'T', result: 'Win', teamId: 1 },
+                ],
+            },
+            {
+                id: 'r2',
+                dateDay: '2026-12-21',
+                gameType: '1v1',
+                category: 'Ladder',
+                players: [
+                    { name: 'Zaxlach', toonHandle: '1-S2-1-2002', race: 'Zerg', raceShort: 'Z', result: 'Loss', teamId: 2 },
+                    { name: 'MLT', toonHandle: '1-S2-1-1001', race: 'Terran', raceShort: 'T', result: 'Win', teamId: 1 },
+                ],
+            },
+        ];
+
+        const router = createRouter({
+            history: createMemoryHistory(),
+            routes: [
+                { path: '/', component: { template: '<div />' } },
+                { path: '/login', component: { template: '<div />' } },
+                { path: '/register', component: { template: '<div />' } },
+                { path: '/account/settings/:id?', component: AccountSettingsView },
+            ],
+        });
+        await router.push('/?tab=calendar&month=2026-12');
+        await router.isReady();
+
+        const allCal = mount(ActivityCalendarPanel, {
+            props: {
+                replays: opponentFirstReplays,
+                accountName: 'ALL',
+                ownedAccounts: ['1-S2-1-1001'],
+            },
+            global: { plugins: [router] },
+        });
+        const specificCal = mount(ActivityCalendarPanel, {
+            props: {
+                replays: opponentFirstReplays,
+                accountName: '1-S2-1-1001',
+                ownedAccounts: ['1-S2-1-1001'],
+            },
+            global: { plugins: [router] },
+        });
+        expect(allCal.text()).toContain('100%');
+        expect(allCal.text()).toBe(specificCal.text());
+
+        // useAnalyticsFilters resolves player name to Battle.net ID
+        const authStore = useAuthStore();
+        const replaysRef = ref(opponentFirstReplays);
+        const filters = useAnalyticsFilters(replaysRef, authStore);
+        expect(filters.resolveAccountId('MLT')).toBe('1-S2-1-1001');
+        filters.draftAccount.value = 'MLT';
+        filters.applyFilters();
+        expect(filters.appliedFilters.value.account).toBe('1-S2-1-1001');
+
+        // Sc2AnalyticsView reconciles ?account=MLT -> numeric Battle.net ID when replays load
+        await router.push('/?demo=1&tab=calendar&month=2026-12&account=MLT');
+        await router.isReady();
+        const view = mount(Sc2AnalyticsView, { global: { plugins: [router] } });
+        await flushPromises();
+        const { useReplayStore } = await import('../../src/stores/replays');
+        useReplayStore().setReplays(opponentFirstReplays);
+        await flushPromises();
+        expect(router.currentRoute.value.query.account).toBe('1001');
+
+        // Alias banner is hidden when all suggested aliases are confirmed
+        authStore.user = { id: 'u1', email: 'test@example.com' };
+        authStore.isValid = true;
+        await authStore.confirmAccountAlias('1-S2-1-1001');
+        await flushPromises();
+        expect(view.text()).not.toContain('Potential Battle.net alias detected');
+    });
+
+    it('never puts usernames into the account query param when filtering', async () => {
+        const noToonReplays = [
+            {
+                id: 'nt1',
+                dateDay: '2026-06-10',
+                gameType: '1v1',
+                category: 'Ladder',
+                players: [
+                    { name: 'MLT', race: 'Terran', raceShort: 'T', result: 'Win', teamId: 1 },
+                    { name: 'Opp1', race: 'Zerg', raceShort: 'Z', result: 'Loss', teamId: 2 },
+                ],
+            },
+            {
+                id: 'nt2',
+                dateDay: '2026-06-11',
+                gameType: '1v1',
+                category: 'Ladder',
+                players: [
+                    { name: 'MilkLatteTea', race: 'Terran', raceShort: 'T', result: 'Win', teamId: 1 },
+                    { name: 'Opp2', race: 'Protoss', raceShort: 'P', result: 'Loss', teamId: 2 },
+                ],
+            },
+        ];
+
+        const router = makeRouter();
+        await router.push('/?demo=1&tab=calendar&month=2026-06');
+        await router.isReady();
+
+        const authStore = useAuthStore();
+        await authStore.confirmAccountAlias('MLT');
+        await authStore.confirmAccountAlias('MilkLatteTea');
+
+        const view = mount(Sc2AnalyticsView, { global: { plugins: [router] } });
+        await flushPromises();
+
+        const { useReplayStore } = await import('../../src/stores/replays');
+        useReplayStore().setReplays(noToonReplays);
+        await flushPromises();
+
+        const accountSelect = view.find('select[aria-label="Account or Player"]');
+        expect(accountSelect.exists()).toBe(true);
+
+        await accountSelect.setValue('MLT');
+        await view.findAll('button').find((b) => b.text().includes('Apply filters')).trigger('click');
+        await flushPromises();
+        expect(router.currentRoute.value.query.account).toBeUndefined();
+
+        await accountSelect.setValue('MilkLatteTea');
+        await view.findAll('button').find((b) => b.text().includes('Apply filters')).trigger('click');
+        await flushPromises();
+        expect(router.currentRoute.value.query.account).toBeUndefined();
     });
 });

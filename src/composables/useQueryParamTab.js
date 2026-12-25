@@ -3,23 +3,33 @@ import { routeLocationKey, routerKey } from 'vue-router';
 
 const pendingQueryByRouter = new WeakMap();
 
-function replaceQueryParam(router, route, paramName, nextVal) {
+export function replaceQueryParams(router, route, updates) {
     const baseQuery = pendingQueryByRouter.get(router) || { ...route.query };
-    const currentVal = baseQuery[paramName] ? String(baseQuery[paramName]) : undefined;
-    if (currentVal === nextVal) return;
-
     const nextQuery = { ...baseQuery };
-    if (nextVal !== undefined) {
-        nextQuery[paramName] = nextVal;
-    } else {
-        delete nextQuery[paramName];
+    let changed = false;
+
+    for (const [paramName, nextVal] of Object.entries(updates)) {
+        const currentVal = baseQuery[paramName] ? String(baseQuery[paramName]) : undefined;
+        if (currentVal === nextVal) continue;
+        changed = true;
+        if (nextVal !== undefined) {
+            nextQuery[paramName] = nextVal;
+        } else {
+            delete nextQuery[paramName];
+        }
     }
+
+    if (!changed) return;
     pendingQueryByRouter.set(router, nextQuery);
     router.replace({ query: nextQuery, hash: route.hash || undefined }).finally(() => {
         if (pendingQueryByRouter.get(router) === nextQuery) {
             pendingQueryByRouter.delete(router);
         }
     });
+}
+
+function replaceQueryParam(router, route, paramName, nextVal) {
+    replaceQueryParams(router, route, { [paramName]: nextVal });
 }
 
 /**

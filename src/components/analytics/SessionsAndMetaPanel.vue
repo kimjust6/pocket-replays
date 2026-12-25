@@ -9,17 +9,24 @@ const props = defineProps({
     replays: { type: Array, default: () => [] },
     filters: { type: Object, default: () => ({}) },
     accountName: { type: String, default: 'ALL' },
+    ownedAccounts: { type: Array, default: () => [] },
     filterSummary: { type: String, default: '' },
 });
 
 const playerSearch = ref('');
 
 const stats = computed(() =>
-    buildSessionAndDimensionStats(props.replays, props.filters, { account_name: props.accountName })
+    buildSessionAndDimensionStats(props.replays, props.filters, {
+        account_name: props.accountName,
+        owned_accounts: props.ownedAccounts,
+    })
 );
 
 const allPlayers = computed(() =>
-    buildAllPlayersStats(props.replays, props.filters, { account_name: props.accountName }).players
+    buildAllPlayersStats(props.replays, props.filters, {
+        account_name: props.accountName,
+        owned_accounts: props.ownedAccounts,
+    }).players
 );
 
 const filteredPlayers = computed(() => {

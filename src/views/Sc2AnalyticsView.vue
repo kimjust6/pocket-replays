@@ -8,7 +8,8 @@ import { useAuthStore } from '../stores/auth';
 import { useDashboardLayout } from '../composables/useDashboardLayout';
 import { useReplayLibrary } from '../composables/useReplayLibrary';
 import { useAnalyticsFilters } from '../composables/useAnalyticsFilters';
-import { useQueryParamTab } from '../composables/useQueryParamTab';
+import { replaceQueryParams, useQueryParamTab } from '../composables/useQueryParamTab';
+import { extractBattleNetId } from '../services/accountAliasService';
 import AnalyticsFilterBar from '../components/analytics/AnalyticsFilterBar.vue';
 import ActiveReplayCard from '../components/analytics/ActiveReplayCard.vue';
 import TrendLineChart from '../components/analytics/TrendLineChart.vue';
@@ -115,8 +116,12 @@ const {
     suggestedAliases,
     applyFilters,
     buildBaseFilters,
+    resolveAccountId,
+    reconcileAccountFilter,
     syncDefaultAccountFilter,
 } = useAnalyticsFilters(replays, authStore);
+
+const unconfirmedAliases = computed(() => suggestedAliases.value.filter((a) => !a.isConfirmed));
 
 const VALID_RACES = new Set(['ALL', 'Terran', 'Zerg', 'Protoss']);
 const VALID_FORMATS = new Set(['1v1', '2v2', '3v3', '4v4', 'ALL']);
@@ -128,7 +133,7 @@ function syncFiltersFromRoute(q = route.query) {
     const qFormat = typeof q?.format === 'string' && VALID_FORMATS.has(q.format) ? q.format : '1v1';
     const qGameType = typeof q?.gameType === 'string' && VALID_GAME_TYPES.has(q.gameType) ? q.gameType : 'ALL';
 
-    if (qAccount) draftAccount.value = qAccount;
+    if (qAccount) draftAccount.value = resolveAccountId(qAccount);
     draftRace.value = qRace;
     draftFormat.value = qFormat;
     draftGameType.value = qGameType;
@@ -140,28 +145,13 @@ syncFiltersFromRoute(route.query);
 watch(
     appliedFilters,
     (f) => {
-        const nextQuery = { ...route.query };
-        const entries = [
-            ['account', f.account && f.account !== 'ALL' ? f.account : undefined],
-            ['race', f.race && f.race !== 'ALL' ? f.race : undefined],
-            ['format', f.format && f.format !== '1v1' ? f.format : undefined],
-            ['gameType', f.gameType && f.gameType !== 'ALL' ? f.gameType : undefined],
-        ];
-        let changed = false;
-        for (const [key, val] of entries) {
-            const cur = route.query?.[key] ? String(route.query[key]) : undefined;
-            if (cur !== val) {
-                changed = true;
-                if (val) {
-                    nextQuery[key] = val;
-                } else {
-                    delete nextQuery[key];
-                }
-            }
-        }
-        if (changed) {
-            router.replace({ query: nextQuery, hash: route.hash || undefined });
-        }
+        const bnetId = f.account && f.account !== 'ALL' ? extractBattleNetId(f.account) : null;
+        replaceQueryParams(router, route, {
+            account: bnetId || undefined,
+            race: f.race && f.race !== 'ALL' ? f.race : undefined,
+            format: f.format && f.format !== '1v1' ? f.format : undefined,
+            gameType: f.gameType && f.gameType !== 'ALL' ? f.gameType : undefined,
+        });
     },
     { deep: true }
 );
@@ -175,7 +165,9 @@ watch(
 
 syncFiltersCallback = () => {
     const hadExplicitAccount = typeof route.query?.account === 'string' && route.query.account.trim().length > 0;
-    if (!hadExplicitAccount) {
+    if (hadExplicitAccount) {
+        reconcileAccountFilter();
+    } else {
         syncDefaultAccountFilter();
     }
 };
@@ -503,12 +495,12 @@ onMounted(() => {
         </div>
 
         <div
-            v-if="authStore.isAuthenticated && suggestedAliases.length > 0"
+            v-if="authStore.isAuthenticated && unconfirmedAliases.length > 0"
             class="alert alert-warning/20 border border-warning/30 py-2 text-xs flex flex-wrap items-center justify-between gap-2"
         >
             <span>
                 Potential Battle.net alias detected:
-                <strong>{{ suggestedAliases.map((a) => a.name).join(', ') }}</strong>
+                <strong>{{ unconfirmedAliases.map((a) => a.name).join(', ') }}</strong>
                 — confirm which accounts belong to you.
             </span>
             <router-link to="/account/settings/1430?tab=bnet" class="btn btn-xs btn-warning no-underline">
@@ -522,6 +514,7 @@ onMounted(() => {
             :replays="replays"
             :filters="summaryFilters"
             :account-name="appliedFilters.account"
+            :owned-accounts="availableAccounts"
             :filter-summary="filterSummaryText"
             @inspect="router.push({ name: 'replay-detail', params: { id: $event.id } })"
         />

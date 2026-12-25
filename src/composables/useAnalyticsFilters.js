@@ -1,5 +1,5 @@
-import { computed, ref } from 'vue';
-import { analyzeUserAccounts } from '../services/accountAliasService';
+import { computed, ref, watch } from 'vue';
+import { analyzeUserAccounts, extractBattleNetId } from '../services/accountAliasService';
 
 export function useAnalyticsFilters(replays, authStore = null) {
     const draftAccount = ref('ALL');
@@ -47,13 +47,57 @@ export function useAnalyticsFilters(replays, authStore = null) {
         return parts.join(' · ') || 'All Replays';
     });
 
+    function resolveAccountId(rawAccount) {
+        const clean = String(rawAccount || '').trim();
+        if (!clean || clean.toUpperCase() === 'ALL') return 'ALL';
+        const key = clean.toLowerCase();
+
+        const ownedMatch = accountOptions.value.find(
+            (o) =>
+                o.id.toLowerCase() === key ||
+                (extractBattleNetId(o) || '').toLowerCase() === key ||
+                String(o.name || '').toLowerCase() === key ||
+                (o.names || []).some((n) => String(n || '').toLowerCase() === key)
+        );
+        if (ownedMatch) return ownedMatch.id;
+
+        const candidateMatch = (accountAnalysis.value.allCandidates || []).find(
+            (c) =>
+                (c.toonHandle || c.toonId) &&
+                (c.id.toLowerCase() === key ||
+                    (extractBattleNetId(c) || '').toLowerCase() === key ||
+                    (c.names || []).some((n) => String(n || '').toLowerCase() === key))
+        );
+        if (candidateMatch) return candidateMatch.id;
+
+        return clean;
+    }
+
     function applyFilters() {
         appliedFilters.value = {
-            account: draftAccount.value,
+            account: resolveAccountId(draftAccount.value),
             race: draftRace.value,
             format: draftFormat.value,
             gameType: draftGameType.value,
         };
+    }
+
+    function reconcileAccountFilter() {
+        if (draftAccount.value && draftAccount.value !== 'ALL') {
+            const resolvedDraft = resolveAccountId(draftAccount.value);
+            if (resolvedDraft !== draftAccount.value) {
+                draftAccount.value = resolvedDraft;
+            }
+        }
+        if (appliedFilters.value.account && appliedFilters.value.account !== 'ALL') {
+            const resolvedApplied = resolveAccountId(appliedFilters.value.account);
+            if (resolvedApplied !== appliedFilters.value.account) {
+                appliedFilters.value = {
+                    ...appliedFilters.value,
+                    account: resolvedApplied,
+                };
+            }
+        }
     }
 
     function buildBaseFilters(rangeValue = 'all_time') {
@@ -76,7 +120,8 @@ export function useAnalyticsFilters(replays, authStore = null) {
             return;
         }
         if (owned.length === 1) {
-            draftAccount.value = owned[0];
+            const onlyOption = accountOptions.value[0];
+            draftAccount.value = extractBattleNetId(onlyOption) ? onlyOption.id : 'ALL';
             applyFilters();
             return;
         }
@@ -88,6 +133,10 @@ export function useAnalyticsFilters(replays, authStore = null) {
             applyFilters();
         }
     }
+
+    watch(accountAnalysis, () => {
+        reconcileAccountFilter();
+    });
 
     return {
         draftAccount,
@@ -102,6 +151,8 @@ export function useAnalyticsFilters(replays, authStore = null) {
         accountAnalysis,
         applyFilters,
         buildBaseFilters,
+        resolveAccountId,
+        reconcileAccountFilter,
         syncDefaultAccountFilter,
     };
 }

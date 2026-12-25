@@ -134,6 +134,14 @@ export async function saveReplayToDb({ userId, file, buffer = null, parsed, hash
     return { duplicate: false, replay: mapRecordToReplay(record) };
 }
 
+export async function updateReplayParsedData(dbId, parsedData) {
+    if (!dbId || !parsedData) return null;
+    const record = await pb.collection('replays').update(dbId, {
+        parsedData: JSON.stringify(parsedData),
+    });
+    return mapRecordToReplay(record);
+}
+
 export async function deleteReplayFromDb(dbId) {
     if (!dbId) return;
     await pb.collection('replays').delete(dbId);
