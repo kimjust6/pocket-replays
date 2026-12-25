@@ -184,11 +184,15 @@ onRecordAfterCreateSuccess(invalidateFeedCaches, "blog_posts", "climbing_posts")
 onRecordAfterUpdateSuccess(invalidateFeedCaches, "blog_posts", "climbing_posts");
 onRecordAfterDeleteSuccess(invalidateFeedCaches, "blog_posts", "climbing_posts");
 
+function findUsersCollection() {
+    return $app.findCollectionByNameOrId("_pb_users_auth_") || $app.findCollectionByNameOrId("users");
+}
+
 // Ensure users collection allows public signup on startup
 onBootstrap((e) => {
     e.next();
     try {
-        const users = $app.findCollectionByNameOrId("_pb_users_auth_") || $app.findCollectionByNameOrId("users");
+        const users = findUsersCollection();
         if (users && users.createRule !== "") {
             unmarshal(
                 {
@@ -235,7 +239,7 @@ routerAdd("POST", "/api/auth/register", (e) => {
     }
 
     try {
-        const users = $app.findCollectionByNameOrId("_pb_users_auth_") || $app.findCollectionByNameOrId("users");
+        const users = findUsersCollection();
         if (!users) {
             return e.json(500, { message: "Users collection not found." });
         }
@@ -270,27 +274,23 @@ onRecordCreateRequest((e) => {
     const replayKey = String(e.record.get("replayKey") || "").trim();
 
     if (userId && (hash || replayKey)) {
-        let existing = null;
-        if (hash) {
+        const lookupKeys = [
+            ["hash", hash],
+            ["replayKey", replayKey],
+        ];
+        for (const [field, value] of lookupKeys) {
+            if (!value) continue;
+            let existing = null;
             try {
                 existing = $app.findFirstRecordByFilter(
                     "replays",
-                    "user = {:user} && hash = {:hash}",
-                    { user: userId, hash }
+                    `user = {:user} && ${field} = {:value}`,
+                    { user: userId, value }
                 );
             } catch (_) {}
-        }
-        if (!existing && replayKey) {
-            try {
-                existing = $app.findFirstRecordByFilter(
-                    "replays",
-                    "user = {:user} && replayKey = {:replayKey}",
-                    { user: userId, replayKey }
-                );
-            } catch (_) {}
-        }
-        if (existing) {
-            throw new BadRequestError("Duplicate replay already exists in your library.");
+            if (existing) {
+                throw new BadRequestError("Duplicate replay already exists in your library.");
+            }
         }
     }
 

@@ -31,7 +31,13 @@
             </a>
         <% }); %>
     </div>
-    <div class="flex-none ml-2">
+    <div class="flex-none flex items-center gap-2 ml-2">
+        <a href="/login" class="btn btn-ghost btn-xs sm:btn-sm no-underline">
+            Log in
+        </a>
+        <a href="/register" class="btn btn-info btn-xs sm:btn-sm no-underline">
+            Create Account
+        </a>
         <button onmousedown="event.preventDefault()" onclick="toggleTheme()" type="button"
             class="flex items-center justify-center group cursor-pointer bg-transparent p-2 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-base-300 transition-all duration-200"
             aria-label="Toggle theme">

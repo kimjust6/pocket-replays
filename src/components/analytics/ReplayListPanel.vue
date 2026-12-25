@@ -15,6 +15,15 @@ const searchQuery = ref('');
 const sortKey = ref('date');
 const sortDesc = ref(true);
 
+const SORT_COMPARATORS = {
+    map: (a, b) => String(a.replay.mapName || '').localeCompare(String(b.replay.mapName || '')),
+    length: (a, b) => (Number(a.replay.durationSeconds) || 0) - (Number(b.replay.durationSeconds) || 0),
+    apm: (a, b) => (Number(a.primary.avgApm) || 0) - (Number(b.primary.avgApm) || 0),
+    spm: (a, b) => (Number(a.primary.avgSpm) || 0) - (Number(b.primary.avgSpm) || 0),
+    sq: (a, b) => (Number(a.primary.spendingQuotient) || 0) - (Number(b.primary.spendingQuotient) || 0),
+    date: (a, b) => String(a.replay.date || '').localeCompare(String(b.replay.date || '')),
+};
+
 const entries = computed(() => {
     const base = filterReplayEntries(props.replays, props.filters, { account_name: props.accountName });
     const q = searchQuery.value.trim().toLowerCase();
@@ -29,24 +38,9 @@ const entries = computed(() => {
           })
         : base;
 
-    return [...filtered].sort((a, b) => {
-        const dir = sortDesc.value ? -1 : 1;
-        switch (sortKey.value) {
-            case 'map':
-                return dir * String(a.replay.mapName || '').localeCompare(String(b.replay.mapName || ''));
-            case 'length':
-                return dir * ((Number(a.replay.durationSeconds) || 0) - (Number(b.replay.durationSeconds) || 0));
-            case 'apm':
-                return dir * ((Number(a.primary.avgApm) || 0) - (Number(b.primary.avgApm) || 0));
-            case 'spm':
-                return dir * ((Number(a.primary.avgSpm) || 0) - (Number(b.primary.avgSpm) || 0));
-            case 'sq':
-                return dir * ((Number(a.primary.spendingQuotient) || 0) - (Number(b.primary.spendingQuotient) || 0));
-            case 'date':
-            default:
-                return dir * String(a.replay.date || '').localeCompare(String(b.replay.date || ''));
-        }
-    });
+    const comparator = SORT_COMPARATORS[sortKey.value] || SORT_COMPARATORS.date;
+    const dir = sortDesc.value ? -1 : 1;
+    return [...filtered].sort((a, b) => dir * comparator(a, b));
 });
 
 function toggleSort(key) {

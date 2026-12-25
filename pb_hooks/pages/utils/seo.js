@@ -16,6 +16,16 @@ const {
     extractPostTags,
 } = require("./format.js");
 
+function buildStaticMeta(baseUrl, pageTitle, description, path) {
+    return {
+        title: pageTitle,
+        ogTitle: pageTitle,
+        description,
+        url: `${baseUrl}${path}`,
+        siteName: SITE_NAME,
+    };
+}
+
 const STATIC_PAGE_METADATA = {
     faq: (baseUrl) => ({
         title: `Frequently Asked Questions (FAQ) | ${SITE_NAME}`,
@@ -24,26 +34,14 @@ const STATIC_PAGE_METADATA = {
         url: `${baseUrl}/faq`,
         siteName: SITE_NAME,
     }),
-    privacy: (baseUrl) => {
-        const title = `Privacy Policy | ${SITE_NAME}`;
-        return {
-            title,
-            ogTitle: title,
-            description: `Privacy Policy and data protection details for ${SITE_NAME}.`,
-            url: `${baseUrl}/privacy`,
-            siteName: SITE_NAME,
-        };
-    },
-    terms: (baseUrl) => {
-        const title = `Terms of Service | ${SITE_NAME}`;
-        return {
-            title,
-            ogTitle: title,
-            description: `Terms of Service and conditions of use for ${SITE_NAME}.`,
-            url: `${baseUrl}/terms`,
-            siteName: SITE_NAME,
-        };
-    },
+    privacy: (baseUrl) =>
+        buildStaticMeta(baseUrl, `Privacy Policy | ${SITE_NAME}`, `Privacy Policy and data protection details for ${SITE_NAME}.`, "/privacy"),
+    terms: (baseUrl) =>
+        buildStaticMeta(baseUrl, `Terms of Service | ${SITE_NAME}`, `Terms of Service and conditions of use for ${SITE_NAME}.`, "/terms"),
+    login: (baseUrl) =>
+        buildStaticMeta(baseUrl, `Log In | ${SITE_NAME}`, `Sign in to ${SITE_NAME} to access and upload your saved StarCraft II replays.`, "/login"),
+    register: (baseUrl) =>
+        buildStaticMeta(baseUrl, `Create Account | ${SITE_NAME}`, `Create a ${SITE_NAME} account to upload, store, and analyze your StarCraft II replays.`, "/register"),
 };
 
 /**

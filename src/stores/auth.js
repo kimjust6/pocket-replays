@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { pb } from '../services/pbClient';
+import { loginWithPassword, refreshAuthSession, registerAccount } from '../services/authService';
 
 export function formatPbAuthError(err, fallback = 'Authentication failed.') {
     if (!err) return fallback;
@@ -23,9 +24,13 @@ export const useAuthStore = defineStore('auth', () => {
     const loading = ref(false);
     const error = ref('');
 
-    pb.authStore.onChange((_token, record) => {
+    function syncAuthState(record) {
         user.value = record || null;
-        isValid.value = Boolean(pb.authStore.isValid && record);
+        isValid.value = Boolean(pb.authStore.isValid && user.value);
+    }
+
+    pb.authStore.onChange((_token, record) => {
+        syncAuthState(record);
     }, false);
 
     const isAuthenticated = computed(() => Boolean(isValid.value && user.value?.id));
@@ -40,9 +45,8 @@ export const useAuthStore = defineStore('auth', () => {
             return false;
         }
         try {
-            const res = await pb.collection('users').authRefresh();
-            user.value = res?.record || pb.authStore.record || null;
-            isValid.value = Boolean(pb.authStore.isValid && user.value);
+            const res = await refreshAuthSession();
+            syncAuthState(res?.record || pb.authStore.record);
             return true;
         } catch (_) {
             pb.authStore.clear();
@@ -54,9 +58,8 @@ export const useAuthStore = defineStore('auth', () => {
         loading.value = true;
         error.value = '';
         try {
-            const res = await pb.collection('users').authWithPassword(String(email || '').trim(), String(password || ''));
-            user.value = res?.record || pb.authStore.record || null;
-            isValid.value = Boolean(pb.authStore.isValid && user.value);
+            const res = await loginWithPassword(email, password);
+            syncAuthState(res?.record || pb.authStore.record);
             return res;
         } catch (err) {
             error.value = formatPbAuthError(err, 'Invalid email or password.');
@@ -69,35 +72,9 @@ export const useAuthStore = defineStore('auth', () => {
     async function register({ email, password, passwordConfirm }) {
         loading.value = true;
         error.value = '';
-        const cleanEmail = String(email || '').trim();
         try {
-            const regRes = await fetch('/api/auth/register', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    email: cleanEmail,
-                    password: String(password || ''),
-                    passwordConfirm: String(passwordConfirm || ''),
-                }),
-            });
-            if (!regRes.ok) {
-                const errBody = await regRes.json().catch(() => null);
-                if (regRes.status === 404) {
-                    // Fallback to direct collection create if custom route is not mounted
-                    await pb.collection('users').create({
-                        email: cleanEmail,
-                        password: String(password || ''),
-                        passwordConfirm: String(passwordConfirm || ''),
-                    });
-                } else {
-                    const err = new Error(errBody?.message || 'Unable to create account.');
-                    err.response = errBody;
-                    throw err;
-                }
-            }
-            const res = await pb.collection('users').authWithPassword(cleanEmail, String(password || ''));
-            user.value = res?.record || pb.authStore.record || null;
-            isValid.value = Boolean(pb.authStore.isValid && user.value);
+            const res = await registerAccount({ email, password, passwordConfirm });
+            syncAuthState(res?.record || pb.authStore.record);
             return res;
         } catch (err) {
             error.value = formatPbAuthError(err, 'Unable to create account.');

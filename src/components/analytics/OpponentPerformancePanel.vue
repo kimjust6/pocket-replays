@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { buildOpponentPerformance } from '../../services/statsPerformance';
+import { buildOpponentPerformance, winRateColorClass } from '../../services/statsPerformance';
+import PerformanceHeaderCard from './PerformanceHeaderCard.vue';
 
 const props = defineProps({
     replays: { type: Array, default: () => [] },
@@ -26,17 +27,14 @@ const filteredOpponents = computed(() => {
 
 <template>
     <div class="space-y-4">
-        <section class="glass-surface rounded-lg border border-base-content/15 px-5 py-4 flex flex-wrap items-center justify-between gap-4">
-            <div>
-                <h2 class="text-xl font-bold text-base-content">Opponent Head-to-Head</h2>
-                <p v-if="filterSummary" class="text-xs text-base-content/60 mt-0.5">{{ filterSummary }}</p>
-            </div>
-            <div class="text-right">
-                <div class="text-xs text-base-content/60">Unique opponents</div>
-                <div class="text-2xl font-bold text-base-content">{{ report.opponents.length }}</div>
-                <div class="text-xs text-base-content/70">{{ report.overall.wins }}–{{ report.overall.losses }} ({{ report.overall.winRate }}%)</div>
-            </div>
-        </section>
+        <PerformanceHeaderCard
+            title="Opponent Head-to-Head"
+            :filter-summary="filterSummary"
+            :overall="report.overall"
+            stat-label="Unique opponents"
+            :stat-value="report.opponents.length"
+            compact-record
+        />
 
         <section class="glass-surface rounded-lg border border-base-content/15 p-4 space-y-3">
             <div class="flex items-center justify-between gap-2">
@@ -73,10 +71,7 @@ const filteredOpponents = computed(() => {
                             <td class="font-mono">{{ opp.games }}</td>
                             <td class="font-mono">{{ opp.wins }}-{{ opp.losses }}</td>
                             <td>
-                                <span
-                                    class="font-semibold"
-                                    :class="opp.winRate >= 55 ? 'text-success' : opp.winRate >= 45 ? 'text-warning' : 'text-error'"
-                                >
+                                <span class="font-semibold" :class="winRateColorClass(opp.winRate)">
                                     {{ opp.winRate }}%
                                 </span>
                             </td>

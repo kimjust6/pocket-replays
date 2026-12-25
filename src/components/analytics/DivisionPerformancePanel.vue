@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { buildDivisionPerformance } from '../../services/statsPerformance';
+import PerformanceHeaderCard from './PerformanceHeaderCard.vue';
 
 const props = defineProps({
     replays: { type: Array, default: () => [] },
@@ -18,37 +19,29 @@ const report = computed(() =>
     })
 );
 
+const LEAGUE_BADGE_CLASSES = {
+    grandmaster: 'badge-warning',
+    master: 'badge-secondary',
+    diamond: 'badge-info',
+    platinum: 'badge-accent',
+    gold: 'badge-warning badge-outline',
+    silver: 'badge-ghost',
+    bronze: 'badge-neutral',
+};
+
 function leagueBadgeClass(league) {
-    switch (String(league || '').toLowerCase()) {
-        case 'grandmaster':
-            return 'badge-warning';
-        case 'master':
-            return 'badge-secondary';
-        case 'diamond':
-            return 'badge-info';
-        case 'platinum':
-            return 'badge-accent';
-        case 'gold':
-            return 'badge-warning badge-outline';
-        case 'silver':
-            return 'badge-ghost';
-        case 'bronze':
-            return 'badge-neutral';
-        default:
-            return 'badge-ghost';
-    }
+    return LEAGUE_BADGE_CLASSES[String(league || '').toLowerCase()] || 'badge-ghost';
 }
 </script>
 
 <template>
     <div class="space-y-4">
-        <!-- Header Card -->
-        <section class="glass-surface rounded-lg border border-base-content/15 px-5 py-4 flex flex-wrap items-center justify-between gap-4">
-            <div>
-                <h2 class="text-xl font-bold text-base-content">Division performance</h2>
-                <p v-if="filterSummary" class="text-xs text-base-content/60 mt-0.5">{{ filterSummary }}</p>
-            </div>
-            <div class="flex items-center gap-4">
+        <PerformanceHeaderCard
+            title="Division performance"
+            :filter-summary="filterSummary"
+            :overall="report.overall"
+        >
+            <template #controls>
                 <div class="join">
                     <button
                         type="button"
@@ -67,13 +60,8 @@ function leagueBadgeClass(league) {
                         vs. Opponent Division
                     </button>
                 </div>
-                <div class="text-right">
-                    <div class="text-xs text-base-content/60">Overall record</div>
-                    <div class="text-2xl font-bold text-base-content">{{ report.overall.wins }}–{{ report.overall.losses }}</div>
-                    <div class="text-xs text-base-content/70">{{ report.overall.winRate }}% win rate</div>
-                </div>
-            </div>
-        </section>
+            </template>
+        </PerformanceHeaderCard>
 
         <section
             v-if="report.races.length === 0"

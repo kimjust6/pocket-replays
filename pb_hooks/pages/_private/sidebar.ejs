@@ -36,5 +36,17 @@
                 </li>
             <% }); %>
         </ul>
+        <div class="mt-auto pt-3 border-t border-base-content/10 flex flex-col gap-2">
+            <a href="/login"
+                onclick="const d = document.getElementById('my-drawer-3'); if (d) d.checked = false;"
+                class="btn btn-ghost btn-sm w-full no-underline">
+                Log in
+            </a>
+            <a href="/register"
+                onclick="const d = document.getElementById('my-drawer-3'); if (d) d.checked = false;"
+                class="btn btn-info btn-sm w-full no-underline">
+                Create Account
+            </a>
+        </div>
     </nav>
 </div>

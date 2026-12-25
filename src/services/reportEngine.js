@@ -30,29 +30,28 @@ function getMatchupLabel(primary, opponent) {
     return `${pShort}v${oShort}`;
 }
 
-function matchesFilterValue(actual, filterSpec) {
-    if (!filterSpec || filterSpec.value === undefined || filterSpec.value === null || filterSpec.value === '' || filterSpec.value === 'ALL') {
-        return true;
-    }
-    const logic = filterSpec.logic || 'equal';
-    const expected = filterSpec.value;
-
-    if (logic === 'equal') {
-        return String(actual ?? '').toLowerCase() === String(expected).toLowerCase();
-    }
-    if (logic === 'in') {
+const FILTER_MATCHERS = {
+    equal: (actual, expected) => String(actual ?? '').toLowerCase() === String(expected).toLowerCase(),
+    in: (actual, expected) => {
         const list = Array.isArray(expected) ? expected : String(expected).split(',').map((s) => s.trim().toLowerCase());
         return list.includes(String(actual ?? '').toLowerCase());
-    }
-    if (logic === 'relative') {
+    },
+    relative: (actual, expected) => {
         const days = RELATIVE_DAYS[expected];
         if (!days) return true;
         const itemTime = new Date(actual).getTime();
         if (Number.isNaN(itemTime)) return true;
         const cutoff = Date.now() - days * 86400 * 1000;
         return itemTime >= cutoff;
+    },
+};
+
+function matchesFilterValue(actual, filterSpec) {
+    if (!filterSpec || filterSpec.value === undefined || filterSpec.value === null || filterSpec.value === '' || filterSpec.value === 'ALL') {
+        return true;
     }
-    return true;
+    const matcher = FILTER_MATCHERS[filterSpec.logic || 'equal'];
+    return matcher ? matcher(actual, filterSpec.value) : true;
 }
 
 export function filterReplayEntries(replays, filters = {}, settings = {}) {
@@ -162,22 +161,36 @@ function computeAggregates(entries) {
     };
 }
 
+const GROUP_KEY_EXTRACTORS = {
+    account_matchup: (entry) => entry.matchup,
+    day: (entry) => entry.day,
+    replay_date: (entry) => entry.day,
+    race: (entry) => entry.primary.race,
+    map_name: (entry) => entry.replay.mapName,
+    player: (entry) => entry.primary.name,
+};
+
 function getGroupKey(entry, groupBy) {
-    switch (groupBy) {
-        case 'account_matchup':
-            return entry.matchup;
-        case 'day':
-        case 'replay_date':
-            return entry.day;
-        case 'race':
-            return entry.primary.race;
-        case 'map_name':
-            return entry.replay.mapName;
-        case 'player':
-            return entry.primary.name;
-        default:
-            return 'All';
-    }
+    const extractor = GROUP_KEY_EXTRACTORS[groupBy];
+    return extractor ? extractor(entry) : 'All';
+}
+
+export function buildTrendSeries(replays, { groupBy, filters = {}, settings = {}, series = [] }) {
+    const metrics = [groupBy, ...series.map((s) => s.metric)];
+    const res = runReport(replays, {
+        metrics,
+        group_bys: [groupBy],
+        filters,
+        order: [{ [groupBy]: 'asc' }],
+        settings,
+    });
+    const rows = res.rows;
+    return series.map(({ key, metric, label, color }) => ({
+        key,
+        label,
+        color,
+        points: rows.map((r) => ({ label: String(r[groupBy] ?? ''), value: Number(r[metric] ?? 0) })),
+    }));
 }
 
 export function runReport(replays, request = {}) {

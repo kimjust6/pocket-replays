@@ -1,0 +1,114 @@
+import { ref } from 'vue';
+import { SAMPLE_REPLAYS, loadSampleReplay, parseReplayBuffer } from '../services/sc2Service';
+import { computeReplayHash, deleteReplayFromDb, fetchUserReplays, saveReplayToDb } from '../services/replayStorageService';
+import { trackReplayAnalyzed } from '../services/analyticsService';
+
+export function useReplayLibrary({ authStore, onReplaysChanged }) {
+    const replays = ref([]);
+    const loading = ref(false);
+    const errorMessage = ref('');
+    const statusMessage = ref('');
+    const deletingId = ref('');
+
+    async function loadInitialReplays() {
+        loading.value = true;
+        errorMessage.value = '';
+        statusMessage.value = '';
+        try {
+            if (authStore.isAuthenticated) {
+                replays.value = await fetchUserReplays();
+            } else {
+                replays.value = await Promise.all(SAMPLE_REPLAYS.map((s) => loadSampleReplay(s.filename)));
+            }
+            if (typeof onReplaysChanged === 'function') onReplaysChanged();
+        } catch (err) {
+            if (authStore.isAuthenticated) {
+                errorMessage.value = err?.message || 'Unable to load saved replays.';
+            }
+            // Sample replays may not be served in unit tests
+        } finally {
+            loading.value = false;
+        }
+    }
+
+    async function handleFiles(fileList) {
+        const files = Array.from(fileList || []);
+        if (files.length === 0) return;
+
+        if (!authStore.isAuthenticated || !authStore.user?.id) {
+            errorMessage.value = 'Please log in or create an account to upload and save replays to your library.';
+            return;
+        }
+
+        loading.value = true;
+        errorMessage.value = '';
+        statusMessage.value = '';
+        let savedCount = 0;
+        let skippedCount = 0;
+        try {
+            for (const file of files) {
+                const buffer = await file.arrayBuffer();
+                const hash = await computeReplayHash(buffer);
+                const parsed = parseReplayBuffer(buffer, file.name);
+                if (replays.value.some((r) => (r.hash && r.hash === hash) || r.id === parsed.id)) {
+                    skippedCount += 1;
+                    continue;
+                }
+                const result = await saveReplayToDb({
+                    userId: authStore.user.id,
+                    file,
+                    buffer,
+                    parsed,
+                    hash,
+                });
+                if (result.duplicate) {
+                    skippedCount += 1;
+                    if (!replays.value.some((r) => r.dbId === result.replay.dbId)) {
+                        replays.value.push(result.replay);
+                    }
+                    continue;
+                }
+                replays.value.push(result.replay);
+                savedCount += 1;
+                trackReplayAnalyzed(parsed.mapName, parsed.gameType);
+            }
+            if (typeof onReplaysChanged === 'function') onReplaysChanged();
+            if (savedCount > 0) {
+                statusMessage.value = `Saved ${savedCount} replay${savedCount === 1 ? '' : 's'} to your account${skippedCount ? ` (${skippedCount} duplicate skipped)` : ''}.`;
+            } else if (skippedCount > 0) {
+                statusMessage.value = `${skippedCount} duplicate replay${skippedCount === 1 ? '' : 's'} already in your account.`;
+            }
+        } catch (err) {
+            errorMessage.value = err?.message || 'Unable to upload and parse .SC2Replay file.';
+        } finally {
+            loading.value = false;
+        }
+    }
+
+    async function removeReplay(replay) {
+        if (!replay?.dbId || !authStore.isAuthenticated) return false;
+        deletingId.value = replay.dbId;
+        errorMessage.value = '';
+        try {
+            await deleteReplayFromDb(replay.dbId);
+            replays.value = replays.value.filter((r) => r.dbId !== replay.dbId);
+            return true;
+        } catch (err) {
+            errorMessage.value = err?.message || 'Unable to delete replay.';
+            return false;
+        } finally {
+            deletingId.value = '';
+        }
+    }
+
+    return {
+        replays,
+        loading,
+        errorMessage,
+        statusMessage,
+        deletingId,
+        loadInitialReplays,
+        handleFiles,
+        removeReplay,
+    };
+}

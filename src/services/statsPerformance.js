@@ -22,6 +22,13 @@ const LEAGUE_TIERS = [
     { league: 'Bronze', tier: 3, min: 0, max: 999, label: 'Bronze Tier 3' },
 ];
 
+export function winRateColorClass(winRate) {
+    const val = Number(winRate) || 0;
+    if (val >= 55) return 'text-success';
+    if (val >= 45) return 'text-warning';
+    return 'text-error';
+}
+
 export function getLeagueTierFromMmr(mmr) {
     const val = Number(mmr);
     if (!Number.isFinite(val) || val <= 0) {
@@ -58,13 +65,19 @@ function summarizeRecord(entries) {
     return { games, wins, losses, winRate };
 }
 
-function buildMatchupRows(entries) {
-    const byMatchup = new Map();
+function groupEntriesBy(entries, keyFn) {
+    const groups = new Map();
     for (const entry of entries) {
-        const key = entry.matchup || 'Unknown';
-        if (!byMatchup.has(key)) byMatchup.set(key, []);
-        byMatchup.get(key).push(entry);
+        const key = keyFn(entry);
+        if (key === null || key === undefined) continue;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(entry);
     }
+    return groups;
+}
+
+function buildMatchupRows(entries) {
+    const byMatchup = groupEntriesBy(entries, (entry) => entry.matchup || 'Unknown');
     return Array.from(byMatchup.entries())
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([matchup, list]) => ({
@@ -78,12 +91,7 @@ export function buildDivisionPerformance(replays, filters = {}, settings = {}) {
     const overall = summarizeRecord(entries);
     const useOpponent = settings.division_perspective === 'opponent';
 
-    const byRace = new Map();
-    for (const entry of entries) {
-        const race = entry.primary.race || 'Unknown';
-        if (!byRace.has(race)) byRace.set(race, []);
-        byRace.get(race).push(entry);
-    }
+    const byRace = groupEntriesBy(entries, (entry) => entry.primary.race || 'Unknown');
 
     const races = Array.from(byRace.entries())
         .sort(([, a], [, b]) => b.length - a.length)
@@ -121,12 +129,7 @@ export function buildMapPerformance(replays, filters = {}, settings = {}) {
     const entries = filterReplayEntries(replays, filters, settings);
     const overall = summarizeRecord(entries);
 
-    const byMap = new Map();
-    for (const entry of entries) {
-        const mapName = entry.replay.mapName || 'Unknown Map';
-        if (!byMap.has(mapName)) byMap.set(mapName, []);
-        byMap.get(mapName).push(entry);
-    }
+    const byMap = groupEntriesBy(entries, (entry) => entry.replay.mapName || 'Unknown Map');
 
     const maps = Array.from(byMap.entries())
         .sort(([a], [b]) => a.localeCompare(b))
@@ -159,22 +162,12 @@ export function buildGameLengthPerformance(replays, filters = {}, settings = {})
     const entries = filterReplayEntries(replays, filters, settings);
     const overall = summarizeRecord(entries);
 
-    const byRace = new Map();
-    for (const entry of entries) {
-        const race = entry.primary.race || 'Unknown';
-        if (!byRace.has(race)) byRace.set(race, []);
-        byRace.get(race).push(entry);
-    }
+    const byRace = groupEntriesBy(entries, (entry) => entry.primary.race || 'Unknown');
 
     const races = Array.from(byRace.entries())
         .sort(([, a], [, b]) => b.length - a.length)
         .map(([race, raceEntries]) => {
-            const bucketMap = new Map();
-            for (const entry of raceEntries) {
-                const idx = getLengthBucketIndex(entry.replay.durationSeconds);
-                if (!bucketMap.has(idx)) bucketMap.set(idx, []);
-                bucketMap.get(idx).push(entry);
-            }
+            const bucketMap = groupEntriesBy(raceEntries, (entry) => getLengthBucketIndex(entry.replay.durationSeconds));
 
             const buckets = Array.from(bucketMap.entries())
                 .sort(([a], [b]) => a - b)

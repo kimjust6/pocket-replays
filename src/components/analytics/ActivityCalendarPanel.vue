@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { buildActivityCalendar } from '../../services/statsPerformance';
+import PerformanceHeaderCard from './PerformanceHeaderCard.vue';
 
 const props = defineProps({
     replays: { type: Array, default: () => [] },
@@ -77,17 +78,14 @@ function cellToneClass(stat) {
 
 <template>
     <div class="space-y-4">
-        <section class="glass-surface rounded-lg border border-base-content/15 px-5 py-4 flex flex-wrap items-center justify-between gap-4">
-            <div>
-                <h2 class="text-xl font-bold text-base-content">Activity &amp; Win-Rate Calendar</h2>
-                <p v-if="filterSummary" class="text-xs text-base-content/60 mt-0.5">{{ filterSummary }}</p>
-            </div>
-            <div class="text-right">
-                <div class="text-xs text-base-content/60">Active days</div>
-                <div class="text-2xl font-bold text-base-content">{{ Object.keys(report.days).length }}</div>
-                <div class="text-xs text-base-content/70">{{ report.overall.wins }}–{{ report.overall.losses }} ({{ report.overall.winRate }}%)</div>
-            </div>
-        </section>
+        <PerformanceHeaderCard
+            title="Activity & Win-Rate Calendar"
+            :filter-summary="filterSummary"
+            :overall="report.overall"
+            stat-label="Active days"
+            :stat-value="Object.keys(report.days).length"
+            compact-record
+        />
 
         <section class="glass-surface rounded-lg border border-base-content/15 p-4 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">

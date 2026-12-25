@@ -1,4 +1,5 @@
 <script setup>
+import { onMounted } from 'vue';
 import { DEFAULT_SITE_NAME, useConfigStore } from '../stores/config';
 
 const props = defineProps({
@@ -8,10 +9,13 @@ const props = defineProps({
 
 const configStore = useConfigStore();
 const resolvedSiteName = props.siteName || configStore.siteName || DEFAULT_SITE_NAME;
-if (typeof props.onEnter === 'function') props.onEnter();
-if (typeof document !== 'undefined') {
-    document.title = `404 - Page Not Found | ${resolvedSiteName}`;
-}
+
+onMounted(() => {
+    if (typeof props.onEnter === 'function') props.onEnter();
+    if (typeof document !== 'undefined') {
+        document.title = `404 - Page Not Found | ${resolvedSiteName}`;
+    }
+});
 </script>
 
 <template>

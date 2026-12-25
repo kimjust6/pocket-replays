@@ -1,5 +1,6 @@
 <script setup>
 import { ref, watch } from 'vue';
+import { CHART_METRIC_OPTIONS, DATE_RANGE_OPTIONS, GROUP_BY_OPTIONS } from '../../services/metricsCatalog';
 
 const props = defineProps({
     open: { type: Boolean, default: false },
@@ -8,41 +9,10 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'add', 'update']);
 
-const metricOptions = [
-    { value: 'games', label: 'Games' },
-    { value: 'wins', label: 'Wins' },
-    { value: 'losses', label: 'Losses' },
-    { value: 'win_rate', label: 'Win Rate %' },
-    { value: 'avg_game_length', label: 'Avg Game Length (s)' },
-    { value: 'player_apm_avg', label: 'My APM Avg' },
-    { value: 'player_apm_min', label: 'My APM Min' },
-    { value: 'player_apm_max', label: 'My APM Max' },
-    { value: 'player_spm_avg', label: 'My SPM Avg' },
-    { value: 'player_spending_quotient_avg', label: 'My Spending Quotient Avg' },
-    { value: 'player_avg_unspent_resources_avg', label: 'My Avg Unspent Resources' },
-    { value: 'player_supply_block_time_avg', label: 'My Supply Block Time Avg (s)' },
-    { value: 'player_supply_block_time_max', label: 'My Supply Block Time Max (s)' },
-    { value: 'percentage_supply_blocked', label: 'My Supply Blocked Time %' },
-    { value: 'player_workers_avg', label: 'My Workers Avg' },
-    { value: 'player_workers_killed_avg', label: 'My Workers Killed Avg' },
-    { value: 'player_units_produced_avg', label: 'My Units Produced Avg' },
-    { value: 'player_units_killed_avg', label: 'My Units Killed Avg' },
-    { value: 'player_mmr_avg', label: 'My MMR Avg' },
-    { value: 'player_mmr_min', label: 'My MMR Min' },
-    { value: 'player_mmr_max', label: 'My MMR Max' },
-    { value: 'opp_apm_avg', label: 'Opp APM Avg' },
-    { value: 'opp_spm_avg', label: 'Opp SPM Avg' },
-    { value: 'opp_mmr_avg', label: 'Opp MMR Avg' },
-    { value: 'opp_mmr_min', label: 'Opp MMR Min' },
-    { value: 'opp_mmr_max', label: 'Opp MMR Max' },
-];
+const metricOptions = CHART_METRIC_OPTIONS;
 
-const groupByOptions = [
-    { value: 'day', label: 'Day' },
-    { value: 'account_matchup', label: 'Matchup' },
-    { value: 'race', label: 'Race' },
-    { value: 'map_name', label: 'Map' },
-];
+const groupByOptions = GROUP_BY_OPTIONS;
+const dateRangeOptions = DATE_RANGE_OPTIONS;
 
 const presets = [
     { label: 'Win % by Matchup', metric: 'win_rate', groupBy: 'account_matchup', chartType: 'bar', size: 'small' },
@@ -66,6 +36,12 @@ watch(
             selectedRange.value = widget.range || 'all_time';
             selectedChartType.value = widget.chartType || 'line';
             selectedSize.value = widget.size || 'small';
+        } else {
+            selectedMetric.value = 'player_spending_quotient_avg';
+            selectedGroupBy.value = 'day';
+            selectedRange.value = 'all_time';
+            selectedChartType.value = 'line';
+            selectedSize.value = 'small';
         }
     },
     { immediate: true }
@@ -98,7 +74,12 @@ function submit() {
 </script>
 
 <template>
-    <dialog class="modal" :class="{ 'modal-open': open }">
+    <dialog
+        class="modal"
+        :class="{ 'modal-open': open }"
+        :aria-modal="open ? 'true' : undefined"
+        @keydown.esc="emit('close')"
+    >
         <div class="modal-box bg-base-200 border border-base-content/15">
             <h3 class="text-lg font-bold text-base-content">
                 {{ editingWidget ? 'Edit Analytics Chart' : 'Add Analytics Chart' }}
@@ -150,22 +131,19 @@ function submit() {
                     <label class="form-control w-full">
                         <span class="label-text text-xs uppercase tracking-wider text-base-content/70 mb-1">Date Range</span>
                         <select v-model="selectedRange" class="select select-bordered select-sm w-full">
-                            <option value="all_time">All Loaded</option>
-                            <option value="current_season">Current Season</option>
-                            <option value="last_30_days">Last 30 Days</option>
-                            <option value="last_7_days">Last 7 Days</option>
+                            <option v-for="r in dateRangeOptions" :key="r.value" :value="r.value">{{ r.label }}</option>
                         </select>
                     </label>
                 </div>
             </div>
             <div class="modal-action">
-                <button type="button" class="btn btn-ghost btn-sm" @click="$emit('close')">Cancel</button>
+                <button type="button" class="btn btn-ghost btn-sm" @click="emit('close')">Cancel</button>
                 <button type="button" class="btn btn-info btn-sm" @click="submit">
                     {{ editingWidget ? 'Save Changes' : 'Add Chart' }}
                 </button>
             </div>
         </div>
-        <form method="dialog" class="modal-backdrop" @click="$emit('close')">
+        <form method="dialog" class="modal-backdrop" @click="emit('close')">
             <button type="button">close</button>
         </form>
     </dialog>

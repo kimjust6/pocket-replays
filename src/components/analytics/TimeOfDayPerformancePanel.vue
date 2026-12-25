@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
-import { buildHourPerformance } from '../../services/statsPerformance';
+import { buildHourPerformance, winRateColorClass } from '../../services/statsPerformance';
+import PerformanceHeaderCard from './PerformanceHeaderCard.vue';
 import TrendLineChart from './TrendLineChart.vue';
 
 const props = defineProps({
@@ -28,17 +29,11 @@ const winRateSeries = computed(() => [
 
 <template>
     <div class="space-y-4">
-        <section class="glass-surface rounded-lg border border-base-content/15 px-5 py-4 flex flex-wrap items-center justify-between gap-4">
-            <div>
-                <h2 class="text-xl font-bold text-base-content">Time-of-Day Performance</h2>
-                <p v-if="filterSummary" class="text-xs text-base-content/60 mt-0.5">{{ filterSummary }}</p>
-            </div>
-            <div class="text-right">
-                <div class="text-xs text-base-content/60">Overall record</div>
-                <div class="text-2xl font-bold text-base-content">{{ report.overall.wins }}–{{ report.overall.losses }}</div>
-                <div class="text-xs text-base-content/70">{{ report.overall.winRate }}% win rate</div>
-            </div>
-        </section>
+        <PerformanceHeaderCard
+            title="Time-of-Day Performance"
+            :filter-summary="filterSummary"
+            :overall="report.overall"
+        />
 
         <section
             v-if="activeHours.length === 0"
@@ -71,10 +66,7 @@ const winRateSeries = computed(() => [
                             <td class="font-mono">{{ h.games }}</td>
                             <td class="font-mono">{{ h.wins }}-{{ h.losses }}</td>
                             <td>
-                                <span
-                                    class="font-semibold"
-                                    :class="h.winRate >= 55 ? 'text-success' : h.winRate >= 45 ? 'text-warning' : 'text-error'"
-                                >
+                                <span class="font-semibold" :class="winRateColorClass(h.winRate)">
                                     {{ h.winRate }}%
                                 </span>
                             </td>

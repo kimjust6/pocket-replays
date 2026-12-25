@@ -8,8 +8,11 @@ export const useConfigStore = defineStore('config', () => {
     const initialConfig = readJsonScript('app-config-data', {
         siteName: DEFAULT_SITE_NAME,
         currentYear: new Date().getFullYear(),
-        navigation: [{ title: 'FAQ', url: '/faq' }],
-        socials: [],
+        navigation: [
+            { title: 'FAQ', url: '/faq' },
+            { title: 'Privacy', url: '/privacy' },
+        ],
+        socials: [{ name: 'GitHub', url: 'https://www.github.com/kimjust6' }],
         staticPages: [],
     });
 

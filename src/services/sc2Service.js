@@ -21,12 +21,18 @@ export function formatDuration(seconds) {
     return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
 }
 
+const RACE_SHORT_CODES = {
+    terran: 'T',
+    zerg: 'Z',
+    protoss: 'P',
+    random: 'R',
+};
+
 export function raceShort(race) {
     const r = String(race || '').toLowerCase();
-    if (r.startsWith('terran')) return 'T';
-    if (r.startsWith('zerg')) return 'Z';
-    if (r.startsWith('protoss')) return 'P';
-    if (r.startsWith('random')) return 'R';
+    for (const [prefix, code] of Object.entries(RACE_SHORT_CODES)) {
+        if (r.startsWith(prefix)) return code;
+    }
     return '?';
 }
 

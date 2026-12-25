@@ -1,14 +1,16 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
-import { SAMPLE_REPLAYS, formatDuration, loadSampleReplay, parseReplayBuffer } from '../services/sc2Service';
-import { computeReplayHash, deleteReplayFromDb, fetchUserReplays, saveReplayToDb } from '../services/replayStorageService';
-import { runReport } from '../services/reportEngine';
-import { trackReplayAnalyzed } from '../services/analyticsService';
+import { formatDuration } from '../services/sc2Service';
+import { buildTrendSeries, runReport } from '../services/reportEngine';
 import { DEFAULT_SITE_NAME, useConfigStore } from '../stores/config';
 import { useAuthStore } from '../stores/auth';
+import { useDashboardLayout } from '../composables/useDashboardLayout';
+import { useReplayLibrary } from '../composables/useReplayLibrary';
+import { useAnalyticsFilters } from '../composables/useAnalyticsFilters';
 import TrendLineChart from '../components/analytics/TrendLineChart.vue';
 import NewChartModal from '../components/analytics/NewChartModal.vue';
 import MetricPickerModal, { KPI_CATALOG } from '../components/analytics/MetricPickerModal.vue';
+import { DATE_RANGE_OPTIONS, GROUP_BY_OPTIONS } from '../services/metricsCatalog';
 import DivisionPerformancePanel from '../components/analytics/DivisionPerformancePanel.vue';
 import MapPerformancePanel from '../components/analytics/MapPerformancePanel.vue';
 import GameLengthPerformancePanel from '../components/analytics/GameLengthPerformancePanel.vue';
@@ -18,95 +20,65 @@ import TimeOfDayPerformancePanel from '../components/analytics/TimeOfDayPerforma
 import ReplayListPanel from '../components/analytics/ReplayListPanel.vue';
 import ReplayInspectorModal from '../components/analytics/ReplayInspectorModal.vue';
 
-const LAYOUT_STORAGE_KEY = 'sc2_analytics_charts_v2';
-const KPI_STORAGE_KEY = 'sc2_analytics_kpis_v1';
-
-const DEFAULT_KPI_KEYS = [
-    'games',
-    'wins',
-    'losses',
-    'win_rate',
-    'player_spending_quotient_avg',
-    'player_supply_block_time_avg',
-    'percentage_supply_blocked',
-    'player_apm_avg',
-    'player_avg_unspent_resources_avg',
-    'player_workers_avg',
-    'player_workers_killed_avg',
-    'player_units_produced_avg',
-    'player_units_killed_avg',
-    'player_mmr_avg',
-    'player_mmr_min',
-    'player_mmr_max',
-    'opp_mmr_avg',
-    'opp_mmr_max',
-];
-
-const DEFAULT_CHARTS = [
-    { id: 'games-day', metric: 'games', label: 'Games', groupBy: 'day', range: 'all_time', chartType: 'line', size: 'small' },
-    { id: 'apm-day', metric: 'player_apm_avg', label: 'My APM Avg', groupBy: 'day', range: 'all_time', chartType: 'line', size: 'small' },
-    { id: 'mmr-day', metric: 'player_mmr_avg', label: 'My MMR Avg', groupBy: 'day', range: 'all_time', chartType: 'line', size: 'small' },
-    { id: 'winrate-matchup', metric: 'win_rate', label: 'Win Rate %', groupBy: 'account_matchup', range: 'all_time', chartType: 'bar', size: 'small' },
-    { id: 'supply-block-matchup', metric: 'player_supply_block_time_avg', label: 'My Supply Block Time Avg (s)', groupBy: 'account_matchup', range: 'all_time', chartType: 'bar', size: 'small' },
-    { id: 'supply-block-pct-day', metric: 'percentage_supply_blocked', label: 'My Supply Blocked Time %', groupBy: 'day', range: 'all_time', chartType: 'line', size: 'small' },
-];
-
 const configStore = useConfigStore();
 const authStore = useAuthStore();
 const siteName = computed(() => configStore.siteName || DEFAULT_SITE_NAME);
 
-if (typeof document !== 'undefined') {
-    document.title = `${siteName.value} | StarCraft II Replay Analytics`;
-}
-
-const replays = ref([]);
-const loading = ref(false);
-const errorMessage = ref('');
-const statusMessage = ref('');
 const isDragging = ref(false);
-const deletingId = ref('');
-
-// Top filter bar state (draft vs applied)
-const draftAccount = ref('MLT');
-const draftRace = ref('ALL');
-const draftFormat = ref('1v1');
-const draftGameType = ref('ALL');
-
-const appliedFilters = ref({
-    account: 'MLT',
-    race: 'ALL',
-    format: '1v1',
-    gameType: 'ALL',
-});
 
 // Panel controls
 const selectedReplayId = ref('LAST');
 const summaryRange = ref('all_time');
-const editLayout = ref(false);
-const showNewChartModal = ref(false);
-const showMetricPicker = ref(false);
-const editingWidget = ref(null);
 const inspectedReplay = ref(null);
 const activeStatsTab = ref('dashboard');
 
-function loadSavedKpis() {
-    if (typeof localStorage === 'undefined') return [...DEFAULT_KPI_KEYS];
-    try {
-        const raw = localStorage.getItem(KPI_STORAGE_KEY);
-        if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-        }
-    } catch (_) {}
-    return [...DEFAULT_KPI_KEYS];
-}
+const {
+    editLayout,
+    showNewChartModal,
+    showMetricPicker,
+    editingWidget,
+    selectedKpiKeys,
+    chartWidgets,
+    activeKpis,
+    saveLayout,
+    openNewChartModal,
+    openEditWidgetModal,
+    addChartWidget,
+    updateChartWidget,
+    removeChartWidget,
+    chartSpanClass,
+} = useDashboardLayout();
 
-const selectedKpiKeys = ref(loadSavedKpis());
+let syncFiltersCallback = () => {};
 
-const activeKpis = computed(() => {
-    const map = new Map(KPI_CATALOG.map((m) => [m.key, m]));
-    return selectedKpiKeys.value.map((k) => map.get(k)).filter(Boolean);
+const {
+    replays,
+    loading,
+    errorMessage,
+    statusMessage,
+    deletingId,
+    loadInitialReplays,
+    handleFiles,
+    removeReplay,
+} = useReplayLibrary({
+    authStore,
+    onReplaysChanged: () => syncFiltersCallback(),
 });
+
+const {
+    draftAccount,
+    draftRace,
+    draftFormat,
+    draftGameType,
+    appliedFilters,
+    filterSummaryText,
+    availableAccounts,
+    applyFilters,
+    buildBaseFilters,
+    syncDefaultAccountFilter,
+} = useAnalyticsFilters(replays);
+
+syncFiltersCallback = syncDefaultAccountFilter;
 
 function formatKpiValue(kpi) {
     const raw = summaryStats.value[kpi.key];
@@ -127,110 +99,6 @@ const STATS_TABS = [
     { id: 'opponents', label: 'Opponents' },
     { id: 'time-of-day', label: 'Time of Day' },
 ];
-
-const filterSummaryText = computed(() => {
-    const parts = [];
-    if (appliedFilters.value.account && appliedFilters.value.account !== 'ALL') {
-        parts.push(appliedFilters.value.account);
-    }
-    if (appliedFilters.value.race && appliedFilters.value.race !== 'ALL') {
-        parts.push(appliedFilters.value.race);
-    }
-    if (appliedFilters.value.format && appliedFilters.value.format !== 'ALL') {
-        parts.push(appliedFilters.value.format);
-    }
-    if (appliedFilters.value.gameType && appliedFilters.value.gameType !== 'ALL') {
-        parts.push(appliedFilters.value.gameType);
-    }
-    return parts.join(' · ') || 'All Replays';
-});
-
-function loadSavedCharts() {
-    if (typeof localStorage === 'undefined') return [...DEFAULT_CHARTS];
-    try {
-        const raw = localStorage.getItem(LAYOUT_STORAGE_KEY);
-        if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-        }
-    } catch (_) {}
-    return [...DEFAULT_CHARTS];
-}
-
-const chartWidgets = ref(loadSavedCharts());
-
-function saveLayout() {
-    if (typeof localStorage !== 'undefined') {
-        try {
-            localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(chartWidgets.value));
-            localStorage.setItem(KPI_STORAGE_KEY, JSON.stringify(selectedKpiKeys.value));
-        } catch (_) {}
-    }
-    editLayout.value = false;
-}
-
-function openNewChartModal() {
-    editingWidget.value = null;
-    showNewChartModal.value = true;
-}
-
-function openEditWidgetModal(widget) {
-    editingWidget.value = widget;
-    showNewChartModal.value = true;
-}
-
-function addChartWidget(cfg) {
-    chartWidgets.value.push({
-        id: `${cfg.metric}-${Date.now()}`,
-        ...cfg,
-    });
-}
-
-function updateChartWidget(cfg) {
-    chartWidgets.value = chartWidgets.value.map((w) => (w.id === cfg.id ? { ...w, ...cfg } : w));
-    editingWidget.value = null;
-}
-
-function chartSpanClass(size) {
-    if (size === 'large') return 'md:col-span-2 lg:col-span-3';
-    if (size === 'medium') return 'md:col-span-2 lg:col-span-2';
-    return '';
-}
-
-function removeChartWidget(id) {
-    chartWidgets.value = chartWidgets.value.filter((c) => c.id !== id);
-}
-
-const availableAccounts = computed(() => {
-    const names = new Set();
-    for (const r of replays.value) {
-        for (const p of r.players || []) {
-            if (p.name) names.add(p.name);
-        }
-    }
-    return Array.from(names).sort();
-});
-
-function applyFilters() {
-    appliedFilters.value = {
-        account: draftAccount.value,
-        race: draftRace.value,
-        format: draftFormat.value,
-        gameType: draftGameType.value,
-    };
-}
-
-function buildBaseFilters(rangeValue = 'all_time') {
-    const f = {
-        format: { logic: 'equal', value: appliedFilters.value.format },
-        game_type: { logic: 'equal', value: appliedFilters.value.gameType },
-        race: { logic: 'equal', value: appliedFilters.value.race },
-    };
-    if (rangeValue && rangeValue !== 'all_time') {
-        f.replay_date = { logic: 'relative', value: rangeValue };
-    }
-    return f;
-}
 
 // Last replay / selected replay for the top table
 const activeReplay = computed(() => {
@@ -278,206 +146,75 @@ const matchupReport = computed(() => {
 const mmrTrendRange = ref('all_time');
 const mmrTrendGroupBy = ref('day');
 
-const mmrComparisonSeries = computed(() => {
-    const res = runReport(replays.value, {
-        metrics: [mmrTrendGroupBy.value, 'player_mmr_min', 'opp_mmr_avg', 'opp_mmr_max'],
-        group_bys: [mmrTrendGroupBy.value],
+const mmrComparisonSeries = computed(() =>
+    buildTrendSeries(replays.value, {
+        groupBy: mmrTrendGroupBy.value,
         filters: buildBaseFilters(mmrTrendRange.value),
-        order: [{ [mmrTrendGroupBy.value]: 'asc' }],
         settings: { account_name: appliedFilters.value.account },
-    });
-    const rows = res.rows;
-    return [
-        {
-            key: 'my_mmr_min',
-            label: 'My MMR Min',
-            color: '#4fd1c5',
-            points: rows.map((r) => ({ label: String(r[mmrTrendGroupBy.value] ?? ''), value: Number(r.player_mmr_min ?? 0) })),
-        },
-        {
-            key: 'opp_mmr_avg',
-            label: 'Opp MMR Avg',
-            color: '#a3e635',
-            points: rows.map((r) => ({ label: String(r[mmrTrendGroupBy.value] ?? ''), value: Number(r.opp_mmr_avg ?? 0) })),
-        },
-        {
-            key: 'opp_mmr_max',
-            label: 'Opp MMR Max',
-            color: '#60a5fa',
-            points: rows.map((r) => ({ label: String(r[mmrTrendGroupBy.value] ?? ''), value: Number(r.opp_mmr_max ?? 0) })),
-        },
-    ];
-});
+        series: [
+            { key: 'my_mmr_min', metric: 'player_mmr_min', label: 'My MMR Min', color: '#4fd1c5' },
+            { key: 'opp_mmr_avg', metric: 'opp_mmr_avg', label: 'Opp MMR Avg', color: '#a3e635' },
+            { key: 'opp_mmr_max', metric: 'opp_mmr_max', label: 'Opp MMR Max', color: '#60a5fa' },
+        ],
+    })
+);
 
 const sqUnspentRange = ref('all_time');
 const sqUnspentGroupBy = ref('account_matchup');
 
-const sqVsUnspentSeries = computed(() => {
-    const res = runReport(replays.value, {
-        metrics: [sqUnspentGroupBy.value, 'player_spending_quotient_avg', 'player_avg_unspent_resources_avg'],
-        group_bys: [sqUnspentGroupBy.value],
+const sqVsUnspentSeries = computed(() =>
+    buildTrendSeries(replays.value, {
+        groupBy: sqUnspentGroupBy.value,
         filters: buildBaseFilters(sqUnspentRange.value),
-        order: [{ [sqUnspentGroupBy.value]: 'asc' }],
         settings: { account_name: appliedFilters.value.account },
-    });
-    const rows = res.rows;
-    return [
-        {
-            key: 'sq_avg',
-            label: 'My Spending Quotient Avg',
-            color: '#4fd1c5',
-            points: rows.map((r) => ({ label: String(r[sqUnspentGroupBy.value] ?? ''), value: Number(r.player_spending_quotient_avg ?? 0) })),
-        },
-        {
-            key: 'unspent_avg',
-            label: 'My Unspent Resources Avg',
-            color: '#a3e635',
-            points: rows.map((r) => ({ label: String(r[sqUnspentGroupBy.value] ?? ''), value: Number(r.player_avg_unspent_resources_avg ?? 0) })),
-        },
-    ];
-});
+        series: [
+            { key: 'sq_avg', metric: 'player_spending_quotient_avg', label: 'My Spending Quotient Avg', color: '#4fd1c5' },
+            { key: 'unspent_avg', metric: 'player_avg_unspent_resources_avg', label: 'My Unspent Resources Avg', color: '#a3e635' },
+        ],
+    })
+);
 
-const supplyWorkersSeries = computed(() => {
-    const res = runReport(replays.value, {
-        metrics: ['account_matchup', 'player_supply_block_time_avg', 'player_workers_avg'],
-        group_bys: ['account_matchup'],
+const supplyWorkersSeries = computed(() =>
+    buildTrendSeries(replays.value, {
+        groupBy: 'account_matchup',
         filters: buildBaseFilters(summaryRange.value),
-        order: [{ account_matchup: 'asc' }],
         settings: { account_name: appliedFilters.value.account },
-    });
-    const rows = res.rows;
-    return [
-        {
-            key: 'supply_block',
-            label: 'My Supply Block Time Avg (s)',
-            color: '#f59e0b',
-            points: rows.map((r) => ({ label: String(r.account_matchup ?? ''), value: Number(r.player_supply_block_time_avg ?? 0) })),
-        },
-        {
-            key: 'workers_avg',
-            label: 'My Workers Avg',
-            color: '#60a5fa',
-            points: rows.map((r) => ({ label: String(r.account_matchup ?? ''), value: Number(r.player_workers_avg ?? 0) })),
-        },
-    ];
+        series: [
+            { key: 'supply_block', metric: 'player_supply_block_time_avg', label: 'My Supply Block Time Avg (s)', color: '#f59e0b' },
+            { key: 'workers_avg', metric: 'player_workers_avg', label: 'My Workers Avg', color: '#60a5fa' },
+        ],
+    })
+);
+
+const widgetPointsById = computed(() => {
+    const map = new Map();
+    for (const widget of chartWidgets.value) {
+        const res = runReport(replays.value, {
+            metrics: [widget.groupBy, widget.metric],
+            group_bys: [widget.groupBy],
+            filters: buildBaseFilters(widget.range),
+            order: [{ [widget.groupBy]: 'asc' }],
+            settings: { account_name: appliedFilters.value.account },
+        });
+        map.set(
+            widget.id,
+            res.rows.map((row) => ({
+                label: String(row[widget.groupBy] ?? ''),
+                value: Number(row[widget.metric] ?? 0),
+            }))
+        );
+    }
+    return map;
 });
-
-function getChartPoints(widget) {
-    const res = runReport(replays.value, {
-        metrics: [widget.groupBy, widget.metric],
-        group_bys: [widget.groupBy],
-        filters: buildBaseFilters(widget.range),
-        order: [{ [widget.groupBy]: 'asc' }],
-        settings: { account_name: appliedFilters.value.account },
-    });
-    return res.rows.map((row) => ({
-        label: String(row[widget.groupBy] ?? ''),
-        value: Number(row[widget.metric] ?? 0),
-    }));
-}
-
-function syncDefaultAccountFilter() {
-    if (
-        draftAccount.value !== 'ALL' &&
-        !availableAccounts.value.some((n) => n.toLowerCase() === draftAccount.value.toLowerCase())
-    ) {
-        draftAccount.value = availableAccounts.value[0] || 'ALL';
-        applyFilters();
-    }
-}
-
-async function loadInitialReplays() {
-    loading.value = true;
-    errorMessage.value = '';
-    statusMessage.value = '';
-    try {
-        if (authStore.isAuthenticated) {
-            replays.value = await fetchUserReplays();
-        } else {
-            replays.value = await Promise.all(SAMPLE_REPLAYS.map((s) => loadSampleReplay(s.filename)));
-        }
-        syncDefaultAccountFilter();
-    } catch (err) {
-        if (authStore.isAuthenticated) {
-            errorMessage.value = err?.message || 'Unable to load saved replays.';
-        }
-        // Sample replays may not be served in unit tests
-    } finally {
-        loading.value = false;
-    }
-}
-
-async function handleFiles(fileList) {
-    const files = Array.from(fileList || []);
-    if (files.length === 0) return;
-
-    if (!authStore.isAuthenticated || !authStore.user?.id) {
-        errorMessage.value = 'Please log in or create an account to upload and save replays to your library.';
-        return;
-    }
-
-    loading.value = true;
-    errorMessage.value = '';
-    statusMessage.value = '';
-    let savedCount = 0;
-    let skippedCount = 0;
-    try {
-        for (const file of files) {
-            const buffer = await file.arrayBuffer();
-            const hash = await computeReplayHash(buffer);
-            const parsed = parseReplayBuffer(buffer, file.name);
-            if (replays.value.some((r) => (r.hash && r.hash === hash) || r.id === parsed.id)) {
-                skippedCount += 1;
-                continue;
-            }
-            const result = await saveReplayToDb({
-                userId: authStore.user.id,
-                file,
-                buffer,
-                parsed,
-                hash,
-            });
-            if (result.duplicate) {
-                skippedCount += 1;
-                if (!replays.value.some((r) => r.dbId === result.replay.dbId)) {
-                    replays.value.push(result.replay);
-                }
-                continue;
-            }
-            replays.value.push(result.replay);
-            savedCount += 1;
-            trackReplayAnalyzed(parsed.mapName, parsed.gameType);
-        }
-        syncDefaultAccountFilter();
-        if (savedCount > 0) {
-            statusMessage.value = `Saved ${savedCount} replay${savedCount === 1 ? '' : 's'} to your account${skippedCount ? ` (${skippedCount} duplicate skipped)` : ''}.`;
-        } else if (skippedCount > 0) {
-            statusMessage.value = `${skippedCount} duplicate replay${skippedCount === 1 ? '' : 's'} already in your account.`;
-        }
-    } catch (err) {
-        errorMessage.value = err?.message || 'Unable to upload and parse .SC2Replay file.';
-    } finally {
-        loading.value = false;
-    }
-}
 
 async function handleDeleteReplay(replay) {
-    if (!replay?.dbId || !authStore.isAuthenticated) return;
-    deletingId.value = replay.dbId;
-    errorMessage.value = '';
-    try {
-        await deleteReplayFromDb(replay.dbId);
-        replays.value = replays.value.filter((r) => r.dbId !== replay.dbId);
-        if (inspectedReplay.value?.dbId === replay.dbId) {
-            inspectedReplay.value = null;
-        }
-        if (selectedReplayId.value === replay.id) {
-            selectedReplayId.value = 'LAST';
-        }
-    } catch (err) {
-        errorMessage.value = err?.message || 'Unable to delete replay.';
-    } finally {
-        deletingId.value = '';
+    const deleted = await removeReplay(replay);
+    if (!deleted) return;
+    if (inspectedReplay.value?.dbId === replay.dbId) {
+        inspectedReplay.value = null;
+    }
+    if (selectedReplayId.value === replay.id) {
+        selectedReplayId.value = 'LAST';
     }
 }
 
@@ -500,6 +237,9 @@ watch(
 );
 
 onMounted(() => {
+    if (typeof document !== 'undefined') {
+        document.title = `${siteName.value} | StarCraft II Replay Analytics`;
+    }
     loadInitialReplays();
 });
 </script>
@@ -768,10 +508,7 @@ onMounted(() => {
                     Edit
                 </button>
                 <select v-model="summaryRange" aria-label="Summary date range" class="select select-bordered select-xs">
-                    <option value="all_time">All Loaded</option>
-                    <option value="current_season">Current Season</option>
-                    <option value="last_30_days">Last 30 Days</option>
-                    <option value="last_7_days">Last 7 Days</option>
+                    <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
                 </select>
             </div>
 
@@ -806,15 +543,10 @@ onMounted(() => {
                             Edit
                         </button>
                         <select v-model="widget.groupBy" aria-label="Group by" class="select select-bordered select-xs">
-                            <option value="day">Day</option>
-                            <option value="account_matchup">Matchup</option>
-                            <option value="race">Race</option>
-                            <option value="map_name">Map</option>
+                            <option v-for="g in GROUP_BY_OPTIONS" :key="g.value" :value="g.value">{{ g.label }}</option>
                         </select>
                         <select v-model="widget.range" aria-label="Chart range" class="select select-bordered select-xs">
-                            <option value="all_time">All Loaded</option>
-                            <option value="last_30_days">Last 30 Days</option>
-                            <option value="last_7_days">Last 7 Days</option>
+                            <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
                         </select>
                     </div>
                     <button
@@ -829,7 +561,7 @@ onMounted(() => {
 
                 <div class="p-3 flex-1">
                     <TrendLineChart
-                        :points="getChartPoints(widget)"
+                        :points="widgetPointsById.get(widget.id) || []"
                         :series-label="widget.label"
                         :chart-type="widget.chartType || 'line'"
                         :wide="widget.size === 'large' || widget.size === 'medium'"

@@ -1,5 +1,5 @@
 <script setup>
-import { watch } from 'vue';
+import { onMounted, watch } from 'vue';
 import { DEFAULT_SITE_NAME, useConfigStore } from '../stores/config';
 
 const props = defineProps({
@@ -11,7 +11,10 @@ const props = defineProps({
 
 const configStore = useConfigStore();
 const resolvedSiteName = props.siteName || configStore.siteName || DEFAULT_SITE_NAME;
-if (typeof props.onEnter === 'function') props.onEnter();
+
+onMounted(() => {
+    if (typeof props.onEnter === 'function') props.onEnter();
+});
 
 watch(
     () => props.heading,

@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { buildMapPerformance } from '../../services/statsPerformance';
+import PerformanceHeaderCard from './PerformanceHeaderCard.vue';
 
 const props = defineProps({
     replays: { type: Array, default: () => [] },
@@ -16,24 +17,13 @@ const report = computed(() =>
 
 <template>
     <div class="space-y-4">
-        <!-- Header Card -->
-        <section class="glass-surface rounded-lg border border-base-content/15 px-5 py-4 flex flex-wrap items-center justify-between gap-4">
-            <div>
-                <h2 class="text-xl font-bold text-base-content">Map performance</h2>
-                <p v-if="filterSummary" class="text-xs text-base-content/60 mt-0.5">{{ filterSummary }}</p>
-            </div>
-            <div class="flex items-center gap-6 text-right">
-                <div>
-                    <div class="text-xs text-base-content/60">Maps played</div>
-                    <div class="text-2xl font-bold text-base-content">{{ report.mapsPlayed }}</div>
-                </div>
-                <div>
-                    <div class="text-xs text-base-content/60">Overall record</div>
-                    <div class="text-2xl font-bold text-base-content">{{ report.overall.wins }}–{{ report.overall.losses }}</div>
-                    <div class="text-xs text-base-content/70">{{ report.overall.winRate }}% win rate</div>
-                </div>
-            </div>
-        </section>
+        <PerformanceHeaderCard
+            title="Map performance"
+            :filter-summary="filterSummary"
+            :overall="report.overall"
+            stat-label="Maps played"
+            :stat-value="report.mapsPlayed"
+        />
 
         <section
             v-if="report.maps.length === 0"

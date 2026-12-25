@@ -1,0 +1,102 @@
+<script server>
+    const { applyStaticPageMetadata, setOrUpdateMeta } = require(`${__hooks}/pages/utils/seo.js`)
+    const isRegister = typeof authMode !== 'undefined' && authMode === 'register'
+    const mode = isRegister ? 'register' : 'login'
+    const pageTitle = `${isRegister ? 'Create Account' : 'Log In'} | ${data.siteName}`
+    applyStaticPageMetadata(data?.metadata, mode)
+    setOrUpdateMeta(data?.metadata, 'robots', 'noindex, follow')
+    data.initialRouteData = {
+        type: 'auth',
+        mode,
+        pageTitle,
+    }
+</script>
+<div class="mx-auto max-w-md px-4 py-12">
+    <section class="glass-surface rounded-xl border border-base-content/15 p-6 shadow-lg">
+        <div class="tabs tabs-boxed mb-6 bg-base-200/60">
+            <a
+                href="/login"
+                class="tab flex-1 no-underline <%= !isRegister ? 'tab-active font-semibold' : '' %>"
+            >
+                Log In
+            </a>
+            <a
+                href="/register"
+                class="tab flex-1 no-underline <%= isRegister ? 'tab-active font-semibold' : '' %>"
+            >
+                Create Account
+            </a>
+        </div>
+
+        <h1 class="text-2xl font-bold text-base-content">
+            <%= isRegister ? 'Create your account' : 'Welcome back' %>
+        </h1>
+        <p class="mt-1 text-sm text-base-content/70">
+            <%= isRegister
+                ? 'Sign up with your email and password to upload, store, and analyze your StarCraft II replays.'
+                : 'Sign in with your email and password to access and upload your saved StarCraft II replays.' %>
+        </p>
+
+        <form class="mt-5 space-y-4">
+            <div class="form-control">
+                <label class="label py-1" for="auth-email">
+                    <span class="label-text text-xs font-medium">Email</span>
+                </label>
+                <input
+                    id="auth-email"
+                    type="email"
+                    required
+                    autocomplete="email"
+                    placeholder="you@example.com"
+                    class="input input-bordered input-sm w-full"
+                />
+            </div>
+
+            <div class="form-control">
+                <label class="label py-1" for="auth-password">
+                    <span class="label-text text-xs font-medium">Password</span>
+                </label>
+                <input
+                    id="auth-password"
+                    type="password"
+                    required
+                    minlength="8"
+                    autocomplete="<%= isRegister ? 'new-password' : 'current-password' %>"
+                    placeholder="Minimum 8 characters"
+                    class="input input-bordered input-sm w-full"
+                />
+            </div>
+
+            <% if (isRegister) { %>
+            <div class="form-control">
+                <label class="label py-1" for="auth-password-confirm">
+                    <span class="label-text text-xs font-medium">Confirm Password</span>
+                </label>
+                <input
+                    id="auth-password-confirm"
+                    type="password"
+                    required
+                    minlength="8"
+                    autocomplete="new-password"
+                    placeholder="Re-enter password"
+                    class="input input-bordered input-sm w-full"
+                />
+            </div>
+            <% } %>
+
+            <button type="submit" class="btn btn-info btn-sm w-full mt-2">
+                <span><%= isRegister ? 'Create Account' : 'Log In' %></span>
+            </button>
+        </form>
+
+        <p class="mt-5 text-center text-xs text-base-content/70">
+            <% if (isRegister) { %>
+                Already have an account?
+                <a href="/login" class="link link-info ml-1">Log in</a>
+            <% } else { %>
+                New to Pocket SC2 Stats?
+                <a href="/register" class="link link-info ml-1">Create an account</a>
+            <% } %>
+        </p>
+    </section>
+</div>

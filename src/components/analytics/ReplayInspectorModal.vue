@@ -95,15 +95,23 @@ const timelineSeries = computed(() => {
         }));
 });
 
+const KIND_BADGE_CLASSES = {
+    building: 'badge-info',
+    upgrade: 'badge-warning',
+};
+
 function kindBadgeClass(kind) {
-    if (kind === 'building') return 'badge-info';
-    if (kind === 'upgrade') return 'badge-warning';
-    return 'badge-success';
+    return KIND_BADGE_CLASSES[kind] || 'badge-success';
 }
 </script>
 
 <template>
-    <dialog class="modal" :class="{ 'modal-open': !!replay }">
+    <dialog
+        class="modal"
+        :class="{ 'modal-open': !!replay }"
+        :aria-modal="replay ? 'true' : undefined"
+        @keydown.esc="emit('close')"
+    >
         <div v-if="replay" class="modal-box max-w-4xl bg-base-200 border border-base-content/15">
             <div class="flex flex-wrap items-start justify-between gap-2">
                 <div>
