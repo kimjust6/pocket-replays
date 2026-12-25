@@ -27,3 +27,13 @@ export class ReadError extends SC2ReaderError {
 }
 
 export class CorruptTrackerFileError extends SC2ReaderError {}
+
+export class SC2ReaderLocalizationError extends SC2ReaderError {}
+
+export class NoMatchingFilesError extends SC2ReaderError {}
+
+export class MultipleMatchingFilesError extends SC2ReaderError {}
+
+export class ProcessError extends SC2ReaderError {}
+
+export class FileError extends SC2ReaderError {}

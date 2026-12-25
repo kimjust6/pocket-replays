@@ -276,3 +276,38 @@ export function toDict(replay) {
 export function toJSON(replay, space = 2) {
     return JSON.stringify(toDict(replay), null, space);
 }
+
+export function formatReplaySummary(
+    replay,
+    { map = true, length = true, date = true, teams = true, observers = true, messages = false, version = true } = {}
+) {
+    const lines = [];
+    if (map) lines.push(`   Map:      ${replay.map_name}`);
+    if (length) lines.push(`   Length:   ${replay.game_length} minutes`);
+    if (date) lines.push(`   Date:     ${replay.start_time}`);
+    if (teams) {
+        const lineups = (replay.teams || []).map((t) => t.lineup);
+        lines.push(`   Teams:    ${lineups.join('v')}`);
+        for (const team of replay.teams || []) {
+            if (team.players.length === 0) continue;
+            lines.push(`      Team ${team.number}\t${team.players[0].name} (${(team.players[0].pick_race || '?')[0]})`);
+            for (const p of team.players.slice(1)) {
+                lines.push(`              \t${p.name} (${(p.pick_race || '?')[0]})`);
+            }
+        }
+    }
+    if (observers && (replay.observers || []).length > 0) {
+        lines.push('   Observers:');
+        for (const obs of replay.observers) {
+            lines.push(`      ${obs.name}`);
+        }
+    }
+    if (messages && (replay.messages || []).length > 0) {
+        lines.push('   Messages:');
+        for (const msg of replay.messages) {
+            lines.push(`   ${msg}`);
+        }
+    }
+    if (version) lines.push(`   Version:  ${replay.release_string}`);
+    return lines.join('\n');
+}

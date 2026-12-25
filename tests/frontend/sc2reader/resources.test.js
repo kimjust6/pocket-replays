@@ -2,8 +2,19 @@ import { describe, it, expect } from 'vitest';
 import {
     loadLocalization,
     MapInfo,
+    MapInfoPlayer,
+    PlayerSummary,
     Graph,
     BuildEntry,
+    Unit,
+    loadBuild,
+    formatReplaySummary,
+    Length,
+    SC2ReaderLocalizationError,
+    NoMatchingFilesError,
+    MultipleMatchingFilesError,
+    ProcessError,
+    FileError,
 } from '../../../src/sc2reader/index.js';
 
 describe('Localization', () => {
@@ -79,5 +90,43 @@ describe('Graph & BuildEntry', () => {
         });
         expect(entry.order).toBe('SupplyDepot');
         expect(entry.time).toBe(45);
+    });
+});
+
+describe('Additional sc2reader parity features', () => {
+    it('supports PlayerSummary.getStats, MapInfoPlayer, and custom exceptions', () => {
+        const ps = new PlayerSummary(1);
+        ps.stats = { apm: 150 };
+        ps.stats_pretty_names = { apm: 'APM' };
+        expect(ps.getStats()).toBe('APM: 150');
+
+        const mip = new MapInfoPlayer({ pid: 1, race: 'Terran', start_point: 2 });
+        expect(mip.pid).toBe(1);
+        expect(mip.race).toBe('Terran');
+
+        expect(new SC2ReaderLocalizationError('loc')).toBeInstanceOf(Error);
+        expect(new NoMatchingFilesError('none')).toBeInstanceOf(Error);
+        expect(new MultipleMatchingFilesError('many')).toBeInstanceOf(Error);
+        expect(new ProcessError('proc')).toBeInstanceOf(Error);
+        expect(new FileError('file')).toBeInstanceOf(Error);
+    });
+
+    it('loads datapack builds, constructs Units, and formats replay summaries', () => {
+        const build = loadBuild('LotV', 97364);
+        expect(build).toBeTruthy();
+        const u = new Unit(42);
+        expect(u.id).toBe(42);
+
+        const summaryText = formatReplaySummary({
+            map_name: 'Lost Temple',
+            game_length: new Length({ seconds: 120 }),
+            start_time: new Date('2026-01-01T00:00:00Z'),
+            teams: [{ number: 1, lineup: 'T', players: [{ name: 'Alice', pick_race: 'Terran' }] }],
+            observers: [],
+            messages: [],
+            release_string: '5.0.17.98745',
+        });
+        expect(summaryText).toContain('Lost Temple');
+        expect(summaryText).toContain('Alice (T)');
     });
 });

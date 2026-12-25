@@ -3,7 +3,8 @@ import { SC2Map, Localization, GameSummary, MapHeader } from './resources.js';
 import { createDefaultEngine } from './engine/index.js';
 
 export { Replay } from './replay.js';
-export { SC2Map, Localization, GameSummary, MapHeader } from './resources.js';
+export { SC2Map, SC2Map as Map, Localization, GameSummary, MapHeader } from './resources.js';
+export { Unit, UnitType, Ability, Build, loadBuild } from './data/index.js';
 export { MPQArchive, mpqHash, mpqDecrypt } from './mpq.js';
 export { ByteDecoder, BitPackedDecoder } from './decoders.js';
 export { inflateZlib, decompressBzip2 } from './decompress.js';
@@ -31,10 +32,12 @@ export {
     Graph,
     PlayerSummary,
     MapInfo,
+    MapInfoPlayer,
 } from './objects.js';
 export {
     toDict,
     toJSON,
+    formatReplaySummary,
     Length,
     Color,
     DepotFile,

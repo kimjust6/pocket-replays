@@ -80,6 +80,12 @@ class EntityBase {
         this.events = [];
         this.messages = [];
     }
+
+    format(formatString) {
+        return String(formatString).replace(/\{([^}]+)\}/g, (match, key) =>
+            Object.prototype.hasOwnProperty.call(this, key) ? String(this[key] ?? '') : match
+        );
+    }
 }
 
 function initUserFields(target, uid, initData) {
@@ -229,6 +235,27 @@ export class PlayerSummary {
         return !this.is_ai
             ? `User ${this.region.toUpperCase()}-S2-${this.subregion}-${this.bnetid}`
             : `AI (${this.play_race})`;
+    }
+
+    getStats() {
+        const pretty = this.stats_pretty_names || {};
+        return Object.entries(this.stats || {})
+            .map(([k, v]) => `${pretty[k] || k}: ${v}`)
+            .join('\n')
+            .trim();
+    }
+}
+
+export class MapInfoPlayer {
+    constructor({ pid, control, color, race, unknown, start_point, ai, decal } = {}) {
+        this.pid = pid;
+        this.control = control;
+        this.color = color;
+        this.race = race;
+        this.unknown = unknown;
+        this.start_point = start_point;
+        this.ai = ai;
+        this.decal = decal;
     }
 }
 

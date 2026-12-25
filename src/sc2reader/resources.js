@@ -460,7 +460,16 @@ export class GameSummary {
             this.player[player.pid] = player;
         });
     }
+
+    toString() {
+        const matchup = this.teams
+            .map((team) => team.players.map((p) => (p.play_race || 'N')[0]).join(''))
+            .join('v');
+        return `${this.start_time.toISOString()} - ${this.game_length} ${matchup}`;
+    }
 }
+
+export { SC2Map as Map };
 
 /**
  * Experimental MapHeader parser.
