@@ -20,7 +20,7 @@ const STATIC_PAGE_METADATA = {
     faq: (baseUrl) => ({
         title: `Frequently Asked Questions (FAQ) | ${SITE_NAME}`,
         ogTitle: `Frequently Asked Questions | ${SITE_NAME}`,
-        description: `Frequently asked questions about ${AUTHOR_NAME}'s software development work, tech stack, and climbing journal.`,
+        description: `Frequently asked questions about ${SITE_NAME}, StarCraft II replay parsing, and match analytics.`,
         url: `${baseUrl}/faq`,
         siteName: SITE_NAME,
     }),
@@ -237,45 +237,20 @@ function buildJsonLdGraph(data) {
         },
     ];
 
-    let isCollection = false;
     const staticRouteNames = {
         "/faq": "FAQ",
         "/privacy": "Privacy Policy",
         "/terms": "Terms of Service",
     };
 
-    const sectionRoutes = [
-        { prefix: "/blog", name: "Development", url: `${baseUrl}/blog/posts` },
-        { prefix: "/climbing", name: "Climbing", url: `${baseUrl}/climbing` },
-    ];
-    const matchedSection = sectionRoutes.find((s) => currentPath.startsWith(s.prefix));
-    if (matchedSection) {
+    const matchedPrefix = Object.keys(staticRouteNames).find((p) => currentPath.startsWith(p));
+    if (matchedPrefix) {
         breadcrumbItems.push({
             "@type": "ListItem",
             position: 2,
-            name: matchedSection.name,
-            item: matchedSection.url,
+            name: staticRouteNames[matchedPrefix],
+            item: `${baseUrl}${matchedPrefix}`,
         });
-        if (isArticle) {
-            breadcrumbItems.push({
-                "@type": "ListItem",
-                position: 3,
-                name: metaGet("og:title") || pageTitle,
-                item: pageCanonical,
-            });
-        } else {
-            isCollection = true;
-        }
-    } else {
-        const matchedPrefix = Object.keys(staticRouteNames).find((p) => currentPath.startsWith(p));
-        if (matchedPrefix) {
-            breadcrumbItems.push({
-                "@type": "ListItem",
-                position: 2,
-                name: staticRouteNames[matchedPrefix],
-                item: `${baseUrl}${matchedPrefix}`,
-            });
-        }
     }
 
     const graph = [
@@ -289,14 +264,6 @@ function buildJsonLdGraph(data) {
             publisher: {
                 "@type": "Person",
                 "@id": `${baseUrl}/#author`,
-            },
-            potentialAction: {
-                "@type": "SearchAction",
-                target: {
-                    "@type": "EntryPoint",
-                    urlTemplate: `${baseUrl}/blog/posts?query={search_term_string}`,
-                },
-                "query-input": "required name=search_term_string",
             },
         },
         {
@@ -359,9 +326,23 @@ function buildJsonLdGraph(data) {
         if (readingTime) articleSchema.timeRequired = readingTime;
 
         graph.push(articleSchema);
+    } else if (currentPath === "/") {
+        graph.push({
+            "@type": "WebApplication",
+            "@id": `${baseUrl}/#app`,
+            url: pageCanonical,
+            name: pageTitle,
+            description: pageDesc,
+            applicationCategory: "UtilitiesApplication",
+            operatingSystem: "Any",
+            browserRequirements: "Requires JavaScript",
+            isPartOf: { "@id": `${baseUrl}/#website` },
+            breadcrumb: { "@id": `${pageCanonical}#breadcrumb` },
+            inLanguage: "en-CA",
+        });
     } else {
         graph.push({
-            "@type": isCollection ? "CollectionPage" : "WebPage",
+            "@type": "WebPage",
             "@id": pageCanonical,
             url: pageCanonical,
             name: pageTitle,

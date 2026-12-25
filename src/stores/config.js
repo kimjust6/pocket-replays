@@ -2,7 +2,7 @@ import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 import { readJsonScript } from '../utils/jsonScript';
 
-export const DEFAULT_SITE_NAME = 'SC2 Analytics';
+export const DEFAULT_SITE_NAME = 'Pocket SC2 Stats';
 
 export const useConfigStore = defineStore('config', () => {
     const initialConfig = readJsonScript('app-config-data', {

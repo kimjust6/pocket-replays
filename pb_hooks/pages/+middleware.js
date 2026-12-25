@@ -104,11 +104,9 @@ module.exports = function (api) {
             { name: 'og:site_name', content: SITE_NAME },
             { name: 'og:locale', content: 'en_CA' },
 
-            // Author details
+            // Author & keywords
             { name: 'author', content: AUTHOR_NAME },
-            { name: 'article:author', content: AUTHOR_URL },
-            { name: 'article:author:name', content: AUTHOR_NAME },
-            { name: 'article:publisher', content: `${AUTHOR_URL}/` },
+            { name: 'keywords', content: 'StarCraft 2, SC2, replay analyzer, APM, spending quotient, match analytics, Pocket SC2 Stats' },
 
             // Twitter Card metadata
             { name: 'twitter:card', content: 'summary_large_image' },

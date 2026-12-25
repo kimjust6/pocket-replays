@@ -1,5 +1,5 @@
 {
-  "name": "justins-blog",
+  "name": "pocket-sc2-stats",
   "private": true,
   "version": "0.0.2",
   "scripts": {
@@ -17,14 +17,14 @@
     "format:check": "prettier --check .",
     "test": "node --test tests/*.test.js && vitest run"
   },
-  "description": "Justin's personal blog using PocketPages and DaisyUI.",
+  "description": "Pocket SC2 Stats - StarCraft II replay parsing and match analytics.",
   "author": {
     "name": "Justin Kim",
     "github": "kimjust6"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/kimjust6/pocket-blog/"
+    "url": "https://github.com/kimjust6/pocket-replays/"
   },
   "keywords": [
     "pocketpages",

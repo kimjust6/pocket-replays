@@ -25,7 +25,7 @@ defineProps({
                     </li>
                 </ul>
             </nav>
-            <p class="opacity-60">&copy; {{ currentYear }} SC2 Analytics. All rights reserved.</p>
+            <p class="opacity-60">&copy; {{ currentYear }} Pocket SC2 Stats. All rights reserved.</p>
         </div>
     </footer>
 </template>

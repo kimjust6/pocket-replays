@@ -101,7 +101,7 @@ onBeforeUnmount(() => {
                 class="font-semibold hover:text-secondary transition-colors duration-200 no-underline text-base-content"
                 :aria-current="$route.path === '/' ? 'page' : null"
             >
-                SC2 Analytics
+                Pocket SC2 Stats
             </router-link>
         </div>
         <div class="hidden flex-none lg:flex items-center gap-6 px-2 text-sm">

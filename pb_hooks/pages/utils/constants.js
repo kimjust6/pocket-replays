@@ -26,7 +26,7 @@ const POCKET_ADMIN_COLLECTION_ADDRESS = "COLLECTION_SCHEDULE_ADDRESS";
 const POCKET_ADMIN_GA_API_SECRET = "SECRET_GA_API_SECRET";
 
 const GA_MEASUREMENT_ID = "G-6P8M4DJNQL";
-const SITE_NAME = "SC2 Analytics";
+const SITE_NAME = "Pocket SC2 Stats";
 const SITE_DESCRIPTION = "StarCraft II replay parsing and match analytics.";
 const DEFAULT_BASE_URL = "https://myblog.jkim.win";
 const AUTHOR_NAME = "Justin Kim";
@@ -191,7 +191,7 @@ const STATIC_PAGES = {
         sections: [
             {
                 title: "What is this site?",
-                body: "SC2 Analytics is a browser-based StarCraft II replay analyzer for inspecting player APM, matchups, game events, and chat logs.",
+                body: "Pocket SC2 Stats is a browser-based StarCraft II replay analyzer for inspecting player APM, matchups, game events, and chat logs.",
             },
             {
                 title: "Are my replay files uploaded to a server?",
