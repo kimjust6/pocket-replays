@@ -1,8 +1,4 @@
-const {
-    DEFAULT_BASE_URL,
-    resolvePostType,
-    getPostTypeConfig,
-} = require("./constants.js");
+const { DEFAULT_BASE_URL } = require("./constants.js");
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -53,31 +49,6 @@ function getBaseUrl() {
 }
 
 /**
- * Build the relative PocketBase file path for a record's cover image, or `null`.
- * @param {Object} blog
- * @returns {string|null}
- */
-function getImageUrl(blog) {
-    if (!blog) return null;
-
-    if (typeof blog.getString === "function") {
-        const coverImage = blog.getString("coverImage");
-        const collectionId = blog.collectionId || blog.getString("collectionId") || blog.collection?.()?.id;
-        const id = blog.id;
-
-        if (coverImage && collectionId && id) {
-            return `/api/files/${collectionId}/${id}/${coverImage}`;
-        }
-        return null;
-    }
-
-    if (blog.coverImage && blog.collectionId && blog.id) {
-        return `/api/files/${blog.collectionId}/${blog.id}/${blog.coverImage}`;
-    }
-    return null;
-}
-
-/**
  * Convert a post title to a URL-safe slug.
  * @param {string} title
  * @returns {string}
@@ -99,19 +70,8 @@ function slugifyTitle(title) {
  */
 function getPostUrl(id, title, isClimbing) {
     const slug = slugifyTitle(title);
-    const { routePrefix } = getPostTypeConfig(isClimbing);
+    const routePrefix = isClimbing ? "/climbing" : "/blog/posts";
     return `${routePrefix}/${encodeURIComponent(slug)}/${id}`;
-}
-
-/**
- * Resolve the primary publish/log date string for a post record.
- * @param {Object} record
- * @param {boolean} isClimbing
- * @returns {string}
- */
-function getPostDateRaw(record, isClimbing) {
-    const { dateField } = getPostTypeConfig(isClimbing);
-    return record.getString(dateField) || record.getString("created");
 }
 
 /**
@@ -169,34 +129,6 @@ function extractPreviewText(html) {
         .replace(/&[a-z0-9#]+;/gi, " ");
 
     return clean.replace(/\s+/g, " ").trim();
-}
-
-/**
- * Compute word count and formatted reading time from a post record's content fields.
- * @param {Object} record
- * @param {boolean} isClimbing
- * @returns {{ wordCount: number, readMinutes: number, readingTime: string }}
- */
-function getReadingStats(record, isClimbing, precomputedLeadText = null) {
-    const { contentFields } = getPostTypeConfig(isClimbing);
-    let cleanFull = "";
-    if (precomputedLeadText !== null) {
-        const extraFields = contentFields.slice(1);
-        const extraClean = extraFields.length
-            ? extractPreviewText(extraFields.map((field) => record.getString(field) || "").join(" "))
-            : "";
-        cleanFull = extraClean ? `${precomputedLeadText} ${extraClean}` : precomputedLeadText;
-    } else {
-        const rawContent = contentFields.map((field) => record.getString(field) || "").join(" ");
-        cleanFull = extractPreviewText(rawContent);
-    }
-    const wordCount = cleanFull ? cleanFull.trim().split(/\s+/).filter(Boolean).length : 0;
-    const readMinutes = Math.max(1, Math.ceil(wordCount / 200));
-    return {
-        wordCount,
-        readMinutes,
-        readingTime: `${readMinutes} min read`,
-    };
 }
 
 /**
@@ -353,131 +285,15 @@ function toNoCookie(s) {
         });
 }
 
-/**
- * Extract raw tag/attribute strings from a blog post or climbing log record.
- * @param {Object} record
- * @param {boolean} itemIsClimbing
- * @param {boolean} [includeLocation=false]
- * @returns {string[]}
- */
-function extractPostTags(record, itemIsClimbing, includeLocation = false) {
-    if (!record) return [];
-    if (itemIsClimbing) {
-        const fields = includeLocation
-            ? ["climbType", "grade", "style", "location"]
-            : ["climbType", "grade", "style"];
-        return fields
-            .map((f) => record.getString(f))
-            .map((v) => (v ? v.trim() : ""))
-            .filter(Boolean);
-    }
-    const blogTags = record.getString("tags");
-    if (!blogTags) return [];
-    return blogTags
-        .split(";")
-        .map((t) => t.trim())
-        .filter(Boolean);
-}
-
-/**
- * Extract structured tag/attribute badges from a blog post or climbing log record.
- * @param {Object} record
- * @param {boolean} itemIsClimbing
- * @param {boolean} includeLocation
- * @returns {Array<{text: string, query: string, isLocation?: boolean}>}
- */
-function extractPostBadges(record, itemIsClimbing, includeLocation = false) {
-    const location = itemIsClimbing && includeLocation ? record.getString("location")?.trim() : "";
-    return extractPostTags(record, itemIsClimbing, includeLocation).map((tag) => {
-        if (location && tag === location) {
-            return { text: tag, query: tag, isLocation: true };
-        }
-        return { text: tag, query: tag };
-    });
-}
-
-/**
- * Resolve a thumbnail or full-size image URL for a post record.
- * @param {Object} record
- * @param {boolean} itemIsClimbing
- * @param {string} thumbSpec
- * @returns {string|null}
- */
-function resolvePostImage(record, itemIsClimbing, thumbSpec) {
-    const rawImg = getImageUrl(record);
-    if (rawImg) {
-        return `${rawImg}?thumb=${thumbSpec}`;
-    }
-    return itemIsClimbing ? "/background.webp" : null;
-}
-
-/**
- * Build a responsive `srcset` string from PocketBase's registered thumbnail widths.
- * @param {Object} record
- * @returns {string|null}
- */
-function resolvePostImageSrcset(record) {
-    const rawImg = getImageUrl(record);
-    if (!rawImg) return null;
-    return `${rawImg}?thumb=350x0 350w, ${rawImg}?thumb=800x0 800w, ${rawImg}?thumb=1000x0 1000w`;
-}
-
-/**
- * Normalize a `blog_posts` or `climbing_posts` record into a uniform domain object (LSP).
- * @param {Object} record
- * @param {boolean|string} [typeOrBool]
- * @returns {Object|null}
- */
-function normalizePostRecord(record, typeOrBool) {
-    if (!record) return null;
-    const colName = typeof record.collection === "function"
-        ? record.collection()?.name
-        : record.collection?.name;
-    const postType = resolvePostType(
-        typeOrBool !== undefined
-            ? typeOrBool
-            : record.collectionName === "climbing_posts" ||
-              colName === "climbing_posts" ||
-              (typeof record.getString === "function" && !!record.getString("climbType"))
-    );
-    const isClimbing = postType === "climbing";
-    const title = record.getString("title") || "";
-    const dateRaw = getPostDateRaw(record, isClimbing);
-    const updatedRaw = record.getString("updated") || "";
-
-    return {
-        id: record.id,
-        postType,
-        isClimbing,
-        title,
-        slug: slugifyTitle(title),
-        dateRaw,
-        updatedRaw,
-        leadContent: record.getString(isClimbing ? "content" : "content1") || "",
-        secondaryContent: !isClimbing ? record.getString("content2") || "" : "",
-        coverImageAlt: record.getString("coverImageAlt") || title || null,
-        location: isClimbing ? record.getString("location") || null : null,
-        rawRecord: record,
-    };
-}
-
 module.exports = {
     formatDateTime,
     safeToIsoString,
     sanitizeHtml,
     getBaseUrl,
-    getImageUrl,
     slugifyTitle,
     getPostUrl,
-    getPostDateRaw,
     escapeXml,
     escapeCdata,
     extractPreviewText,
-    getReadingStats,
     toNoCookie,
-    extractPostTags,
-    extractPostBadges,
-    resolvePostImage,
-    resolvePostImageSrcset,
-    normalizePostRecord,
 };

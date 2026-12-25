@@ -19,11 +19,8 @@ routerUse((e) => {
     return e.next();
 });
 
-// Topic-specific RSS feed aliases and canonical sitemap redirects
-routerAdd("GET", "/blog/rss.xml", (e) => e.redirect(301, "/rss.xml?topic=blog"));
-routerAdd("GET", "/climbing/rss.xml", (e) => e.redirect(301, "/rss.xml?topic=climbing"));
+// Canonical sitemap redirect
 routerAdd("GET", "/sitemap", (e) => e.redirect(301, "/sitemap.xml"));
-routerAdd("GET", "/sitemap_index.xml", (e) => e.redirect(301, "/sitemap-index.xml"));
 
 routerAdd("GET", "/api/collection-schedule", (e) => {
     const {
@@ -170,19 +167,6 @@ cronAdd("purge_old_zendesk_tickets", "0 3 * * 0", () => {
         $app.logger().error("[CRON] Error pruning old zendesk_tickets records", "error", err);
     }
 });
-
-// Invalidate RSS & sitemap caches when posts are created, updated, or deleted
-function invalidateFeedCaches() {
-    try {
-        const { invalidateCache } = require(`${__hooks}/pages/utils/cache.js`);
-        invalidateCache("rss:");
-        invalidateCache("sitemap:");
-    } catch (_) {}
-}
-
-onRecordAfterCreateSuccess(invalidateFeedCaches, "blog_posts", "climbing_posts");
-onRecordAfterUpdateSuccess(invalidateFeedCaches, "blog_posts", "climbing_posts");
-onRecordAfterDeleteSuccess(invalidateFeedCaches, "blog_posts", "climbing_posts");
 
 function findUsersCollection() {
     return $app.findCollectionByNameOrId("_pb_users_auth_") || $app.findCollectionByNameOrId("users");

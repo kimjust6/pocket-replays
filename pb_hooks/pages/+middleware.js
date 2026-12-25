@@ -8,7 +8,7 @@ const {
     SITE_NAVIGATION,
     SITE_SOCIALS,
 } = require('./utils/constants.js');
-const { getBaseUrl } = require('./utils/blog.js');
+const { getBaseUrl } = require('./utils/format.js');
 
 /** @type {import('pocketpages').MiddlewareLoaderFunc} */
 module.exports = function (api) {

@@ -2,19 +2,8 @@ const {
     SITE_NAME,
     AUTHOR_NAME,
     AUTHOR_URL,
-    TWITTER_HANDLE,
-    getPostTypeConfig,
 } = require("./constants.js");
-const {
-    getBaseUrl,
-    getImageUrl,
-    getPostUrl,
-    getPostDateRaw,
-    extractPreviewText,
-    getReadingStats,
-    safeToIsoString,
-    extractPostTags,
-} = require("./format.js");
+const { getBaseUrl } = require("./format.js");
 
 function buildStaticMeta(baseUrl, pageTitle, description, path) {
     return {
@@ -102,108 +91,6 @@ function applyStaticPageMetadata(metadata, pageType) {
     const factory = STATIC_PAGE_METADATA[pageType];
     if (factory) {
         applySectionMeta(metadata, factory(getBaseUrl()));
-    }
-}
-
-/**
- * Populate SEO/OpenGraph/Twitter metadata for a resolved single post or climbing log.
- * Pure metadata mutation (no analytics side effects).
- * @param {Object} singleBlog
- * @param {boolean} isClimbing
- * @param {Array<Object>} metadata
- */
-function applySinglePostMetadata(singleBlog, isClimbing, metadata, precomputed = null) {
-    const postTitle = singleBlog.getString("title") || "";
-    const baseUrl = getBaseUrl();
-    const canonicalUrl = `${baseUrl}${getPostUrl(singleBlog.id, postTitle, isClimbing)}`;
-
-    const pageTitle = isClimbing ? `${postTitle} | Climbing Blog` : `${postTitle} | ${SITE_NAME}`;
-    setOrUpdateMeta(metadata, "title", pageTitle);
-    setMetaFields(metadata, ["og:title", "twitter:title"], postTitle);
-
-    const { wordCount, readMinutes } =
-        precomputed && typeof precomputed.wordCount === "number" && typeof precomputed.readMinutes === "number"
-            ? precomputed
-            : getReadingStats(singleBlog, isClimbing);
-    if (wordCount > 0) {
-        setOrUpdateMeta(metadata, "article:word_count", String(wordCount));
-        setOrUpdateMeta(metadata, "article:reading_time", `PT${readMinutes}M`);
-        setOrUpdateMeta(metadata, "twitter:label1", "Reading time");
-        setOrUpdateMeta(metadata, "twitter:data1", `${readMinutes} min read`);
-    }
-
-    let metaDescription =
-        precomputed && typeof precomputed.previewText === "string"
-            ? precomputed.previewText
-            : extractPreviewText(singleBlog.getString(isClimbing ? "content" : "content1") || "");
-    if (metaDescription.length > 155) {
-        metaDescription = metaDescription.slice(0, 155).replace(/\s+\S*$/, "") + "...";
-    }
-    if (!metaDescription) {
-        metaDescription = isClimbing
-            ? `Climbing journal log by ${AUTHOR_NAME}.`
-            : `Blog post by ${AUTHOR_NAME}.`;
-    }
-
-    setMetaFields(metadata, ["description", "og:description", "twitter:description"], metaDescription);
-    setMetaFields(metadata, ["url", "og:url", "twitter:url"], canonicalUrl);
-
-    setOrUpdateMeta(metadata, "og:type", "article");
-    setOrUpdateMeta(metadata, "og:site_name", isClimbing ? "The Climbing Blog" : SITE_NAME);
-    setOrUpdateMeta(metadata, "og:locale", "en_CA");
-
-    const rawImgUrl = getImageUrl(singleBlog);
-    const ogImageUrl = rawImgUrl ? `${baseUrl}${rawImgUrl}?thumb=1200x630` : `${baseUrl}/og-image.png`;
-    const coverAlt = singleBlog.getString("coverImageAlt") || postTitle || "Blog post cover image";
-    const mimeType = ogImageUrl.includes(".webp")
-        ? "image/webp"
-        : ogImageUrl.includes(".jpg") || ogImageUrl.includes(".jpeg")
-            ? "image/jpeg"
-            : "image/png";
-
-    setOrUpdateMeta(metadata, "og:image", ogImageUrl);
-    setOrUpdateMeta(metadata, "og:image:secure_url", ogImageUrl);
-    setOrUpdateMeta(metadata, "og:image:type", mimeType);
-    setOrUpdateMeta(metadata, "twitter:image", ogImageUrl);
-    setOrUpdateMeta(metadata, "og:image:alt", coverAlt);
-    setOrUpdateMeta(metadata, "og:image:width", "1200");
-    setOrUpdateMeta(metadata, "og:image:height", "630");
-
-    setOrUpdateMeta(metadata, "robots", "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1");
-    setOrUpdateMeta(metadata, "twitter:card", "summary_large_image");
-    setOrUpdateMeta(metadata, "twitter:site", TWITTER_HANDLE);
-    setOrUpdateMeta(metadata, "twitter:creator", TWITTER_HANDLE);
-
-    const { sectionLabel } = getPostTypeConfig(isClimbing);
-    setOrUpdateMeta(metadata, "author", AUTHOR_NAME);
-    setOrUpdateMeta(metadata, "article:author", AUTHOR_URL);
-    setOrUpdateMeta(metadata, "article:author:name", AUTHOR_NAME);
-    setOrUpdateMeta(metadata, "article:publisher", `${AUTHOR_URL}/`);
-    setOrUpdateMeta(metadata, "article:section", sectionLabel);
-
-    const publishedIso = safeToIsoString(getPostDateRaw(singleBlog, isClimbing));
-    if (publishedIso) {
-        setOrUpdateMeta(metadata, "article:published_time", publishedIso);
-    }
-
-    const updatedIso = safeToIsoString(singleBlog.getString("updated"));
-    if (updatedIso) {
-        setOrUpdateMeta(metadata, "article:modified_time", updatedIso);
-    }
-
-    for (let i = metadata.length - 1; i >= 0; i--) {
-        if (metadata[i].name === "article:tag") {
-            metadata.splice(i, 1);
-        }
-    }
-
-    const tagsList = extractPostTags(singleBlog, isClimbing, true);
-
-    tagsList.forEach((tag) => {
-        metadata.push({ name: "article:tag", content: tag });
-    });
-    if (tagsList.length > 0) {
-        setOrUpdateMeta(metadata, "keywords", tagsList.join(", "));
     }
 }
 
@@ -362,6 +249,5 @@ module.exports = {
     setMetaFields,
     applySectionMeta,
     applyStaticPageMetadata,
-    applySinglePostMetadata,
     buildJsonLdGraph,
 };
