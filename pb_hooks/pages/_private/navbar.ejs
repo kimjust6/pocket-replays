@@ -21,16 +21,6 @@
             class="font-semibold hover:text-secondary transition-colors duration-200 no-underline text-base-content"
             aria-current="<%= data.currentPath === '/' ? 'page' : 'false' %>">Pocket SC2 Stats</a>
     </div>
-    <div class="hidden flex-none lg:flex items-center gap-6 px-2 text-sm">
-        <% (data.navigation || []).forEach(function(item) { %>
-            <% const isNavActive = data.currentPath.startsWith(item.url); %>
-            <a href="<%= item.url %>"
-                class="font-medium hover:text-secondary transition-colors duration-200 no-underline <%= isNavActive ? 'text-accent' : 'text-base-content' %>"
-                aria-current="<%= isNavActive ? 'page' : 'false' %>">
-                <%= item.title %>
-            </a>
-        <% }); %>
-    </div>
     <div class="flex-none flex items-center gap-2 ml-2">
         <a href="/login" class="btn btn-ghost btn-xs sm:btn-sm no-underline">
             Log in

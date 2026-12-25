@@ -113,30 +113,56 @@ onBeforeUnmount(() => {
                 Pocket SC2 Stats
             </router-link>
         </div>
-        <div class="hidden flex-none lg:flex items-center gap-6 px-2 text-sm">
-            <router-link
-                v-for="item in navigation"
-                :key="item.url"
-                :to="item.url"
-                class="font-medium hover:text-secondary transition-colors duration-200 no-underline text-base-content"
-                active-class="text-accent"
-                :aria-current="$route.path.startsWith(item.url) ? 'page' : null"
-            >
-                {{ item.title }}
-            </router-link>
-        </div>
         <div class="flex-none flex items-center gap-2 ml-2">
             <template v-if="authStore.isAuthenticated">
-                <span class="hidden sm:inline-block text-xs font-medium text-base-content/80 px-2 py-1 rounded-lg bg-base-content/10">
-                    {{ authStore.displayName }}
-                </span>
-                <button
-                    type="button"
-                    class="btn btn-ghost btn-xs sm:btn-sm"
-                    @click="handleLogout"
-                >
-                    Log out
-                </button>
+                <div class="dropdown dropdown-end">
+                    <button
+                        type="button"
+                        tabindex="0"
+                        class="btn btn-ghost btn-xs sm:btn-sm gap-1 font-medium"
+                    >
+                        <span>My Account</span>
+                        <svg class="w-3.5 h-3.5 opacity-75" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                            <path
+                                fill-rule="evenodd"
+                                d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+                                clip-rule="evenodd"
+                            />
+                        </svg>
+                    </button>
+                    <ul
+                        tabindex="0"
+                        class="dropdown-content menu bg-base-200 rounded-box z-50 mt-2 w-56 p-2 shadow-xl border border-base-content/15 text-xs"
+                    >
+                        <li class="menu-title text-[11px] uppercase tracking-wider text-base-content/60 px-2 py-1">
+                            General Features
+                        </li>
+                        <li><a href="/account/display/1430" class="no-underline">My Profile</a></li>
+                        <li><a href="/account/upload/1430" class="no-underline">Upload Replays</a></li>
+                        <li><a href="/account/download" class="no-underline">Download Application</a></li>
+                        <li><a href="/account/settings/1430" class="no-underline">Settings</a></li>
+                        <li><button type="button" @click="handleLogout">Sign out</button></li>
+                        <li class="my-1 border-t border-base-content/10" role="separator"></li>
+                        <li class="menu-title text-[11px] uppercase tracking-wider text-base-content/60 px-2 py-1">
+                            Elite Features
+                        </li>
+                        <li>
+                            <a href="/stats/eliteAnalytics" target="_blank" rel="noopener noreferrer" class="no-underline">
+                                Account Reporting
+                            </a>
+                        </li>
+                        <li>
+                            <a href="/search" target="_blank" rel="noopener noreferrer" class="no-underline">
+                                Search
+                            </a>
+                        </li>
+                        <li>
+                            <a href="/TrainingCenter/display/1430" target="_blank" rel="noopener noreferrer" class="no-underline">
+                                Training Center
+                            </a>
+                        </li>
+                    </ul>
+                </div>
             </template>
             <template v-else>
                 <router-link to="/login" class="btn btn-ghost btn-xs sm:btn-sm no-underline">

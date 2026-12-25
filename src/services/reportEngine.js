@@ -123,8 +123,10 @@ function computeAggregates(entries) {
 
         myApms.push(apm);
         mySupplyBlocks.push(supplyBlock);
-        if (primary.mmr) myMmrs.push(Number(primary.mmr));
-        if (opponent?.mmr) oppMmrs.push(Number(opponent.mmr));
+        const pMmr = Number(primary.mmr);
+        if (Number.isFinite(pMmr) && pMmr > 0) myMmrs.push(pMmr);
+        const oMmr = Number(opponent?.mmr);
+        if (Number.isFinite(oMmr) && oMmr > 0) oppMmrs.push(oMmr);
     }
 
     const avg = (sum) => (games > 0 ? Math.round((sum / games) * 100) / 100 : 0);

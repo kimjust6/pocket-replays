@@ -7,10 +7,16 @@ import { runReport } from '../../src/services/reportEngine';
 import {
     buildActivityCalendar,
     buildOpponentPerformance,
+    buildPlaymatePerformance,
     buildHourPerformance,
     buildDivisionPerformance,
+    buildSessionAndDimensionStats,
+    buildAllPlayersStats,
+    getFavoredStatus,
+    getLeagueMatchupLabel,
 } from '../../src/services/statsPerformance';
 import DivisionPerformancePanel from '../../src/components/analytics/DivisionPerformancePanel.vue';
+import SessionsAndMetaPanel from '../../src/components/analytics/SessionsAndMetaPanel.vue';
 import ActivityCalendarPanel from '../../src/components/analytics/ActivityCalendarPanel.vue';
 import OpponentPerformancePanel from '../../src/components/analytics/OpponentPerformancePanel.vue';
 import TimeOfDayPerformancePanel from '../../src/components/analytics/TimeOfDayPerformancePanel.vue';
@@ -152,5 +158,92 @@ describe('Scelight-inspired SPM, Calendar, Opponent, and Time-of-Day features', 
         expect(wrapper.text()).toContain('Hero');
         await wrapper.find('tbody tr').trigger('click');
         expect(wrapper.emitted('inspect')?.[0]?.[0]?.id).toBe('r1');
+    });
+
+    it('computes playmates, streaks, sessions, all players, favored status, and filter builder', async () => {
+        const replays = [
+            {
+                id: 'g1',
+                date: '2026-12-20T10:00:00.000Z',
+                dateDay: '2026-12-20',
+                gameType: '2v2',
+                category: 'Ladder',
+                expansion: 'LotV',
+                region: 'US',
+                durationSeconds: 600,
+                lengthText: '10:00',
+                messages: [{ text: 'glhf' }],
+                players: [
+                    { name: 'MLT', race: 'Terran', raceShort: 'T', result: 'Win', teamId: 1, mmr: 3200, avgApm: 150, spendingQuotient: 90 },
+                    { name: 'Ally1', race: 'Zerg', raceShort: 'Z', result: 'Win', teamId: 1, mmr: 3100, avgApm: 165, spendingQuotient: 92 },
+                    { name: 'OppA', race: 'Protoss', raceShort: 'P', result: 'Loss', teamId: 2, mmr: 3600, avgApm: 140, spendingQuotient: 80 },
+                    { name: 'OppB', race: 'Terran', raceShort: 'T', result: 'Loss', teamId: 2, mmr: 3550, avgApm: 135, spendingQuotient: 78 },
+                ],
+            },
+            {
+                id: 'g2',
+                date: '2026-12-20T10:25:00.000Z',
+                dateDay: '2026-12-20',
+                gameType: '1v1',
+                category: 'Ladder',
+                expansion: 'LotV',
+                region: 'US',
+                durationSeconds: 480,
+                lengthText: '08:00',
+                messages: [],
+                players: [
+                    { name: 'MLT', race: 'Terran', raceShort: 'T', result: 'Win', teamId: 1, mmr: 3220, avgApm: 160, spendingQuotient: 95 },
+                    { name: 'OppA', race: 'Protoss', raceShort: 'P', result: 'Loss', teamId: 2, mmr: 3200, avgApm: 145, spendingQuotient: 82 },
+                ],
+            },
+            {
+                id: 'g3',
+                date: '2026-12-21T15:00:00.000Z',
+                dateDay: '2026-12-21',
+                gameType: '1v1',
+                category: 'Custom',
+                expansion: 'LotV',
+                region: 'EU',
+                durationSeconds: 900,
+                lengthText: '15:00',
+                messages: [],
+                players: [
+                    { name: 'MLT', race: 'Terran', raceShort: 'T', result: 'Loss', teamId: 1, mmr: 3210, avgApm: 140, spendingQuotient: 85 },
+                    { name: 'OppC', race: 'Zerg', raceShort: 'Z', result: 'Win', teamId: 2, mmr: 3000, avgApm: 190, spendingQuotient: 100 },
+                ],
+            },
+        ];
+
+        const playmates = buildPlaymatePerformance(replays, {}, { account_name: 'MLT' });
+        expect(playmates.playmates).toHaveLength(1);
+        expect(playmates.playmates[0]).toMatchObject({ name: 'Ally1', games: 1, wins: 1, winRate: 100 });
+
+        const sess = buildSessionAndDimensionStats(replays, {}, { account_name: 'MLT' });
+        expect(sess.streaks.maxWinStreak).toBe(2);
+        expect(sess.streaks.maxLossStreak).toBe(1);
+        expect(sess.streaks.currentStreak).toEqual({ type: 'Loss', count: 1 });
+        expect(sess.sessions).toHaveLength(2);
+        expect(sess.byRegion.map((r) => r.label)).toEqual(['US', 'EU']);
+
+        const allP = buildAllPlayersStats(replays, {}, { account_name: 'MLT' });
+        expect(allP.players.some((p) => p.name === 'MLT' && p.games === 3)).toBe(true);
+        expect(allP.players.some((p) => p.name === 'OppA' && p.games === 2)).toBe(true);
+
+        expect(getFavoredStatus({ mmr: 3200, result: 'Win' }, { mmr: 3600 }).label).toBe('Upset Win');
+        expect(getLeagueMatchupLabel({ mmr: 3500 }, { mmr: 4500 })).toBe('D2 vs M3');
+
+        const sessWrapper = mount(SessionsAndMetaPanel, { props: { replays, accountName: 'MLT' } });
+        expect(sessWrapper.text()).toContain('Best Win Streak');
+        expect(sessWrapper.text()).toContain('Play Sessions (2)');
+        expect(sessWrapper.text()).toContain('All Players Comparison');
+
+        const listWrapper = mount(ReplayListPanel, { props: { replays, accountName: 'MLT' } });
+        expect(listWrapper.text()).toContain('Upset Win');
+        expect(listWrapper.text()).toContain('Export CSV');
+        await listWrapper.findAll('button').find((b) => b.text().includes('Filter Builder')).trigger('click');
+        const selects = listWrapper.findAll('select');
+        await selects[1].setValue('region');
+        await listWrapper.find('input[placeholder="Value..."]').setValue('EU');
+        expect(listWrapper.findAll('tbody tr')).toHaveLength(1);
     });
 });

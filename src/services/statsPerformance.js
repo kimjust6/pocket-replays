@@ -282,3 +282,181 @@ export function buildHourPerformance(replays, filters = {}, settings = {}) {
 
     return { overall, hours };
 }
+
+export function getLeagueMatchupLabel(primary, opponent) {
+    const fmt = (mmr) => {
+        const info = getLeagueTierFromMmr(mmr);
+        if (info.league === 'Unranked') return 'Unr';
+        if (info.league === 'Grandmaster') return 'GM';
+        return `${info.league[0]}${info.tier || ''}`;
+    };
+    return `${fmt(primary?.mmr)} vs ${fmt(opponent?.mmr)}`;
+}
+
+export function getFavoredStatus(primary, opponent) {
+    const pMmr = Number(primary?.mmr);
+    const oMmr = Number(opponent?.mmr);
+    if (!Number.isFinite(pMmr) || pMmr <= 0 || !Number.isFinite(oMmr) || oMmr <= 0) {
+        return { label: '—', code: 'unknown', diff: 0 };
+    }
+    const diff = Math.round(pMmr - oMmr);
+    const won = primary?.result === 'Win';
+    const lost = primary?.result === 'Loss';
+    if (Math.abs(diff) < 50) return { label: 'Even', code: 'even', diff };
+    if (diff > 0) {
+        return { label: won ? 'Favored Win' : lost ? 'Favored Loss' : 'Favored', code: won ? 'favored-win' : 'favored-loss', diff };
+    }
+    return { label: won ? 'Upset Win' : lost ? 'Underdog Loss' : 'Underdog', code: won ? 'upset-win' : 'underdog-loss', diff };
+}
+
+export function buildPlaymatePerformance(replays, filters = {}, settings = {}) {
+    const entries = filterReplayEntries(replays, filters, settings);
+    const byAlly = new Map();
+
+    for (const entry of entries) {
+        const { replay, primary } = entry;
+        if (!primary || primary.teamId === null || primary.teamId === undefined) continue;
+        const allies = (replay.players || []).filter(
+            (p) => p && p !== primary && p.teamId === primary.teamId
+        );
+        for (const ally of allies) {
+            const name = ally.name || 'Unknown';
+            const key = name.toLowerCase();
+            if (!byAlly.has(key)) {
+                byAlly.set(key, { name, races: new Set(), entries: [], lastPlayed: '' });
+            }
+            const bucket = byAlly.get(key);
+            if (ally.race) bucket.races.add(ally.race);
+            if (entry.day && entry.day > bucket.lastPlayed) bucket.lastPlayed = entry.day;
+            bucket.entries.push(entry);
+        }
+    }
+
+    const playmates = Array.from(byAlly.values())
+        .map((b) => ({
+            name: b.name,
+            races: Array.from(b.races).sort(),
+            lastPlayed: b.lastPlayed || '—',
+            ...summarizeWithAverages(b.entries),
+        }))
+        .sort((a, b) => b.games - a.games || b.winRate - a.winRate || a.name.localeCompare(b.name));
+
+    return { playmates };
+}
+
+export function buildAllPlayersStats(replays, filters = {}, settings = {}) {
+    const entries = filterReplayEntries(replays, filters, settings);
+    const byPlayer = new Map();
+
+    for (const { replay } of entries) {
+        for (const p of replay.players || []) {
+            if (!p || !p.name) continue;
+            const key = p.name.toLowerCase();
+            if (!byPlayer.has(key)) {
+                byPlayer.set(key, { name: p.name, races: new Set(), entries: [], maxMmr: 0 });
+            }
+            const bucket = byPlayer.get(key);
+            if (p.race) bucket.races.add(p.race);
+            if (Number(p.mmr) > bucket.maxMmr) bucket.maxMmr = Number(p.mmr);
+            bucket.entries.push({ replay, primary: p });
+        }
+    }
+
+    const players = Array.from(byPlayer.values())
+        .map((b) => ({
+            name: b.name,
+            races: Array.from(b.races).sort(),
+            maxMmr: b.maxMmr || null,
+            ...summarizeWithAverages(b.entries),
+        }))
+        .sort((a, b) => b.games - a.games || b.winRate - a.winRate || a.name.localeCompare(b.name));
+
+    return { players };
+}
+
+function groupByDimension(entries, getter) {
+    const map = new Map();
+    for (const entry of entries) {
+        const key = getter(entry) || 'Unknown';
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push(entry);
+    }
+    return Array.from(map.entries())
+        .map(([label, list]) => ({ label, ...summarizeWithAverages(list) }))
+        .sort((a, b) => b.games - a.games || a.label.localeCompare(b.label));
+}
+
+export function buildSessionAndDimensionStats(replays, filters = {}, settings = {}) {
+    const entries = filterReplayEntries(replays, filters, settings);
+    const sorted = [...entries].sort((a, b) =>
+        String(a.replay?.date || '').localeCompare(String(b.replay?.date || ''))
+    );
+
+    let maxWinStreak = 0;
+    let maxLossStreak = 0;
+    let curWin = 0;
+    let curLoss = 0;
+    let currentStreak = { type: 'None', count: 0 };
+
+    for (const { primary } of sorted) {
+        if (primary.result === 'Win') {
+            curWin += 1;
+            curLoss = 0;
+            if (curWin > maxWinStreak) maxWinStreak = curWin;
+            currentStreak = { type: 'Win', count: curWin };
+        } else if (primary.result === 'Loss') {
+            curLoss += 1;
+            curWin = 0;
+            if (curLoss > maxLossStreak) maxLossStreak = curLoss;
+            currentStreak = { type: 'Loss', count: curLoss };
+        }
+    }
+
+    // Group into play sessions (gap <= 60 minutes)
+    const SESSION_GAP_MS = 60 * 60 * 1000;
+    const sessions = [];
+    let currentSession = null;
+    for (const entry of sorted) {
+        const ms = entry.replay?.date ? Date.parse(entry.replay.date) : NaN;
+        const durationMs = (Number(entry.replay?.durationSeconds) || 0) * 1000;
+        if (
+            !currentSession ||
+            Number.isNaN(ms) ||
+            Number.isNaN(currentSession.lastEndMs) ||
+            ms - currentSession.lastEndMs > SESSION_GAP_MS
+        ) {
+            currentSession = {
+                startDate: entry.day || 'Unknown',
+                startMs: ms,
+                lastEndMs: Number.isNaN(ms) ? NaN : ms + durationMs,
+                entries: [],
+            };
+            sessions.push(currentSession);
+        } else {
+            currentSession.lastEndMs = ms + durationMs;
+        }
+        currentSession.entries.push(entry);
+    }
+
+    const sessionRows = sessions
+        .map((s, idx) => ({
+            id: idx + 1,
+            date: s.startDate,
+            ...summarizeWithAverages(s.entries),
+        }))
+        .reverse();
+
+    return {
+        overall: summarizeWithAverages(sorted),
+        streaks: {
+            maxWinStreak,
+            maxLossStreak,
+            currentStreak,
+        },
+        sessions: sessionRows,
+        byFormat: groupByDimension(sorted, (e) => e.replay?.gameType),
+        byMode: groupByDimension(sorted, (e) => e.replay?.category),
+        byExpansion: groupByDimension(sorted, (e) => e.replay?.expansion),
+        byRegion: groupByDimension(sorted, (e) => e.replay?.region),
+    };
+}

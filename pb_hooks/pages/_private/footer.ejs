@@ -3,10 +3,18 @@
     <!-- Bottom Bar -->
     <div
         class="py-10 border-base-300 text-center text-sm text-base-content flex flex-col items-center justify-center px-14 gap-4">
-        <% if ((data.socials || []).length > 0) { %>
-        <!-- Social Media -->
-        <nav aria-label="Social media links">
+        <% if ((data.navigation || []).length > 0 || (data.socials || []).length > 0) { %>
+        <!-- Footer Navigation & Social Media -->
+        <nav aria-label="Footer navigation">
             <ul class="text-base-content text-sm flex gap-6 flex-row flex-wrap justify-center items-center">
+                <% (data.navigation || []).forEach(item => { %>
+                    <li>
+                        <a href="<%= item.url %>"
+                            class="font-medium text-base-content hover:text-secondary transition-colors duration-200 no-underline">
+                            <%= item.title %>
+                        </a>
+                    </li>
+                <% }) %>
                 <% (data.socials || []).forEach(social => { %>
                     <li>
                         <a href="<%= social.url %>" target="_blank" rel="noopener noreferrer"

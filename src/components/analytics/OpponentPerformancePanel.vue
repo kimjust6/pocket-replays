@@ -1,7 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { buildOpponentPerformance, winRateColorClass } from '../../services/statsPerformance';
-import PerformanceHeaderCard from './PerformanceHeaderCard.vue';
+import { buildOpponentPerformance, buildPlaymatePerformance } from '../../services/statsPerformance';
 
 const props = defineProps({
     replays: { type: Array, default: () => [] },
@@ -11,15 +10,24 @@ const props = defineProps({
 });
 
 const searchQuery = ref('');
+const mode = ref('opponents'); // 'opponents' | 'playmates'
 
-const report = computed(() =>
+const oppReport = computed(() =>
     buildOpponentPerformance(props.replays, props.filters, { account_name: props.accountName })
 );
 
-const filteredOpponents = computed(() => {
+const playmateReport = computed(() =>
+    buildPlaymatePerformance(props.replays, props.filters, { account_name: props.accountName })
+);
+
+const activeList = computed(() =>
+    mode.value === 'playmates' ? playmateReport.value.playmates : oppReport.value.opponents
+);
+
+const filteredRows = computed(() => {
     const q = searchQuery.value.trim().toLowerCase();
-    if (!q) return report.value.opponents;
-    return report.value.opponents.filter(
+    if (!q) return activeList.value;
+    return activeList.value.filter(
         (o) => o.name.toLowerCase().includes(q) || o.races.some((r) => r.toLowerCase().includes(q))
     );
 });
@@ -27,34 +35,61 @@ const filteredOpponents = computed(() => {
 
 <template>
     <div class="space-y-4">
-        <PerformanceHeaderCard
-            title="Opponent Head-to-Head"
-            :filter-summary="filterSummary"
-            :overall="report.overall"
-            stat-label="Unique opponents"
-            :stat-value="report.opponents.length"
-            compact-record
-        />
+        <section class="glass-surface rounded-lg border border-base-content/15 px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <h2 class="text-xl font-bold text-base-content">
+                    {{ mode === 'playmates' ? 'Team Playmates & Allies' : 'Opponent Head-to-Head' }}
+                </h2>
+                <p v-if="filterSummary" class="text-xs text-base-content/60 mt-0.5">{{ filterSummary }}</p>
+            </div>
+            <div class="flex items-center gap-4">
+                <div class="join">
+                    <button
+                        type="button"
+                        class="btn btn-xs join-item"
+                        :class="mode === 'opponents' ? 'btn-info' : 'btn-ghost border border-base-content/15'"
+                        @click="mode = 'opponents'"
+                    >
+                        Opponents ({{ oppReport.opponents.length }})
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-xs join-item"
+                        :class="mode === 'playmates' ? 'btn-info' : 'btn-ghost border border-base-content/15'"
+                        @click="mode = 'playmates'"
+                    >
+                        Playmates ({{ playmateReport.playmates.length }})
+                    </button>
+                </div>
+                <div class="text-right">
+                    <div class="text-xs text-base-content/60">
+                        {{ mode === 'playmates' ? 'Unique allies' : 'Unique opponents' }}
+                    </div>
+                    <div class="text-2xl font-bold text-base-content">{{ activeList.length }}</div>
+                    <div class="text-xs text-base-content/70">{{ oppReport.overall.wins }}–{{ oppReport.overall.losses }} ({{ oppReport.overall.winRate }}%)</div>
+                </div>
+            </div>
+        </section>
 
         <section class="glass-surface rounded-lg border border-base-content/15 p-4 space-y-3">
             <div class="flex items-center justify-between gap-2">
                 <input
                     v-model="searchQuery"
                     type="search"
-                    placeholder="Filter by opponent name or race..."
+                    :placeholder="mode === 'playmates' ? 'Filter by ally name or race...' : 'Filter by opponent name or race...'"
                     class="input input-bordered input-sm w-full max-w-xs"
                 />
-                <span class="text-xs text-base-content/60">{{ filteredOpponents.length }} opponents</span>
+                <span class="text-xs text-base-content/60">{{ filteredRows.length }} {{ mode }}</span>
             </div>
 
-            <div v-if="filteredOpponents.length === 0" class="py-8 text-center text-sm text-base-content/60">
-                No matching opponents for the current filters.
+            <div v-if="filteredRows.length === 0" class="py-8 text-center text-sm text-base-content/60">
+                No matching {{ mode }} for the current filters.
             </div>
             <div v-else class="overflow-x-auto max-h-[460px] overflow-y-auto">
                 <table class="table table-sm table-pin-rows">
                     <thead>
                         <tr>
-                            <th>Opponent</th>
+                            <th>{{ mode === 'playmates' ? 'Playmate' : 'Opponent' }}</th>
                             <th>Races</th>
                             <th>Games</th>
                             <th>Record</th>
@@ -65,19 +100,22 @@ const filteredOpponents = computed(() => {
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="opp in filteredOpponents" :key="opp.name">
-                            <td class="font-semibold">{{ opp.name }}</td>
-                            <td class="text-xs text-base-content/75">{{ opp.races.join(', ') || '—' }}</td>
-                            <td class="font-mono">{{ opp.games }}</td>
-                            <td class="font-mono">{{ opp.wins }}-{{ opp.losses }}</td>
+                        <tr v-for="row in filteredRows" :key="row.name">
+                            <td class="font-semibold">{{ row.name }}</td>
+                            <td class="text-xs text-base-content/75">{{ row.races.join(', ') || '—' }}</td>
+                            <td class="font-mono">{{ row.games }}</td>
+                            <td class="font-mono">{{ row.wins }}-{{ row.losses }}</td>
                             <td>
-                                <span class="font-semibold" :class="winRateColorClass(opp.winRate)">
-                                    {{ opp.winRate }}%
+                                <span
+                                    class="font-semibold"
+                                    :class="row.winRate >= 55 ? 'text-success' : row.winRate >= 45 ? 'text-warning' : 'text-error'"
+                                >
+                                    {{ row.winRate }}%
                                 </span>
                             </td>
-                            <td class="font-mono">{{ opp.avgApm }}</td>
-                            <td class="font-mono">{{ opp.avgSq }}</td>
-                            <td class="font-mono text-xs text-base-content/70">{{ opp.lastPlayed }}</td>
+                            <td class="font-mono">{{ row.avgApm }}</td>
+                            <td class="font-mono">{{ row.avgSq }}</td>
+                            <td class="font-mono text-xs text-base-content/70">{{ row.lastPlayed }}</td>
                         </tr>
                     </tbody>
                 </table>

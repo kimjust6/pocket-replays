@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { formatDuration } from '../services/sc2Service';
 import { buildTrendSeries, runReport } from '../services/reportEngine';
 import { DEFAULT_SITE_NAME, useConfigStore } from '../stores/config';
@@ -20,19 +21,74 @@ import ActivityCalendarPanel from '../components/analytics/ActivityCalendarPanel
 import OpponentPerformancePanel from '../components/analytics/OpponentPerformancePanel.vue';
 import TimeOfDayPerformancePanel from '../components/analytics/TimeOfDayPerformancePanel.vue';
 import ReplayListPanel from '../components/analytics/ReplayListPanel.vue';
+import SessionsAndMetaPanel from '../components/analytics/SessionsAndMetaPanel.vue';
 import ReplayInspectorModal from '../components/analytics/ReplayInspectorModal.vue';
 
+const route = useRoute();
+const router = useRouter();
 const configStore = useConfigStore();
 const authStore = useAuthStore();
 const siteName = computed(() => configStore.siteName || DEFAULT_SITE_NAME);
 
 const isDragging = ref(false);
 
+const STATS_TAB_IDS = new Set([
+    'dashboard',
+    'replays',
+    'division',
+    'maps',
+    'game-length',
+    'calendar',
+    'opponents',
+    'time-of-day',
+    'sessions',
+]);
+
+function resolveStatsTab(raw) {
+    const val = String(raw || '');
+    return STATS_TAB_IDS.has(val) ? val : 'dashboard';
+}
+
 // Panel controls
 const selectedReplayId = ref('LAST');
 const summaryRange = ref('all_time');
 const inspectedReplay = ref(null);
-const activeStatsTab = ref('dashboard');
+const activeStatsTab = ref(resolveStatsTab(route.query?.tab));
+
+watch(activeStatsTab, (tab) => {
+    const nextTab = tab === 'dashboard' ? undefined : tab;
+    const currentTab = route.query?.tab ? String(route.query.tab) : undefined;
+    if (currentTab === nextTab) return;
+    const nextQuery = { ...route.query };
+    if (nextTab) {
+        nextQuery.tab = nextTab;
+    } else {
+        delete nextQuery.tab;
+    }
+    router.replace({ query: nextQuery });
+});
+
+watch(
+    () => route.query,
+    (q) => {
+        try {
+            if (typeof sessionStorage !== 'undefined') {
+                sessionStorage.setItem('sc2_analytics_last_query', JSON.stringify(q || {}));
+            }
+        } catch (_) {}
+    },
+    { immediate: true, deep: true }
+);
+
+watch(
+    () => route.query?.tab,
+    (raw) => {
+        const resolved = resolveStatsTab(raw);
+        if (activeStatsTab.value !== resolved) {
+            activeStatsTab.value = resolved;
+        }
+    }
+);
 
 const {
     editLayout,
@@ -100,6 +156,7 @@ const STATS_TABS = [
     { id: 'calendar', label: 'Calendar' },
     { id: 'opponents', label: 'Opponents' },
     { id: 'time-of-day', label: 'Time of Day' },
+    { id: 'sessions', label: 'Sessions & Meta' },
 ];
 
 const TAB_COMPONENTS = {
@@ -110,6 +167,7 @@ const TAB_COMPONENTS = {
     calendar: ActivityCalendarPanel,
     opponents: OpponentPerformancePanel,
     'time-of-day': TimeOfDayPerformancePanel,
+    sessions: SessionsAndMetaPanel,
 };
 
 const activeTabComponent = computed(() => TAB_COMPONENTS[activeStatsTab.value] || null);
@@ -238,6 +296,13 @@ function onFileInputChange(event) {
     if (event.target) event.target.value = '';
 }
 
+function onDragLeave(event) {
+    if (event.currentTarget && event.relatedTarget && event.currentTarget.contains(event.relatedTarget)) {
+        return;
+    }
+    isDragging.value = false;
+}
+
 function onDrop(event) {
     isDragging.value = false;
     handleFiles(event.dataTransfer?.files);
@@ -263,7 +328,7 @@ onMounted(() => {
     <div
         class="mx-auto max-w-7xl px-4 py-6"
         @dragover.prevent="isDragging = true"
-        @dragleave.prevent="isDragging = false"
+        @dragleave.prevent="onDragLeave"
         @drop.prevent="onDrop"
     >
         <div class="flex flex-col lg:flex-row gap-4 items-start">
@@ -360,7 +425,7 @@ onMounted(() => {
             :filters="summaryFilters"
             :account-name="appliedFilters.account"
             :filter-summary="filterSummaryText"
-            @inspect="inspectedReplay = $event"
+            @inspect="router.push({ name: 'replay-detail', params: { id: $event.id } })"
         />
 
         <template v-else>
@@ -368,7 +433,7 @@ onMounted(() => {
             v-model:selected-replay-id="selectedReplayId"
             :replays="replays"
             :active-replay="activeReplay"
-            @inspect="inspectedReplay = $event"
+            @inspect="router.push({ name: 'replay-detail', params: { id: $event.id } })"
         />
 
         <!-- Panel 2: Summary KPI Grid -->

@@ -141,6 +141,7 @@ describe('Division, Map, and Game Length Performance', () => {
             'Calendar',
             'Opponents',
             'Time of Day',
+            'Sessions & Meta',
         ]);
 
         await buttons[2].trigger('click');

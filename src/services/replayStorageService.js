@@ -1,4 +1,5 @@
 import { pb } from './pbClient';
+import { normalizeHexColor } from './sc2Service';
 
 export async function computeReplayHash(buffer) {
     const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer || 0);
@@ -39,8 +40,9 @@ export function mapRecordToReplay(record) {
 
     return {
         ...base,
-        id: base.id || record?.replayKey || record?.id,
+        id: record?.id || base.id || record?.replayKey,
         dbId: record?.id || null,
+        replayKey: record?.replayKey || base.id || '',
         hash: record?.hash || base.hash || '',
         replayFile: record?.replayFile || null,
         downloadUrl,
@@ -56,7 +58,9 @@ export function mapRecordToReplay(record) {
         lengthText: base.lengthText || '00:00',
         date: dateIso,
         dateDay: base.dateDay || String(dateIso).slice(0, 10),
-        players: Array.isArray(base.players) ? base.players : [],
+        players: Array.isArray(base.players)
+            ? base.players.map((p) => (p && typeof p === 'object' ? { ...p, color: normalizeHexColor(p.color) } : p))
+            : [],
         eventCounts: base.eventCounts || { total: 0, game: 0, tracker: 0, message: 0 },
         messages: Array.isArray(base.messages) ? base.messages : [],
     };

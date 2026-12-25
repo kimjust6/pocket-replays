@@ -1,0 +1,22 @@
+<script server>
+    const { setMetaFields } = require(`${__hooks}/pages/utils/seo.js`)
+    const { SITE_NAME, SITE_DESCRIPTION } = require(`${__hooks}/pages/utils/constants.js`)
+    const replayId = params?.id ? String(params.id) : ''
+    const pageTitle = `Replay Details | ${SITE_NAME}`
+    if (data?.metadata) {
+        setMetaFields(data.metadata, ['title', 'og:title', 'twitter:title'], pageTitle)
+        setMetaFields(data.metadata, ['description', 'og:description', 'twitter:description'], SITE_DESCRIPTION)
+    }
+    data.initialRouteData = {
+        type: 'replay-detail',
+        id: replayId,
+        pageTitle,
+    }
+</script>
+
+<div class="mx-auto max-w-6xl px-4 py-10 text-center">
+    <h1 class="text-3xl font-bold tracking-tight text-base-content">
+        Replay <span class="text-accent">Overview</span>
+    </h1>
+    <p class="mt-3 text-base-content/75">Loading match telemetry and build orders…</p>
+</div>

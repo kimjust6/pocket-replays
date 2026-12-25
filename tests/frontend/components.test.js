@@ -6,6 +6,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import SiteNavbar from '../../src/components/layout/SiteNavbar.vue';
 import SiteFooter from '../../src/components/layout/SiteFooter.vue';
+import TrendLineChart from '../../src/components/analytics/TrendLineChart.vue';
 import Sc2AnalyticsView from '../../src/views/Sc2AnalyticsView.vue';
 import { parseReplayBuffer, formatDuration } from '../../src/services/sc2Service';
 import { runReport } from '../../src/services/reportEngine';
@@ -99,16 +100,80 @@ describe('SC2 Analytics UI, reportEngine & layout components', () => {
         expect(themeStore.currentTheme).toBe('nord');
     });
 
-    it('renders SiteFooter without RSS link', () => {
+    it('renders SiteFooter with navigation links and without RSS link', () => {
+        const router = makeTestRouter();
         const wrapper = mount(SiteFooter, {
             props: {
+                navigation: [
+                    { title: 'FAQ', url: '/faq' },
+                    { title: 'Privacy', url: '/privacy' },
+                ],
                 socials: [{ name: 'GitHub', url: 'https://github.com/kimjust6' }],
                 currentYear: 2026,
+            },
+            global: {
+                plugins: [router],
             },
         });
 
         expect(wrapper.text()).toContain('Pocket SC2 Stats');
+        expect(wrapper.text()).toContain('FAQ');
+        expect(wrapper.text()).toContain('Privacy');
         expect(wrapper.text()).toContain('GitHub');
         expect(wrapper.text()).not.toContain('RSS');
+    });
+
+    it('enlarges TrendLineChart in a modal when clicked and closes cleanly', async () => {
+        const wrapper = mount(TrendLineChart, {
+            props: {
+                seriesLabel: 'Games',
+                points: [
+                    { label: '2026-12-20', value: 2 },
+                    { label: '2026-12-21', value: 5 },
+                ],
+            },
+            global: {
+                stubs: { teleport: true },
+            },
+        });
+
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+        await wrapper.find('.cursor-zoom-in').trigger('click');
+
+        const dialog = wrapper.find('[role="dialog"]');
+        expect(dialog.exists()).toBe(true);
+        expect(dialog.find('svg').attributes('viewBox')).toBe('0 0 760 380');
+
+        await dialog.find('button[aria-label="Close enlarged chart"]').trigger('click');
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    });
+
+    it('renders non-overlapping regular-interval date labels on the X axis', () => {
+        const wrapper = mount(TrendLineChart, {
+            props: {
+                seriesLabel: 'Games',
+                points: [
+                    { label: '2025-12-14', value: 1 },
+                    { label: '2025-12-16', value: 5 },
+                    { label: '2025-12-17', value: 5 },
+                    { label: '2025-12-22', value: 2 },
+                    { label: '2025-12-23', value: 3 },
+                    { label: '2025-12-24', value: 1 },
+                    { label: '2026-12-20', value: 2 },
+                    { label: '2026-12-21', value: 2 },
+                ],
+            },
+        });
+
+        const xLabels = wrapper
+            .findAll('svg text')
+            .filter((t) => /^\d{4}-\d{2}-\d{2}$/.test(t.text().trim()));
+        expect(xLabels.length).toBeGreaterThanOrEqual(4);
+        expect(xLabels.length).toBeLessThanOrEqual(6);
+
+        const xs = xLabels.map((t) => Number(t.attributes('x')));
+        for (let i = 1; i < xs.length; i++) {
+            expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(36);
+        }
     });
 });

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 const DEFAULT_COLORS = ['#4fd1c5', '#a3e635', '#60a5fa', '#f59e0b', '#f472b6'];
 
@@ -11,9 +11,41 @@ const props = defineProps({
     chartType: { type: String, default: 'line' }, // 'line' | 'bar'
     height: { type: Number, default: 220 },
     wide: { type: Boolean, default: false },
+    expandable: { type: Boolean, default: true },
 });
 
 const hoveredIndex = ref(null);
+const enlarged = ref(false);
+
+function openEnlarged() {
+    if (!props.expandable || categories.value.length === 0) return;
+    enlarged.value = true;
+}
+
+function closeEnlarged() {
+    enlarged.value = false;
+}
+
+function onKeyDown(e) {
+    if (e.key === 'Escape' && enlarged.value) {
+        closeEnlarged();
+    }
+}
+
+watch(enlarged, (open) => {
+    if (typeof window === 'undefined') return;
+    if (open) {
+        window.addEventListener('keydown', onKeyDown);
+    } else {
+        window.removeEventListener('keydown', onKeyDown);
+    }
+});
+
+onBeforeUnmount(() => {
+    if (typeof window !== 'undefined') {
+        window.removeEventListener('keydown', onKeyDown);
+    }
+});
 
 const width = computed(() => (props.wide ? 760 : 420));
 const padLeft = 50;
@@ -23,12 +55,20 @@ const padBottom = 52;
 const plotW = computed(() => width.value - padLeft - padRight);
 const plotH = computed(() => props.height - padTop - padBottom);
 
+function normalizeColor(raw, fallback) {
+    if (!raw) return fallback;
+    const str = String(raw).trim();
+    if (!str) return fallback;
+    if (/^[0-9a-fA-F]{3,8}$/.test(str)) return `#${str}`;
+    return str;
+}
+
 const normalizedSeries = computed(() => {
     if (Array.isArray(props.series) && props.series.length > 0) {
         return props.series.map((s, idx) => ({
             key: s.key || `series-${idx}`,
             label: s.label || `Series ${idx + 1}`,
-            color: s.color || DEFAULT_COLORS[idx % DEFAULT_COLORS.length],
+            color: normalizeColor(s.color, DEFAULT_COLORS[idx % DEFAULT_COLORS.length]),
             points: Array.isArray(s.points) ? s.points : [],
         }));
     }
@@ -57,6 +97,10 @@ const categories = computed(() => {
     return labels;
 });
 
+watch(categories, () => {
+    hoveredIndex.value = null;
+});
+
 const yBounds = computed(() => {
     const vals = [];
     for (const s of normalizedSeries.value) {
@@ -67,15 +111,16 @@ const yBounds = computed(() => {
     }
     if (vals.length === 0) return { min: 0, max: 10, ticks: [0, 2, 4, 6, 8, 10] };
 
-    let min = props.chartType === 'bar' ? 0 : Math.min(...vals);
+    let min = props.chartType === 'bar' ? Math.min(0, ...vals) : Math.min(...vals);
     let max = Math.max(...vals);
 
     if (min === max) {
-        min = props.chartType === 'bar' ? 0 : Math.max(0, min - 1);
+        min = props.chartType === 'bar' ? Math.min(0, min) : min >= 0 ? Math.max(0, min - 1) : min - 1;
         max = max + 1;
     } else {
         const pad = (max - min) * 0.12;
-        min = props.chartType === 'bar' ? 0 : Math.max(0, Math.floor((min - pad) * 10) / 10);
+        const rawMin = Math.floor((min - pad) * 10) / 10;
+        min = props.chartType === 'bar' ? Math.min(0, rawMin) : min >= 0 ? Math.max(0, rawMin) : rawMin;
         max = Math.ceil((max + pad) * 10) / 10;
     }
     const steps = 5;
@@ -130,8 +175,11 @@ const seriesCoords = computed(() => {
     const cats = categories.value;
     return normalizedSeries.value.map((s) => {
         const valueMap = new Map(s.points.map((p) => [String(p.label ?? ''), Number(p.value) || 0]));
+        let lastVal = 0;
         const coords = cats.map((lbl, idx) => {
-            const val = valueMap.get(lbl) ?? 0;
+            const hasVal = valueMap.has(lbl);
+            const val = hasVal ? valueMap.get(lbl) : props.chartType === 'bar' ? 0 : lastVal;
+            if (hasVal) lastVal = val;
             return {
                 x: xForCategory(idx),
                 y: yForValue(val),
@@ -167,10 +215,45 @@ const barGeometry = computed(() => {
     return { barW, totalGroupW, baselineY };
 });
 
-const xLabelStep = computed(() => {
-    const count = categories.value.length;
-    if (count <= 14) return 1;
-    return Math.ceil(count / 12);
+const xAxisTicks = computed(() => {
+    const cats = categories.value;
+    if (cats.length === 0) return [];
+
+    if (dateScale.value) {
+        const { min, span } = dateScale.value;
+        const targetCount = props.wide ? 8 : 6;
+        const ticks = [];
+        const seenLabels = new Set();
+        const minGapPx = 36;
+        let lastX = -Infinity;
+
+        for (let i = 0; i < targetCount; i++) {
+            const ratio = targetCount === 1 ? 0.5 : i / (targetCount - 1);
+            const ms = min + span * ratio;
+            const label = new Date(ms).toISOString().slice(0, 10);
+            const x = padLeft + ratio * plotW.value;
+            if (seenLabels.has(label) || x - lastX < minGapPx) continue;
+            seenLabels.add(label);
+            lastX = x;
+            ticks.push({ key: `dt-${i}-${label}`, label, x });
+        }
+        return ticks;
+    }
+
+    const step = cats.length <= 14 ? 1 : Math.ceil(cats.length / 12);
+    const minGapPx = props.chartType === 'bar' && cats.length <= 6 ? 40 : 28;
+    const ticks = [];
+    let lastX = -Infinity;
+
+    for (let idx = 0; idx < cats.length; idx++) {
+        const isStep = idx % step === 0 || idx === cats.length - 1;
+        if (!isStep) continue;
+        const x = xForCategory(idx);
+        if (x - lastX < minGapPx) continue;
+        lastX = x;
+        ticks.push({ key: `cat-${idx}-${cats[idx]}`, label: cats[idx], x });
+    }
+    return ticks;
 });
 
 const densePoints = computed(() => categories.value.length > 35);
@@ -190,7 +273,13 @@ const tooltipEntries = computed(() => {
         <div v-if="categories.length === 0" class="flex h-48 items-center justify-center text-sm text-base-content/50">
             No data for selected filters
         </div>
-        <div v-else class="relative">
+        <div
+            v-else
+            class="relative"
+            :class="expandable ? 'cursor-zoom-in' : ''"
+            :title="expandable ? 'Click to enlarge chart' : undefined"
+            @click="openEnlarged"
+        >
             <svg :viewBox="`0 0 ${width} ${height}`" class="w-full h-auto overflow-visible">
                 <!-- Horizontal Gridlines & Y Ticks -->
                 <g v-for="tick in yBounds.ticks" :key="tick">
@@ -213,16 +302,15 @@ const tooltipEntries = computed(() => {
                 </g>
 
                 <!-- X Axis Labels -->
-                <g v-for="(lbl, idx) in categories" :key="lbl + idx">
+                <g v-for="tick in xAxisTicks" :key="tick.key">
                     <text
-                        v-if="idx % xLabelStep === 0 || idx === categories.length - 1"
-                        :x="xForCategory(idx)"
+                        :x="tick.x"
                         :y="height - padBottom + 14"
                         :text-anchor="chartType === 'bar' && categories.length <= 6 ? 'middle' : 'end'"
-                        :transform="chartType === 'bar' && categories.length <= 6 ? undefined : `rotate(-35 ${xForCategory(idx)} ${height - padBottom + 14})`"
+                        :transform="chartType === 'bar' && categories.length <= 6 ? undefined : `rotate(-35 ${tick.x} ${height - padBottom + 14})`"
                         class="fill-base-content/60 text-[10px]"
                     >
-                        {{ lbl }}
+                        {{ tick.label }}
                     </text>
                 </g>
 
@@ -309,5 +397,40 @@ const tooltipEntries = computed(() => {
                 </span>
             </div>
         </div>
+
+        <!-- Enlarged Chart Modal -->
+        <Teleport to="body">
+            <div
+                v-if="enlarged"
+                class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+                role="dialog"
+                aria-modal="true"
+                :aria-label="`${seriesLabel} enlarged chart`"
+                @click.self="closeEnlarged"
+            >
+                <div class="glass-surface w-full max-w-6xl rounded-xl border border-base-content/20 bg-base-200/95 p-5 shadow-2xl space-y-3">
+                    <div class="flex items-center justify-between gap-2 border-b border-base-content/10 pb-2">
+                        <h3 class="text-base font-bold text-base-content">{{ seriesLabel }}</h3>
+                        <button
+                            type="button"
+                            class="btn btn-ghost btn-xs sm:btn-sm"
+                            aria-label="Close enlarged chart"
+                            @click="closeEnlarged"
+                        >
+                            Close ✕
+                        </button>
+                    </div>
+                    <TrendLineChart
+                        :points="points"
+                        :series-label="seriesLabel"
+                        :series="series"
+                        :chart-type="chartType"
+                        :height="380"
+                        wide
+                        :expandable="false"
+                    />
+                </div>
+            </div>
+        </Teleport>
     </div>
 </template>

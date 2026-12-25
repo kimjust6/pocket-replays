@@ -67,13 +67,12 @@ const emit = defineEmits(['update:selectedReplayId', 'inspect']);
                         <td>{{ p.unitsProduced }}</td>
                         <td>{{ p.unitsKilled }}</td>
                         <td>
-                            <button
-                                type="button"
+                            <router-link
+                                :to="{ name: 'replay-detail', params: { id: activeReplay.id } }"
                                 class="link link-info text-xs no-underline hover:underline"
-                                @click="emit('inspect', activeReplay)"
                             >
                                 Replay Link
-                            </button>
+                            </router-link>
                         </td>
                     </tr>
                 </tbody>

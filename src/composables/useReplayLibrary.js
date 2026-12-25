@@ -1,10 +1,13 @@
 import { ref } from 'vue';
+import { storeToRefs } from 'pinia';
 import { SAMPLE_REPLAYS, loadSampleReplay, parseReplayBuffer } from '../services/sc2Service';
 import { computeReplayHash, deleteReplayFromDb, fetchUserReplays, saveReplayToDb } from '../services/replayStorageService';
 import { trackReplayAnalyzed } from '../services/analyticsService';
+import { useReplayStore } from '../stores/replays';
 
 export function useReplayLibrary({ authStore, onReplaysChanged }) {
-    const replays = ref([]);
+    const replayStore = useReplayStore();
+    const { replays } = storeToRefs(replayStore);
     const loading = ref(false);
     const errorMessage = ref('');
     const statusMessage = ref('');
@@ -16,9 +19,9 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
         statusMessage.value = '';
         try {
             if (authStore.isAuthenticated) {
-                replays.value = await fetchUserReplays();
+                replayStore.setReplays(await fetchUserReplays());
             } else {
-                replays.value = await Promise.all(SAMPLE_REPLAYS.map((s) => loadSampleReplay(s.filename)));
+                replayStore.setReplays(await Promise.all(SAMPLE_REPLAYS.map((s) => loadSampleReplay(s.filename))));
             }
             if (typeof onReplaysChanged === 'function') onReplaysChanged();
         } catch (err) {
@@ -63,12 +66,10 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
                 });
                 if (result.duplicate) {
                     skippedCount += 1;
-                    if (!replays.value.some((r) => r.dbId === result.replay.dbId)) {
-                        replays.value.push(result.replay);
-                    }
+                    replayStore.addReplay(result.replay);
                     continue;
                 }
-                replays.value.push(result.replay);
+                replayStore.addReplay(result.replay);
                 savedCount += 1;
                 trackReplayAnalyzed(parsed.mapName, parsed.gameType);
             }
@@ -91,7 +92,7 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
         errorMessage.value = '';
         try {
             await deleteReplayFromDb(replay.dbId);
-            replays.value = replays.value.filter((r) => r.dbId !== replay.dbId);
+            replayStore.removeReplayByDbId(replay.dbId);
             return true;
         } catch (err) {
             errorMessage.value = err?.message || 'Unable to delete replay.';

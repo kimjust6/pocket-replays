@@ -5,6 +5,7 @@ import {
     CreepTracker,
     SelectionTracker,
 } from '../sc2reader/index.js';
+import { buildActiveProductionIntervals, sumActiveProductionAt } from './sc2Costs.js';
 
 export const SAMPLE_REPLAYS = [
     { filename: 'Fear and Faith LE.SC2Replay', label: 'Fear and Faith LE (ZvT)' },
@@ -27,6 +28,36 @@ const RACE_SHORT_CODES = {
     protoss: 'P',
     random: 'R',
 };
+
+export function slugifyMapName(mapName) {
+    return (
+        String(mapName || 'replay')
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '') || 'replay'
+    );
+}
+
+function shortBufferHash(bytes) {
+    let h1 = 0x811c9dc5;
+    let h2 = 0x811c9dc5;
+    const len = bytes?.length || 0;
+    for (let i = 0; i < len; i++) {
+        h1 ^= bytes[i];
+        h1 = Math.imul(h1, 0x01000193) >>> 0;
+        h2 ^= bytes[len - 1 - i];
+        h2 = Math.imul(h2, 0x01000193) >>> 0;
+    }
+    return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`.slice(0, 12);
+}
+
+export function normalizeHexColor(raw) {
+    if (!raw) return null;
+    const str = String(raw).trim();
+    if (!str) return null;
+    if (/^[0-9a-fA-F]{3,8}$/.test(str)) return `#${str}`;
+    return str;
+}
 
 export function raceShort(race) {
     const r = String(race || '').toLowerCase();
@@ -154,6 +185,102 @@ function extractPlayerCameraSwitches(replay, player) {
     return switches;
 }
 
+const UNIT_SPELL_ABILITIES = new Set([
+    // Terran
+    'Stimpack',
+    'StimpackRedirect',
+    'StimpackMarauder',
+    'StimpackMarauderRedirect',
+    'KD8Charge',
+    'ChannelSnipe',
+    'Snipe',
+    'EMP',
+    'TacNukeStrike',
+    'GhostCloak',
+    'GhostHoldFire',
+    'GhostWeaponsFree',
+    'SiegeMode',
+    'Unsiege',
+    'AssaultMode',
+    'FighterMode',
+    'WidowMineBurrow',
+    'WidowMineUnburrow',
+    'LockOn',
+    'MedivacHeal',
+    'MedivacSpeedBoost',
+    'LiberatorAGTarget',
+    'LiberatorAATarget',
+    'BuildAutoTurret',
+    'PointDefenseDrone',
+    'SeekerMissile',
+    'HunterSeekerMissile',
+    'InterferenceMatrix',
+    'AntiArmorMissile',
+    'BansheeCloak',
+    'Yamato',
+    'Hyperjump',
+    'TacticalJump',
+    // Protoss
+    'Charge',
+    'Blink',
+    'DarkTemplarBlink',
+    'ForceField',
+    'GuardianShield',
+    'AdeptPhaseShift',
+    'PsiStorm',
+    'Feedback',
+    'ArchonWarp',
+    'PurificationNova',
+    'PurificationNovaTargeted',
+    'OracleRevelation',
+    'OracleStasisTrap',
+    'OracleWeaponOn',
+    'OracleWeaponOff',
+    'GravitonBeam',
+    'VoidRaySwarmDamageBoost',
+    'MassRecall',
+    'MothershipMassRecall',
+    'TemporalField',
+    'TimeWarp',
+    // Zerg
+    'SpawnLarva',
+    'Transfusion',
+    'QueenBuild',
+    'CreepTumorBuild',
+    'CreepTumorBurrowedBuild',
+    'Explode',
+    'RavagerCorrosiveBile',
+    'CorrosiveBile',
+    'SpawnChangeling',
+    'Contaminate',
+    'FungalGrowth',
+    'NeuralParasite',
+    'InfestedTerrans',
+    'MicrobialShroud',
+    'Abduct',
+    'BlindingCloud',
+    'ParasiticBomb',
+    'ViperConsume',
+    'CausticSpray',
+    'Corruption',
+    'SpawnLocusts',
+    'LurkerHoldFire',
+]);
+
+function isUnitSpellAbility(rawAbility) {
+    if (!rawAbility) return false;
+    const name = String(rawAbility).trim();
+    if (!name) return false;
+    if (UNIT_SPELL_ABILITIES.has(name)) return true;
+    if (/^Hallucination[A-Z]/.test(name)) return true;
+    if (/^Burrow[A-Z].*(Down|Up)$/.test(name)) return true;
+    return false;
+}
+
+function normalizeSpellLabel(rawAbility) {
+    return formatEntityName(String(rawAbility).replace(/Redirect$/, ''));
+}
+
 function extractPlayerControlAndCommands(replay, player) {
     const groups = Array.from({ length: 10 }, (_, i) => ({
         group: i,
@@ -212,8 +339,8 @@ function extractPlayerControlAndCommands(replay, player) {
             if (ev.flag?.queued) queued += 1;
 
             const rawAbility = ev.ability_name || ev.ability?.name || null;
-            if (rawAbility) {
-                const label = formatEntityName(rawAbility);
+            if (isUnitSpellAbility(rawAbility)) {
+                const label = normalizeSpellLabel(rawAbility);
                 abilityCounts.set(label, (abilityCounts.get(label) || 0) + 1);
             }
         }
@@ -238,6 +365,89 @@ function extractPlayerControlAndCommands(replay, player) {
     };
 }
 
+const HERO_RANKS = [
+    'Private',
+    'Corporal',
+    'Sergeant',
+    'Lieutenant',
+    'Captain',
+    'Major',
+    'Commander',
+    'Colonel',
+    'General',
+    'Marshal',
+];
+
+const HERO_NAMES = [
+    'Denver',
+    'Francisco',
+    'Vega',
+    'Kaelen',
+    'Soren',
+    'Elena',
+    'Marcus',
+    'Valerie',
+    'Reyes',
+    'Jax',
+    'Aria',
+    'Dante',
+    'Cassian',
+    'Nora',
+    'ideon',
+    'Talia',
+];
+
+function buildHeroTitle(unitId, unitLabel, kills) {
+    const idNum = Math.abs(Number(unitId) || 0);
+    const rankIdx = Math.min(HERO_RANKS.length - 1, Math.floor(Math.max(0, kills - 1) / 3));
+    const rank = HERO_RANKS[rankIdx];
+    const rawName = HERO_NAMES[idNum % HERO_NAMES.length];
+    const name = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+    return `${rank} ${name} the ${unitLabel}`;
+}
+
+function extractPlayerHeroUnit(player) {
+    const candidates = (player.units || []).filter(
+        (u) => u && !u.hallucinated && Array.isArray(u.killed_units) && u.killed_units.length > 0
+    );
+    if (candidates.length === 0) return null;
+
+    candidates.sort((a, b) => {
+        const killDiff = b.killed_units.length - a.killed_units.length;
+        if (killDiff !== 0) return killDiff;
+        return (Number(a.id) || 0) - (Number(b.id) || 0);
+    });
+
+    const hero = candidates[0];
+    const rawName = hero.name || hero._type_class?.name || 'Unit';
+    const unitName = formatEntityName(rawName);
+    const kills = hero.killed_units.length;
+
+    const destroyedMap = new Map();
+    for (const victim of hero.killed_units) {
+        const vRaw = victim?.name || victim?._type_class?.name || 'Unit';
+        const vName = formatEntityName(vRaw);
+        const existing = destroyedMap.get(vName);
+        if (existing) {
+            existing.count += 1;
+        } else {
+            destroyedMap.set(vName, { name: vName, rawName: vRaw, count: 1 });
+        }
+    }
+    const unitsDestroyed = Array.from(destroyedMap.values()).sort(
+        (a, b) => b.count - a.count || a.name.localeCompare(b.name)
+    );
+
+    return {
+        unitId: hero.id,
+        rawName,
+        unitName,
+        heroTitle: buildHeroTitle(hero.id, unitName, kills),
+        kills,
+        unitsDestroyed,
+    };
+}
+
 const TOWNHALL_UNITS = new Set(['Nexus', 'CommandCenter', 'Hatchery']);
 
 function extractPlayerSpawn(replay, pid) {
@@ -259,6 +469,7 @@ function extractPlayerTrackerStats(replay, player) {
     const statsEvents = (replay.tracker_events || [])
         .filter((e) => e && e.name === 'PlayerStatsEvent' && e.pid === pid)
         .sort((a, b) => (Number(a.second) || 0) - (Number(b.second) || 0));
+    const activeIntervals = buildActiveProductionIntervals(replay, pid);
 
     let maxWorkers = 0;
     let unspentSum = 0;
@@ -289,6 +500,9 @@ function extractPlayerTrackerStats(replay, player) {
 
         const armyValue =
             (Number(ev.minerals_used_current_army) || 0) + (Number(ev.vespene_used_current_army) || 0);
+        const totalInProgress = Number(ev.resources_used_in_progress) || 0;
+        const activeInProgress = sumActiveProductionAt(activeIntervals, Number(ev.second) || 0);
+        const queued = Math.max(0, Math.round(totalInProgress - activeInProgress));
         statsTimeline.push({
             second,
             time: formatDuration(second),
@@ -296,6 +510,7 @@ function extractPlayerTrackerStats(replay, player) {
             unspent: Math.round(unspent),
             income: Math.round(income),
             sq: computeSpendingQuotient(income, unspent),
+            queued,
             foodUsed: Math.round(foodUsed),
             foodMade: Math.round(foodMade),
             armyValue: Math.round(armyValue),
@@ -340,6 +555,7 @@ function extractPlayerTrackerStats(replay, player) {
 
     const { controlGroups, commandStats } = extractPlayerControlAndCommands(replay, player);
     const spawn = extractPlayerSpawn(replay, pid);
+    const heroUnit = extractPlayerHeroUnit(player);
 
     return {
         workers,
@@ -355,6 +571,7 @@ function extractPlayerTrackerStats(replay, player) {
         controlGroups,
         commandStats,
         spawn,
+        heroUnit,
     };
 }
 
@@ -383,7 +600,7 @@ export function parseReplayBuffer(buffer, filename = 'replay.SC2Replay') {
             avgApm: Math.round(Number(p.avg_apm) || 0),
             secondsPlayed: Math.round(Number(p.seconds_played) || 0),
             isHuman: p.is_human !== false,
-            color: p.color ? p.color.hex || null : null,
+            color: normalizeHexColor(p.color?.hex),
             ...stats,
         };
     });
@@ -401,8 +618,11 @@ export function parseReplayBuffer(buffer, filename = 'replay.SC2Replay') {
     const replayDate = replay.date ? new Date(replay.date) : new Date();
     const dateIso = Number.isNaN(replayDate.getTime()) ? new Date().toISOString() : replayDate.toISOString();
 
+    const mapSlug = slugifyMapName(replay.map_name);
+    const contentHash = shortBufferHash(bytes);
+
     return {
-        id: `${filename}-${replay.build || 0}-${dateIso}`,
+        id: `${mapSlug}-${replay.build || 0}-${contentHash}`,
         filename,
         mapName: replay.map_name || 'Unknown Map',
         expansion: replay.expansion || 'LotV',

@@ -1,9 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, it, expect } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { createRouter, createMemoryHistory } from 'vue-router';
 import { parseReplayBuffer, formatEntityName } from '../../src/services/sc2Service';
+import { useReplayStore } from '../../src/stores/replays';
 import ReplayInspectorModal from '../../src/components/analytics/ReplayInspectorModal.vue';
+import ReplayDetailView from '../../src/views/ReplayDetailView.vue';
 
 describe('Replay Build Orders, Stats Timeline & ReplayInspectorModal', () => {
     it('formats CamelCase SC2 entity and upgrade names', () => {
@@ -71,5 +75,185 @@ describe('Replay Build Orders, Stats Timeline & ReplayInspectorModal', () => {
         expect(wrapper.text()).toContain('Command Breakdown');
         expect(replay.players.some((p) => p.commandStats.total > 0)).toBe(true);
         expect(replay.players.some((p) => p.controlGroups.length > 0)).toBe(true);
+        for (const p of replay.players) {
+            for (const ab of p.commandStats.topAbilities) {
+                expect(['Attack', 'Move', 'Stop', 'Hold Position', 'Gather', 'Patrol']).not.toContain(ab.name);
+                expect(ab.name).not.toMatch(/\b(Train|Build|Research|Rally)\b/);
+            }
+        }
+    });
+
+    it('renders ReplayDetailView with match header, Reveal winner toggle, and all 5 tabs', async () => {
+        setActivePinia(createPinia());
+        const replayPath = path.resolve(process.cwd(), 'pb_public/replays/Old Sun Temple LE.SC2Replay');
+        const replay = parseReplayBuffer(fs.readFileSync(replayPath), 'Old Sun Temple LE.SC2Replay');
+
+        const replayStore = useReplayStore();
+        replayStore.setReplays([replay]);
+
+        const router = createRouter({
+            history: createMemoryHistory(),
+            routes: [
+                { path: '/', component: { template: '<div />' } },
+                { path: '/replay/:id', name: 'replay-detail', component: ReplayDetailView, props: true },
+            ],
+        });
+        await router.push({ name: 'replay-detail', params: { id: replay.id } });
+        await router.isReady();
+
+        const wrapper = mount(ReplayDetailView, {
+            props: { id: replay.id },
+            global: { plugins: [router] },
+        });
+
+        expect(wrapper.text()).toContain('Old Sun Temple LE');
+        expect(wrapper.text()).toContain("Player's hero units");
+        expect(wrapper.text()).toContain('Units destroyed');
+        expect(replay.players.some((p) => p.heroUnit && p.heroUnit.kills > 0)).toBe(true);
+        expect(wrapper.text()).toContain('Reveal winner');
+        expect(wrapper.text()).toContain('Match timeline');
+
+        const revealBtn = wrapper.findAll('button').find((b) => b.text().includes('Reveal winner'));
+        await revealBtn.trigger('click');
+        expect(wrapper.text()).toContain('won');
+
+        // Back link preserves previous analytics query params
+        sessionStorage.setItem('sc2_analytics_last_query', JSON.stringify({ tab: 'replays' }));
+        const backWrapper = mount(ReplayDetailView, {
+            props: { id: replay.id },
+            global: { plugins: [router] },
+        });
+        const backLink = backWrapper.find('a');
+        expect(backLink.attributes('href')).toBe('/?tab=replays');
+        sessionStorage.removeItem('sc2_analytics_last_query');
+
+        const tabs = wrapper.findAll('[role="tab"]');
+        expect(tabs.map((t) => t.text())).toEqual(['Overview', 'Economy', 'Units', 'Build orders', 'Chat']);
+
+        await tabs[1].trigger('click');
+        await flushPromises();
+        expect(wrapper.text()).toContain('Collection Rate');
+        expect(wrapper.text()).toContain('Unspent Resources');
+        expect(router.currentRoute.value.query.tab).toBe('economy');
+
+        await tabs[2].trigger('click');
+        await flushPromises();
+        expect(wrapper.text()).toContain('Army Value');
+        expect(wrapper.text()).toContain('Resources Lost');
+        expect(router.currentRoute.value.query.tab).toBe('units');
+
+        await tabs[0].trigger('click');
+        await flushPromises();
+        expect(router.currentRoute.value.query.tab).toBeUndefined();
+
+        await tabs[3].trigger('click');
+        expect(wrapper.findAll('tbody tr').length).toBeGreaterThan(0);
+
+        await tabs[4].trigger('click');
+        expect(wrapper.text()).toContain('Game Chat');
+    });
+
+    it('extracts and plots real timeline and chat data from Fear and Faith LE.SC2Replay', async () => {
+        setActivePinia(createPinia());
+        const replayPath = path.resolve(process.cwd(), 'pb_public/replays/Fear and Faith LE.SC2Replay');
+        const replay = parseReplayBuffer(fs.readFileSync(replayPath), 'Fear and Faith LE.SC2Replay');
+
+        expect(replay.mapName).toBe('Fear and Faith LE');
+        expect(replay.players.length).toBe(2);
+        for (const p of replay.players) {
+            expect(p.statsTimeline.length).toBeGreaterThan(20);
+            const last = p.statsTimeline[p.statsTimeline.length - 1];
+            expect(last.workers).toBeGreaterThan(0);
+            expect(last.income).toBeGreaterThan(0);
+            expect(last.armyValue).toBeGreaterThan(0);
+            expect(last.resourcesLost).toBeGreaterThan(0);
+        }
+
+        const replayStore = useReplayStore();
+        replayStore.setReplays([replay]);
+
+        const router = createRouter({
+            history: createMemoryHistory(),
+            routes: [
+                { path: '/', component: { template: '<div />' } },
+                { path: '/replay/:id', name: 'replay-detail', component: ReplayDetailView, props: true },
+            ],
+        });
+        await router.push({ name: 'replay-detail', params: { id: replay.id } });
+        await router.isReady();
+
+        const wrapper = mount(ReplayDetailView, {
+            props: { id: replay.id },
+            global: { plugins: [router] },
+        });
+
+        expect(wrapper.text()).toContain('Fear and Faith LE');
+        expect(wrapper.text()).toContain('Zaxlach');
+        expect(wrapper.text()).toContain('MLT');
+        expect(wrapper.text()).toContain('Income Advantage');
+        expect(wrapper.findAll('svg path').length).toBeGreaterThanOrEqual(2);
+
+        const incomeAdvBtn = wrapper.findAll('button').find((b) => b.text() === 'Income Advantage');
+        await incomeAdvBtn.trigger('click');
+        expect(wrapper.findAll('svg path').length).toBeGreaterThanOrEqual(2);
+
+        const tabs = wrapper.findAll('[role="tab"]');
+        await tabs[4].trigger('click');
+        if (replay.messages.length > 0) {
+            expect(wrapper.text()).toContain(replay.messages[0].player);
+        }
+    });
+
+    it('extracts and plots timeline charts with valid hex colors from Old Sun Temple LE (2).SC2Replay', async () => {
+        setActivePinia(createPinia());
+        const replayPath = path.resolve(process.cwd(), 'pb_public/replays/Old Sun Temple LE (2).SC2Replay');
+        const replay = parseReplayBuffer(fs.readFileSync(replayPath), 'Old Sun Temple LE (2).SC2Replay');
+
+        expect(replay.id).toMatch(/^old-sun-temple-le-98745-[0-9a-f]{12}$/);
+        expect(replay.id).not.toContain('.SC2Replay');
+        expect(replay.id).not.toContain(' ');
+        for (const p of replay.players) {
+            expect(p.color).toMatch(/^#[0-9a-fA-F]{6}$/);
+        }
+
+        const replayStore = useReplayStore();
+        replayStore.setReplays([replay]);
+
+        const router = createRouter({
+            history: createMemoryHistory(),
+            routes: [
+                { path: '/', component: { template: '<div />' } },
+                { path: '/replay/:id', name: 'replay-detail', component: ReplayDetailView, props: true },
+            ],
+        });
+        await router.push({ name: 'replay-detail', params: { id: replay.id } });
+        await router.isReady();
+
+        const wrapper = mount(ReplayDetailView, {
+            props: { id: replay.id },
+            global: { plugins: [router] },
+        });
+
+        expect(wrapper.text()).toContain('Old Sun Temple LE');
+        expect(wrapper.text()).toContain("Player's hero units");
+        expect(wrapper.text()).toContain('Units destroyed');
+        expect(replay.players.some((p) => p.heroUnit && p.heroUnit.kills > 0)).toBe(true);
+        const paths = wrapper.findAll('svg path');
+        expect(paths.length).toBeGreaterThanOrEqual(2);
+        for (const p of paths) {
+            expect(p.attributes('stroke')).toMatch(/^#[0-9a-fA-F]{6}$/);
+            expect(p.attributes('d')).not.toContain('NaN');
+        }
+
+        // Economy & Units tabs should also render charts with valid hex strokes
+        const tabs = wrapper.findAll('[role="tab"]');
+        await tabs[1].trigger('click');
+        expect(wrapper.text()).toContain('Money Queued');
+        expect(wrapper.findAll('svg path').length).toBeGreaterThanOrEqual(10);
+        for (const p of replay.players) {
+            expect(p.statsTimeline.some((pt) => Number.isFinite(pt.queued) && pt.queued >= 0)).toBe(true);
+        }
+        await tabs[2].trigger('click');
+        expect(wrapper.findAll('svg path').length).toBeGreaterThanOrEqual(8);
     });
 });

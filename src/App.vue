@@ -49,5 +49,5 @@ onBeforeUnmount(() => {
         </div>
         <SiteSidebar :navigation="configStore.navigation" @close="drawerOpen = false" />
     </div>
-    <SiteFooter :socials="configStore.socials" :current-year="configStore.currentYear" />
+    <SiteFooter :navigation="configStore.navigation" :socials="configStore.socials" :current-year="configStore.currentYear" />
 </template>
