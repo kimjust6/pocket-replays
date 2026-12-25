@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { buildOpponentPerformance, buildPlaymatePerformance } from '../../services/statsPerformance';
+import { useQueryParamTab } from '../../composables/useQueryParamTab';
 
 const props = defineProps({
     replays: { type: Array, default: () => [] },
@@ -10,7 +11,7 @@ const props = defineProps({
 });
 
 const searchQuery = ref('');
-const mode = ref('opponents'); // 'opponents' | 'playmates'
+const { activeTab: mode } = useQueryParamTab(['opponents', 'playmates'], 'opponents', 'oppMode');
 
 const oppReport = computed(() =>
     buildOpponentPerformance(props.replays, props.filters, { account_name: props.accountName })

@@ -1,0 +1,131 @@
+<script setup>
+defineProps({
+    replays: { type: Array, default: () => [] },
+    loading: { type: Boolean, default: false },
+});
+
+const emit = defineEmits(['explore-demo', 'inspect']);
+
+const FEATURES = [
+    {
+        title: 'Background Replay Parsing',
+        description:
+            'Drop .SC2Replay files (WoL, HotS, LotV) and process them off the main thread in a dedicated Web Worker.',
+    },
+    {
+        title: 'Economy & Money Queued',
+        description:
+            'Track collection rates, unspent resources, Spending Quotient, and resources sitting in production queues.',
+    },
+    {
+        title: 'Build Orders & Hero Units',
+        description:
+            'Review chronological build orders, unit spell usage, spawn positions, and each player’s highest-kill unit.',
+    },
+    {
+        title: 'Matchup, Map & Calendar Trends',
+        description:
+            'Analyze win rates by matchup, map, opponent, division, game length, and Month/Year activity calendars.',
+    },
+];
+</script>
+
+<template>
+    <div class="mx-auto max-w-6xl px-4 py-8 space-y-8">
+        <!-- Hero -->
+        <section class="glass-surface rounded-2xl border border-base-content/15 p-6 sm:p-10 shadow-lg space-y-5">
+            <div class="inline-flex items-center gap-2 rounded-full border border-info/30 bg-info/10 px-3 py-1 text-xs font-semibold text-info">
+                StarCraft II Replay Analytics
+            </div>
+            <h1 class="text-3xl sm:text-4xl font-bold tracking-tight text-base-content max-w-3xl leading-tight">
+                Turn every <span class="text-info">.SC2Replay</span> into clear, actionable match insights.
+            </h1>
+            <p class="text-sm sm:text-base text-base-content/75 max-w-2xl leading-relaxed">
+                Pocket SC2 Stats parses StarCraft II replays directly in your browser—giving you Spending Quotient,
+                economy and army timelines, build orders, hero unit breakdowns, and long-term ladder trends.
+            </p>
+            <div class="flex flex-wrap items-center gap-3 pt-1">
+                <router-link to="/register" class="btn btn-info btn-sm sm:btn-md no-underline">
+                    Create Free Account
+                </router-link>
+                <router-link to="/login" class="btn btn-outline btn-sm sm:btn-md no-underline">
+                    Log In
+                </router-link>
+                <button
+                    type="button"
+                    class="btn btn-ghost btn-sm sm:btn-md border border-base-content/15"
+                    @click="emit('explore-demo')"
+                >
+                    Explore Demo Dashboard &rarr;
+                </button>
+            </div>
+        </section>
+
+        <!-- Feature Highlights -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <article
+                v-for="feat in FEATURES"
+                :key="feat.title"
+                class="glass-surface rounded-xl border border-base-content/15 p-5 space-y-2"
+            >
+                <h2 class="text-sm font-bold text-base-content">{{ feat.title }}</h2>
+                <p class="text-xs text-base-content/70 leading-relaxed">{{ feat.description }}</p>
+            </article>
+        </section>
+
+        <!-- Recent / Featured Games -->
+        <section class="glass-surface rounded-xl border border-base-content/15 overflow-hidden">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-content/10 px-4 py-3 bg-base-200/40">
+                <div>
+                    <h2 class="text-sm font-bold text-base-content">Recent Games</h2>
+                    <p class="text-xs text-base-content/60">Click any match to inspect timelines, build orders, and hero units</p>
+                </div>
+                <span v-if="loading" class="loading loading-spinner loading-xs text-info"></span>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="table table-sm w-full">
+                    <thead>
+                        <tr class="text-base-content/70 border-b border-base-content/10">
+                            <th>Map</th>
+                            <th>Players</th>
+                            <th>Format</th>
+                            <th>Length</th>
+                            <th>Patch</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-if="replays.length === 0">
+                            <td colspan="6" class="text-center text-base-content/55 py-6">
+                                {{ loading ? 'Loading recent games…' : 'No recent games available.' }}
+                            </td>
+                        </tr>
+                        <tr v-for="r in replays" :key="r.id" class="hover:bg-base-content/5">
+                            <td class="font-semibold text-base-content">{{ r.mapName }}</td>
+                            <td class="text-xs">
+                                <span v-for="(p, idx) in r.players" :key="p.pid ?? idx">
+                                    <span v-if="idx > 0" class="mx-1 text-base-content/45">vs</span>
+                                    <span class="badge badge-ghost badge-xs font-mono mr-1">{{ p.raceShort }}</span>
+                                    <span class="font-medium">{{ p.name }}</span>
+                                </span>
+                            </td>
+                            <td class="text-xs text-base-content/75">{{ r.gameType }} &middot; {{ r.category }}</td>
+                            <td class="font-mono text-xs tabular-nums">{{ r.lengthText }}</td>
+                            <td class="font-mono text-xs text-base-content/70">{{ r.releaseString || '—' }}</td>
+                            <td class="text-right">
+                                <button
+                                    type="button"
+                                    class="btn btn-ghost btn-xs text-info hover:bg-info/15"
+                                    @click="emit('inspect', r)"
+                                >
+                                    Inspect &rarr;
+                                </button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</template>

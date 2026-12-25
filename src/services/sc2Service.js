@@ -590,6 +590,8 @@ export function parseReplayBuffer(buffer, filename = 'replay.SC2Replay') {
         return {
             pid: p.pid ?? index + 1,
             uid: p.uid ?? index,
+            toonHandle: p.toon_handle || null,
+            toonId: p.toon_id || null,
             name: p.name || `Player ${index + 1}`,
             race: p.play_race || p.pick_race || 'Unknown',
             raceShort: raceShort(p.play_race || p.pick_race),

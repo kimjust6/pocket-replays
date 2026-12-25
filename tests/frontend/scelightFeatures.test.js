@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
+import { createRouter, createMemoryHistory } from 'vue-router';
 import { parseReplayBuffer } from '../../src/services/sc2Service';
 import { runReport } from '../../src/services/reportEngine';
 import {
@@ -43,7 +44,7 @@ describe('Scelight-inspired SPM, Calendar, Opponent, and Time-of-Day features', 
         expect(report.totals.opp_spm_avg).toBeGreaterThan(0);
     });
 
-    it('builds calendar, opponent head-to-head, and hour performance reports and renders panels', () => {
+    it('builds calendar, opponent head-to-head, and hour performance reports and renders panels', async () => {
         const sampleReplays = [
             {
                 id: 'r1',
@@ -100,6 +101,40 @@ describe('Scelight-inspired SPM, Calendar, Opponent, and Time-of-Day features', 
         const calWrapper = mount(ActivityCalendarPanel, { props: { replays: sampleReplays, accountName: 'MLT' } });
         expect(calWrapper.text()).toContain('Activity & Win-Rate Calendar');
         expect(calWrapper.text()).toContain('December 2026');
+
+        // Switch to Year view and verify all 12 months render, then click January to open Month view
+        const yearBtn = calWrapper.findAll('button').find((b) => b.text() === 'Year');
+        await yearBtn.trigger('click');
+        expect(calWrapper.text()).toContain('2026');
+        expect(calWrapper.text()).toContain('January');
+        expect(calWrapper.text()).toContain('December');
+
+        const janCard = calWrapper.findAll('button').find((b) => b.text().includes('January'));
+        await janCard.trigger('click');
+        expect(calWrapper.text()).toContain('January 2026');
+
+        // With Vue Router, calView and month sync to query params
+        const router = createRouter({
+            history: createMemoryHistory(),
+            routes: [{ path: '/', component: { template: '<div />' } }],
+        });
+        await router.push('/?tab=calendar');
+        await router.isReady();
+        const routedCal = mount(ActivityCalendarPanel, {
+            props: { replays: sampleReplays, accountName: 'MLT' },
+            global: { plugins: [router] },
+        });
+        await flushPromises();
+        expect(router.currentRoute.value.query.month).toBe('2026-12');
+
+        await routedCal.findAll('button').find((b) => b.text() === 'Year').trigger('click');
+        await flushPromises();
+        expect(router.currentRoute.value.query.calView).toBe('year');
+
+        await routedCal.findAll('button').find((b) => b.text().includes('March')).trigger('click');
+        await flushPromises();
+        expect(router.currentRoute.value.query.calView).toBeUndefined();
+        expect(router.currentRoute.value.query.month).toBe('2026-03');
 
         const oppWrapper = mount(OpponentPerformancePanel, { props: { replays: sampleReplays, accountName: 'MLT' } });
         expect(oppWrapper.text()).toContain('Opponent Head-to-Head');
@@ -245,5 +280,30 @@ describe('Scelight-inspired SPM, Calendar, Opponent, and Time-of-Day features', 
         await selects[1].setValue('region');
         await listWrapper.find('input[placeholder="Value..."]').setValue('EU');
         expect(listWrapper.findAll('tbody tr')).toHaveLength(1);
+    });
+
+    it('paginates ReplayListPanel with infinite scroll (25 per batch)', async () => {
+        const manyReplays = Array.from({ length: 35 }, (_, i) => ({
+            id: `p-${i}`,
+            date: `2026-12-${String((i % 28) + 1).padStart(2, '0')}T12:00:00.000Z`,
+            dateDay: `2026-12-${String((i % 28) + 1).padStart(2, '0')}`,
+            mapName: `Map ${i}`,
+            gameType: '1v1',
+            category: 'Ladder',
+            lengthText: '10:00',
+            players: [
+                { name: 'MLT', race: 'Terran', raceShort: 'T', result: 'Win', teamId: 1, avgApm: 150, spendingQuotient: 90 },
+                { name: `Opp${i}`, race: 'Zerg', raceShort: 'Z', result: 'Loss', teamId: 2, avgApm: 140, spendingQuotient: 80 },
+            ],
+        }));
+
+        const wrapper = mount(ReplayListPanel, { props: { replays: manyReplays, accountName: 'MLT' } });
+        expect(wrapper.findAll('tbody tr')).toHaveLength(25);
+        expect(wrapper.text()).toContain('Showing 25 of 35 replays');
+
+        const loadMoreBtn = wrapper.findAll('button').find((b) => b.text() === 'Load more');
+        await loadMoreBtn.trigger('click');
+        expect(wrapper.findAll('tbody tr')).toHaveLength(35);
+        expect(wrapper.text()).toContain('Showing 35 of 35 replays');
     });
 });

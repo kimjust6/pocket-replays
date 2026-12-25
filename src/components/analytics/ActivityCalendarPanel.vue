@@ -1,6 +1,7 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 import { buildActivityCalendar } from '../../services/statsPerformance';
+import { useQueryParamString, useQueryParamTab } from '../../composables/useQueryParamTab';
 import PerformanceHeaderCard from './PerformanceHeaderCard.vue';
 
 const props = defineProps({
@@ -14,24 +15,55 @@ const report = computed(() =>
     buildActivityCalendar(props.replays, props.filters, { account_name: props.accountName })
 );
 
-const selectedMonth = ref('');
+const MONTH_NAMES = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+];
+
+const { activeTab: viewMode } = useQueryParamTab(['month', 'year'], 'month', 'calView');
+const selectedMonth = useQueryParamString('month', '', (v) => /^\d{4}-\d{2}$/.test(v));
 
 watch(
     () => report.value.months,
     (months) => {
-        if (months.length > 0 && !months.includes(selectedMonth.value)) {
+        if (/^\d{4}-\d{2}$/.test(selectedMonth.value)) return;
+        if (months.length > 0) {
             selectedMonth.value = months[months.length - 1];
-        } else if (months.length === 0) {
+        } else {
             selectedMonth.value = new Date().toISOString().slice(0, 7);
         }
     },
     { immediate: true }
 );
 
-function shiftMonth(delta) {
+const selectedYear = computed(() => {
+    const [y] = (selectedMonth.value || new Date().toISOString().slice(0, 7)).split('-').map(Number);
+    return y || new Date().getUTCFullYear();
+});
+
+function shiftPeriod(delta) {
     const [y, m] = (selectedMonth.value || new Date().toISOString().slice(0, 7)).split('-').map(Number);
+    if (viewMode.value === 'year') {
+        selectedMonth.value = `${y + delta}-${String(m || 1).padStart(2, '0')}`;
+        return;
+    }
     const dt = new Date(Date.UTC(y, m - 1 + delta, 1));
     selectedMonth.value = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function openMonth(ym) {
+    selectedMonth.value = ym;
+    viewMode.value = 'month';
 }
 
 const monthLabel = computed(() => {
@@ -44,16 +76,14 @@ const monthLabel = computed(() => {
     });
 });
 
-const calendarCells = computed(() => {
-    const [y, m] = (selectedMonth.value || '').split('-').map(Number);
-    if (!y || !m) return [];
+function buildMonthCells(y, m) {
     const firstDay = new Date(Date.UTC(y, m - 1, 1));
     const startOffset = firstDay.getUTCDay(); // 0 = Sun
     const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
 
     const cells = [];
     for (let i = 0; i < startOffset; i++) {
-        cells.push({ empty: true, key: `pad-${i}` });
+        cells.push({ empty: true, key: `pad-${y}-${m}-${i}` });
     }
     for (let d = 1; d <= daysInMonth; d++) {
         const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
@@ -66,6 +96,41 @@ const calendarCells = computed(() => {
         });
     }
     return cells;
+}
+
+const calendarCells = computed(() => {
+    const [y, m] = (selectedMonth.value || '').split('-').map(Number);
+    if (!y || !m) return [];
+    return buildMonthCells(y, m);
+});
+
+const yearMonths = computed(() => {
+    const y = selectedYear.value;
+    return MONTH_NAMES.map((name, idx) => {
+        const m = idx + 1;
+        const ym = `${y}-${String(m).padStart(2, '0')}`;
+        const cells = buildMonthCells(y, m);
+        let games = 0;
+        let wins = 0;
+        let losses = 0;
+        for (const c of cells) {
+            if (!c.empty && c.stat) {
+                games += c.stat.games;
+                wins += c.stat.wins;
+                losses += c.stat.losses;
+            }
+        }
+        const winRate = games > 0 ? Math.round((wins / games) * 1000) / 10 : 0;
+        return {
+            ym,
+            name,
+            cells,
+            games,
+            wins,
+            losses,
+            winRate,
+        };
+    });
 });
 
 function cellToneClass(stat) {
@@ -90,43 +155,104 @@ function cellToneClass(stat) {
         <section class="glass-surface rounded-lg border border-base-content/15 p-4 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
-                    <button type="button" class="btn btn-xs btn-ghost border border-base-content/15" @click="shiftMonth(-1)">
+                    <button type="button" class="btn btn-xs btn-ghost border border-base-content/15" @click="shiftPeriod(-1)">
                         &larr; Prev
                     </button>
-                    <span class="text-sm font-semibold min-w-[140px] text-center">{{ monthLabel }}</span>
-                    <button type="button" class="btn btn-xs btn-ghost border border-base-content/15" @click="shiftMonth(1)">
+                    <span class="text-sm font-semibold min-w-[140px] text-center">
+                        {{ viewMode === 'year' ? selectedYear : monthLabel }}
+                    </span>
+                    <button type="button" class="btn btn-xs btn-ghost border border-base-content/15" @click="shiftPeriod(1)">
                         Next &rarr;
                     </button>
                 </div>
-                <div class="flex items-center gap-3 text-xs text-base-content/70">
-                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-success/40 inline-block"></span> &ge;55%</span>
-                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-warning/40 inline-block"></span> 45–54%</span>
-                    <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-error/40 inline-block"></span> &lt;45%</span>
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="join">
+                        <button
+                            type="button"
+                            class="btn btn-xs join-item"
+                            :class="viewMode === 'month' ? 'btn-info' : 'btn-ghost border border-base-content/15'"
+                            @click="viewMode = 'month'"
+                        >
+                            Month
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-xs join-item"
+                            :class="viewMode === 'year' ? 'btn-info' : 'btn-ghost border border-base-content/15'"
+                            @click="viewMode = 'year'"
+                        >
+                            Year
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-3 text-xs text-base-content/70">
+                        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-success/40 inline-block"></span> &ge;55%</span>
+                        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-warning/40 inline-block"></span> 45–54%</span>
+                        <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-error/40 inline-block"></span> &lt;45%</span>
+                    </div>
                 </div>
             </div>
 
-            <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold uppercase tracking-wider text-base-content/60">
-                <div v-for="wd in ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']" :key="wd">{{ wd }}</div>
-            </div>
+            <!-- Month View -->
+            <template v-if="viewMode === 'month'">
+                <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold uppercase tracking-wider text-base-content/60">
+                    <div v-for="wd in ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']" :key="wd">{{ wd }}</div>
+                </div>
 
-            <div class="grid grid-cols-7 gap-1.5">
-                <div
-                    v-for="cell in calendarCells"
-                    :key="cell.key"
-                    class="min-h-[68px] rounded-md border p-1.5 flex flex-col justify-between transition-colors"
-                    :class="cell.empty ? 'border-transparent bg-transparent' : cellToneClass(cell.stat)"
+                <div class="grid grid-cols-7 gap-1.5">
+                    <div
+                        v-for="cell in calendarCells"
+                        :key="cell.key"
+                        class="min-h-[68px] rounded-md border p-1.5 flex flex-col justify-between transition-colors"
+                        :class="cell.empty ? 'border-transparent bg-transparent' : cellToneClass(cell.stat)"
+                    >
+                        <template v-if="!cell.empty">
+                            <div class="flex items-center justify-between text-xs">
+                                <span class="font-semibold">{{ cell.dayNum }}</span>
+                                <span v-if="cell.stat" class="font-mono text-[10px] opacity-80">{{ cell.stat.games }}g</span>
+                            </div>
+                            <div v-if="cell.stat" class="text-[11px] leading-tight">
+                                <div class="font-bold">{{ cell.stat.wins }}-{{ cell.stat.losses }}</div>
+                                <div class="opacity-75">{{ cell.stat.winRate }}%</div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </template>
+
+            <!-- Year View -->
+            <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                <button
+                    v-for="m in yearMonths"
+                    :key="m.ym"
+                    type="button"
+                    class="rounded-lg border border-base-content/15 bg-base-200/35 p-3 text-left space-y-2 hover:border-info/50 hover:bg-base-200/60 transition-colors cursor-pointer"
+                    @click="openMonth(m.ym)"
                 >
-                    <template v-if="!cell.empty">
-                        <div class="flex items-center justify-between text-xs">
-                            <span class="font-semibold">{{ cell.dayNum }}</span>
-                            <span v-if="cell.stat" class="font-mono text-[10px] opacity-80">{{ cell.stat.games }}g</span>
+                    <div class="flex items-baseline justify-between gap-2">
+                        <span class="text-xs font-bold text-base-content">{{ m.name }}</span>
+                        <span v-if="m.games > 0" class="text-[11px] font-mono text-base-content/75">
+                            {{ m.games }}g &middot; {{ m.wins }}-{{ m.losses }} ({{ m.winRate }}%)
+                        </span>
+                        <span v-else class="text-[11px] text-base-content/45">No games</span>
+                    </div>
+                    <div class="grid grid-cols-7 gap-1">
+                        <div
+                            v-for="cell in m.cells"
+                            :key="cell.key"
+                            class="h-4 rounded-sm border text-[9px] flex items-center justify-center tabular-nums"
+                            :class="cell.empty ? 'border-transparent bg-transparent' : cellToneClass(cell.stat)"
+                            :title="
+                                cell.empty
+                                    ? undefined
+                                    : cell.stat
+                                      ? `${cell.key}: ${cell.stat.games}g (${cell.stat.wins}-${cell.stat.losses}, ${cell.stat.winRate}%)`
+                                      : `${cell.key}: 0 games`
+                            "
+                        >
+                            <span v-if="!cell.empty">{{ cell.dayNum }}</span>
                         </div>
-                        <div v-if="cell.stat" class="text-[11px] leading-tight">
-                            <div class="font-bold">{{ cell.stat.wins }}-{{ cell.stat.losses }}</div>
-                            <div class="opacity-75">{{ cell.stat.winRate }}%</div>
-                        </div>
-                    </template>
-                </div>
+                    </div>
+                </button>
             </div>
         </section>
     </div>

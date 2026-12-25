@@ -6,6 +6,7 @@ import { trackPageView } from '../services/analyticsService';
 const Sc2AnalyticsView = () => import('../views/Sc2AnalyticsView.vue');
 const ReplayDetailView = () => import('../views/ReplayDetailView.vue');
 const AuthView = () => import('../views/AuthView.vue');
+const AccountSettingsView = () => import('../views/AccountSettingsView.vue');
 const StaticPageView = () => import('../views/StaticPageView.vue');
 const NotFoundView = () => import('../views/NotFoundView.vue');
 
@@ -53,6 +54,12 @@ export function createAppRouter() {
             component: AuthView,
             props: { mode: 'register' },
             meta: { title: `Create Account | ${configStore.siteName}` },
+        },
+        {
+            path: '/account/settings/:id?',
+            name: 'account-settings',
+            component: AccountSettingsView,
+            meta: { title: `Account Settings | ${configStore.siteName}` },
         },
         ...staticRoutes,
         {

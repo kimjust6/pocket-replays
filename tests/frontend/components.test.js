@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import SiteNavbar from '../../src/components/layout/SiteNavbar.vue';
@@ -17,6 +17,7 @@ function makeTestRouter() {
         history: createMemoryHistory(),
         routes: [
             { path: '/', component: { template: '<div />' } },
+            { path: '/replay/:id', name: 'replay-detail', component: { template: '<div />' } },
             { path: '/login', component: { template: '<div />' } },
             { path: '/register', component: { template: '<div />' } },
             { path: '/faq', component: { template: '<div />' } },
@@ -30,7 +31,7 @@ describe('SC2 Analytics UI, reportEngine & layout components', () => {
         document.documentElement.setAttribute('data-theme', 'dark');
     });
 
-    it('renders Sc2AnalyticsView with filter bar, KPI summary, and charts', async () => {
+    it('renders landing page when logged out and full analytics dashboard in demo mode', async () => {
         const router = makeTestRouter();
         await router.push('/');
         await router.isReady();
@@ -41,6 +42,15 @@ describe('SC2 Analytics UI, reportEngine & layout components', () => {
             },
         });
 
+        expect(wrapper.text()).toContain('StarCraft II Replay Analytics');
+        expect(wrapper.text()).toContain('Recent Games');
+        expect(wrapper.text()).toContain('Explore Demo Dashboard');
+
+        const demoBtn = wrapper.findAll('button').find((b) => b.text().includes('Explore Demo Dashboard'));
+        await demoBtn.trigger('click');
+        await flushPromises();
+
+        expect(router.currentRoute.value.query.demo).toBe('1');
         expect(wrapper.text()).toContain('Apply filters');
         expect(wrapper.text()).toContain('New Chart');
         expect(wrapper.text()).toContain('My Spending Quotient Avg');
@@ -175,5 +185,68 @@ describe('SC2 Analytics UI, reportEngine & layout components', () => {
         for (let i = 1; i < xs.length; i++) {
             expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(36);
         }
+    });
+
+    it('updates ActiveReplayCard last replay when player/race filter changes in Sc2AnalyticsView', async () => {
+        const router = makeTestRouter();
+        await router.push('/?demo=1');
+        await router.isReady();
+
+        const r1 = {
+            id: 'rep-zerg',
+            filename: 'zerg.SC2Replay',
+            mapName: 'Taito Citadel LE',
+            gameType: '1v1',
+            category: 'Ladder',
+            expansion: 'LotV',
+            releaseString: '5.0.15',
+            lengthText: '10:00',
+            date: '2026-12-20T00:00:00.000Z',
+            dateDay: '2026-12-20',
+            players: [
+                { pid: 1, name: 'MLT', race: 'Zerg', raceShort: 'Z', result: 'Win', mmr: 3268, workers: 68, workersKilled: 14, unitsProduced: 100, unitsKilled: 80 },
+                { pid: 2, name: 'Opp1', race: 'Terran', raceShort: 'T', result: 'Loss', mmr: 3200, workers: 50, workersKilled: 5, unitsProduced: 70, unitsKilled: 40 },
+            ],
+        };
+        const r2 = {
+            id: 'rep-terran',
+            filename: 'terran.SC2Replay',
+            mapName: 'Old Sun Temple LE',
+            gameType: '1v1',
+            category: 'Ladder',
+            expansion: 'LotV',
+            releaseString: '5.0.17',
+            lengthText: '07:19',
+            date: '2026-12-21T00:00:00.000Z',
+            dateDay: '2026-12-21',
+            players: [
+                { pid: 1, name: 'MLT', race: 'Terran', raceShort: 'T', result: 'Win', mmr: 3395, workers: 41, workersKilled: 4, unitsProduced: 80, unitsKilled: 50 },
+                { pid: 2, name: 'Seram', race: 'Terran', raceShort: 'T', result: 'Loss', mmr: 3335, workers: 31, workersKilled: 2, unitsProduced: 60, unitsKilled: 30 },
+            ],
+        };
+
+        const { useReplayStore } = await import('../../src/stores/replays');
+        const replayStore = useReplayStore();
+        replayStore.setReplays([r1, r2]);
+
+        const wrapper = mount(Sc2AnalyticsView, {
+            global: { plugins: [router] },
+        });
+        await flushPromises();
+
+        // Initially last replay is r2 (Old Sun Temple LE)
+        expect(wrapper.find('select[aria-label="Select replay"]').findAll('option').length).toBe(3);
+        expect(wrapper.text()).toContain('Old Sun Temple LE');
+
+        // Filter by Race = Zerg and click Apply filters
+        await wrapper.find('select[aria-label="Race filter"]').setValue('Zerg');
+        const applyBtn = wrapper.findAll('button').find((b) => b.text().includes('Apply filters'));
+        await applyBtn.trigger('click');
+        await flushPromises();
+
+        expect(router.currentRoute.value.query.race).toBe('Zerg');
+        expect(wrapper.find('select[aria-label="Select replay"]').findAll('option').length).toBe(2);
+        expect(wrapper.text()).toContain('Taito Citadel LE');
+        expect(wrapper.text()).not.toContain('Seram');
     });
 });

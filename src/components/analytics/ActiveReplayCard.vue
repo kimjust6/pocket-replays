@@ -50,28 +50,34 @@ const emit = defineEmits(['update:selectedReplayId', 'inspect']);
                     </tr>
                     <tr v-for="p in activeReplay?.players || []" :key="p.pid" class="hover:bg-base-content/5">
                         <td class="font-medium">
-                            {{ p.name }}
-                            <span
-                                v-if="p.result === 'Win'"
-                                class="ml-1.5 badge badge-success badge-xs"
-                            >W</span>
-                            <span
-                                v-else-if="p.result === 'Loss'"
-                                class="ml-1.5 badge badge-error badge-xs"
-                            >L</span>
+                            <div class="flex items-center gap-2">
+                                <span
+                                    v-if="p.result === 'Win'"
+                                    class="badge badge-success badge-xs w-5 justify-center font-bold shrink-0"
+                                >W</span>
+                                <span
+                                    v-else-if="p.result === 'Loss'"
+                                    class="badge badge-error badge-xs w-5 justify-center font-bold shrink-0"
+                                >L</span>
+                                <span
+                                    v-else
+                                    class="badge badge-ghost badge-xs w-5 justify-center shrink-0 opacity-60"
+                                >—</span>
+                                <span class="truncate">{{ p.name }}</span>
+                            </div>
                         </td>
-                        <td>{{ p.raceShort }}</td>
-                        <td>{{ p.mmr ?? '—' }}</td>
-                        <td>{{ p.workers }}</td>
-                        <td>{{ p.workersKilled }}</td>
-                        <td>{{ p.unitsProduced }}</td>
-                        <td>{{ p.unitsKilled }}</td>
+                        <td><span class="badge badge-ghost badge-xs font-mono">{{ p.raceShort }}</span></td>
+                        <td class="font-mono text-xs tabular-nums">{{ p.mmr ?? '—' }}</td>
+                        <td class="tabular-nums">{{ p.workers }}</td>
+                        <td class="tabular-nums">{{ p.workersKilled }}</td>
+                        <td class="tabular-nums">{{ p.unitsProduced }}</td>
+                        <td class="tabular-nums">{{ p.unitsKilled }}</td>
                         <td>
                             <router-link
                                 :to="{ name: 'replay-detail', params: { id: activeReplay.id } }"
-                                class="link link-info text-xs no-underline hover:underline"
+                                class="btn btn-ghost btn-xs text-info no-underline hover:bg-info/15"
                             >
-                                Replay Link
+                                Replay Link &rarr;
                             </router-link>
                         </td>
                     </tr>

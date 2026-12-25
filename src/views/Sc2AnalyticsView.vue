@@ -2,12 +2,13 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { formatDuration } from '../services/sc2Service';
-import { buildTrendSeries, runReport } from '../services/reportEngine';
+import { buildTrendSeries, filterReplayEntries, runReport } from '../services/reportEngine';
 import { DEFAULT_SITE_NAME, useConfigStore } from '../stores/config';
 import { useAuthStore } from '../stores/auth';
 import { useDashboardLayout } from '../composables/useDashboardLayout';
 import { useReplayLibrary } from '../composables/useReplayLibrary';
 import { useAnalyticsFilters } from '../composables/useAnalyticsFilters';
+import { useQueryParamTab } from '../composables/useQueryParamTab';
 import AnalyticsFilterBar from '../components/analytics/AnalyticsFilterBar.vue';
 import ActiveReplayCard from '../components/analytics/ActiveReplayCard.vue';
 import TrendLineChart from '../components/analytics/TrendLineChart.vue';
@@ -23,6 +24,7 @@ import TimeOfDayPerformancePanel from '../components/analytics/TimeOfDayPerforma
 import ReplayListPanel from '../components/analytics/ReplayListPanel.vue';
 import SessionsAndMetaPanel from '../components/analytics/SessionsAndMetaPanel.vue';
 import ReplayInspectorModal from '../components/analytics/ReplayInspectorModal.vue';
+import LandingShowcase from '../components/analytics/LandingShowcase.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -31,8 +33,9 @@ const authStore = useAuthStore();
 const siteName = computed(() => configStore.siteName || DEFAULT_SITE_NAME);
 
 const isDragging = ref(false);
+const showDemoDashboard = useQueryParamTab(['0', '1'], '0', 'demo').activeTab;
 
-const STATS_TAB_IDS = new Set([
+const STATS_TAB_IDS = [
     'dashboard',
     'replays',
     'division',
@@ -42,31 +45,17 @@ const STATS_TAB_IDS = new Set([
     'opponents',
     'time-of-day',
     'sessions',
-]);
-
-function resolveStatsTab(raw) {
-    const val = String(raw || '');
-    return STATS_TAB_IDS.has(val) ? val : 'dashboard';
-}
+];
 
 // Panel controls
 const selectedReplayId = ref('LAST');
-const summaryRange = ref('all_time');
 const inspectedReplay = ref(null);
-const activeStatsTab = ref(resolveStatsTab(route.query?.tab));
-
-watch(activeStatsTab, (tab) => {
-    const nextTab = tab === 'dashboard' ? undefined : tab;
-    const currentTab = route.query?.tab ? String(route.query.tab) : undefined;
-    if (currentTab === nextTab) return;
-    const nextQuery = { ...route.query };
-    if (nextTab) {
-        nextQuery.tab = nextTab;
-    } else {
-        delete nextQuery.tab;
-    }
-    router.replace({ query: nextQuery });
-});
+const { activeTab: activeStatsTab } = useQueryParamTab(STATS_TAB_IDS, 'dashboard');
+const { activeTab: summaryRange } = useQueryParamTab(
+    DATE_RANGE_OPTIONS.map((r) => r.value),
+    'all_time',
+    'range'
+);
 
 watch(
     () => route.query,
@@ -78,16 +67,6 @@ watch(
         } catch (_) {}
     },
     { immediate: true, deep: true }
-);
-
-watch(
-    () => route.query?.tab,
-    (raw) => {
-        const resolved = resolveStatsTab(raw);
-        if (activeStatsTab.value !== resolved) {
-            activeStatsTab.value = resolved;
-        }
-    }
 );
 
 const {
@@ -112,6 +91,7 @@ let syncFiltersCallback = () => {};
 const {
     replays,
     loading,
+    backgroundQueueCount,
     errorMessage,
     statusMessage,
     deletingId,
@@ -131,12 +111,74 @@ const {
     appliedFilters,
     filterSummaryText,
     availableAccounts,
+    accountOptions,
+    suggestedAliases,
     applyFilters,
     buildBaseFilters,
     syncDefaultAccountFilter,
-} = useAnalyticsFilters(replays);
+} = useAnalyticsFilters(replays, authStore);
 
-syncFiltersCallback = syncDefaultAccountFilter;
+const VALID_RACES = new Set(['ALL', 'Terran', 'Zerg', 'Protoss']);
+const VALID_FORMATS = new Set(['1v1', '2v2', '3v3', '4v4', 'ALL']);
+const VALID_GAME_TYPES = new Set(['ALL', 'AutoMM', 'Ladder', 'Custom']);
+
+function syncFiltersFromRoute(q = route.query) {
+    const qAccount = typeof q?.account === 'string' && q.account.trim() ? q.account.trim() : null;
+    const qRace = typeof q?.race === 'string' && VALID_RACES.has(q.race) ? q.race : 'ALL';
+    const qFormat = typeof q?.format === 'string' && VALID_FORMATS.has(q.format) ? q.format : '1v1';
+    const qGameType = typeof q?.gameType === 'string' && VALID_GAME_TYPES.has(q.gameType) ? q.gameType : 'ALL';
+
+    if (qAccount) draftAccount.value = qAccount;
+    draftRace.value = qRace;
+    draftFormat.value = qFormat;
+    draftGameType.value = qGameType;
+    applyFilters();
+}
+
+syncFiltersFromRoute(route.query);
+
+watch(
+    appliedFilters,
+    (f) => {
+        const nextQuery = { ...route.query };
+        const entries = [
+            ['account', f.account && f.account !== 'ALL' ? f.account : undefined],
+            ['race', f.race && f.race !== 'ALL' ? f.race : undefined],
+            ['format', f.format && f.format !== '1v1' ? f.format : undefined],
+            ['gameType', f.gameType && f.gameType !== 'ALL' ? f.gameType : undefined],
+        ];
+        let changed = false;
+        for (const [key, val] of entries) {
+            const cur = route.query?.[key] ? String(route.query[key]) : undefined;
+            if (cur !== val) {
+                changed = true;
+                if (val) {
+                    nextQuery[key] = val;
+                } else {
+                    delete nextQuery[key];
+                }
+            }
+        }
+        if (changed) {
+            router.replace({ query: nextQuery, hash: route.hash || undefined });
+        }
+    },
+    { deep: true }
+);
+
+watch(
+    () => [route.query?.account, route.query?.race, route.query?.format, route.query?.gameType],
+    () => {
+        syncFiltersFromRoute(route.query);
+    }
+);
+
+syncFiltersCallback = () => {
+    const hadExplicitAccount = typeof route.query?.account === 'string' && route.query.account.trim().length > 0;
+    if (!hadExplicitAccount) {
+        syncDefaultAccountFilter();
+    }
+};
 
 function formatKpiValue(kpi) {
     const raw = summaryStats.value[kpi.key];
@@ -173,14 +215,31 @@ const TAB_COMPONENTS = {
 const activeTabComponent = computed(() => TAB_COMPONENTS[activeStatsTab.value] || null);
 const summaryFilters = computed(() => buildBaseFilters(summaryRange.value));
 
+// Filtered replays for the top ActiveReplayCard (respects player/race/format/gameType filters)
+const filteredReplays = computed(() =>
+    filterReplayEntries(replays.value, buildBaseFilters('all_time'), {
+        account_name: appliedFilters.value.account,
+        owned_accounts: availableAccounts.value,
+    }).map((e) => e.replay)
+);
+
 // Last replay / selected replay for the top table
 const activeReplay = computed(() => {
-    if (replays.value.length === 0) return null;
+    const list = filteredReplays.value;
+    if (list.length === 0) return null;
     if (selectedReplayId.value === 'LAST') {
-        return replays.value[replays.value.length - 1];
+        return list[list.length - 1];
     }
-    return replays.value.find((r) => r.id === selectedReplayId.value) || replays.value[replays.value.length - 1];
+    return list.find((r) => r.id === selectedReplayId.value) || list[list.length - 1];
 });
+
+watch(
+    appliedFilters,
+    () => {
+        selectedReplayId.value = 'LAST';
+    },
+    { deep: true }
+);
 
 // Summary KPI report
 const summaryStats = computed(() => {
@@ -188,7 +247,7 @@ const summaryStats = computed(() => {
         metrics: KPI_CATALOG.map((m) => m.key),
         group_bys: [],
         filters: buildBaseFilters(summaryRange.value),
-        settings: { account_name: appliedFilters.value.account },
+        settings: { account_name: appliedFilters.value.account, owned_accounts: availableAccounts.value },
     });
     return res.totals;
 });
@@ -212,7 +271,7 @@ const matchupReport = computed(() => {
         group_bys: ['account_matchup'],
         filters: buildBaseFilters(summaryRange.value),
         order: [{ account_matchup: 'asc' }],
-        settings: { account_name: appliedFilters.value.account },
+        settings: { account_name: appliedFilters.value.account, owned_accounts: availableAccounts.value },
     }).rows;
 });
 
@@ -223,7 +282,7 @@ const mmrComparisonSeries = computed(() =>
     buildTrendSeries(replays.value, {
         groupBy: mmrTrendGroupBy.value,
         filters: buildBaseFilters(mmrTrendRange.value),
-        settings: { account_name: appliedFilters.value.account },
+        settings: { account_name: appliedFilters.value.account, owned_accounts: availableAccounts.value },
         series: [
             { key: 'my_mmr_min', metric: 'player_mmr_min', label: 'My MMR Min', color: '#4fd1c5' },
             { key: 'opp_mmr_avg', metric: 'opp_mmr_avg', label: 'Opp MMR Avg', color: '#a3e635' },
@@ -239,7 +298,7 @@ const sqVsUnspentSeries = computed(() =>
     buildTrendSeries(replays.value, {
         groupBy: sqUnspentGroupBy.value,
         filters: buildBaseFilters(sqUnspentRange.value),
-        settings: { account_name: appliedFilters.value.account },
+        settings: { account_name: appliedFilters.value.account, owned_accounts: availableAccounts.value },
         series: [
             { key: 'sq_avg', metric: 'player_spending_quotient_avg', label: 'My Spending Quotient Avg', color: '#4fd1c5' },
             { key: 'unspent_avg', metric: 'player_avg_unspent_resources_avg', label: 'My Unspent Resources Avg', color: '#a3e635' },
@@ -251,7 +310,7 @@ const supplyWorkersSeries = computed(() =>
     buildTrendSeries(replays.value, {
         groupBy: 'account_matchup',
         filters: buildBaseFilters(summaryRange.value),
-        settings: { account_name: appliedFilters.value.account },
+        settings: { account_name: appliedFilters.value.account, owned_accounts: availableAccounts.value },
         series: [
             { key: 'supply_block', metric: 'player_supply_block_time_avg', label: 'My Supply Block Time Avg (s)', color: '#f59e0b' },
             { key: 'workers_avg', metric: 'player_workers_avg', label: 'My Workers Avg', color: '#60a5fa' },
@@ -267,7 +326,7 @@ const widgetPointsById = computed(() => {
             group_bys: [widget.groupBy],
             filters: buildBaseFilters(widget.range),
             order: [{ [widget.groupBy]: 'asc' }],
-            settings: { account_name: appliedFilters.value.account },
+            settings: { account_name: appliedFilters.value.account, owned_accounts: availableAccounts.value },
         });
         map.set(
             widget.id,
@@ -325,27 +384,46 @@ onMounted(() => {
 </script>
 
 <template>
+    <LandingShowcase
+        v-if="!authStore.isAuthenticated && showDemoDashboard !== '1'"
+        :replays="replays"
+        :loading="loading"
+        @explore-demo="showDemoDashboard = '1'"
+        @inspect="router.push({ name: 'replay-detail', params: { id: $event.id } })"
+    />
     <div
-        class="mx-auto max-w-7xl px-4 py-6"
+        v-else
+        class="mx-auto max-w-7xl px-4 py-6 relative"
         @dragover.prevent="isDragging = true"
         @dragleave.prevent="onDragLeave"
         @drop.prevent="onDrop"
     >
+        <!-- Drag-and-drop overlay -->
+        <div
+            v-if="isDragging"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-base-300/80 backdrop-blur-sm pointer-events-none"
+        >
+            <div class="rounded-2xl border-2 border-dashed border-info bg-base-200/95 px-10 py-8 text-center shadow-2xl">
+                <div class="text-lg font-bold text-info">Drop .SC2Replay files to analyze</div>
+                <p class="mt-1 text-xs text-base-content/70">Release anywhere to parse and add to your library</p>
+            </div>
+        </div>
+
         <div class="flex flex-col lg:flex-row gap-4 items-start">
             <!-- Left Statistics Sidebar -->
             <aside
                 aria-label="Statistics navigation"
-                class="w-full lg:w-52 shrink-0 glass-surface rounded-lg border border-base-content/15 p-2.5 lg:sticky lg:top-20"
+                class="w-full lg:w-52 shrink-0 glass-surface rounded-xl border border-base-content/15 p-2 lg:sticky lg:top-20"
             >
-                <div class="hidden lg:block px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-base-content/60">
+                <div class="hidden lg:block px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-base-content/55">
                     Statistics
                 </div>
-                <ul class="menu menu-horizontal lg:menu-vertical w-full gap-1 p-0">
-                    <li v-for="tab in STATS_TABS" :key="tab.id">
+                <ul class="menu menu-horizontal lg:menu-vertical w-full gap-1 p-0 overflow-x-auto flex-nowrap">
+                    <li v-for="tab in STATS_TABS" :key="tab.id" class="shrink-0">
                         <button
                             type="button"
-                            class="w-full text-left font-medium transition-colors"
-                            :class="activeStatsTab === tab.id ? 'bg-info/15 text-info font-semibold' : 'text-base-content/80 hover:bg-base-content/5'"
+                            class="w-full text-left text-xs sm:text-sm font-medium rounded-lg transition-all duration-150"
+                            :class="activeStatsTab === tab.id ? 'bg-info/15 text-info font-semibold shadow-xs' : 'text-base-content/80 hover:bg-base-content/5 hover:text-base-content'"
                             @click="activeStatsTab = tab.id"
                         >
                             {{ tab.label }}
@@ -362,6 +440,7 @@ onMounted(() => {
                     v-model:format="draftFormat"
                     v-model:game-type="draftGameType"
                     :available-accounts="availableAccounts"
+                    :account-options="accountOptions"
                     @apply="applyFilters"
                 />
 
@@ -410,12 +489,31 @@ onMounted(() => {
             <span>{{ authStore.isAuthenticated ? 'Syncing replays…' : 'Parsing replays…' }}</span>
         </div>
 
+        <div v-if="backgroundQueueCount > 0" role="status" class="flex items-center gap-2 text-xs text-info py-1">
+            <span class="loading loading-spinner loading-xs"></span>
+            <span>Processing {{ backgroundQueueCount }} replay{{ backgroundQueueCount === 1 ? '' : 's' }} in background…</span>
+        </div>
+
         <div v-if="statusMessage" role="status" class="alert alert-success py-2 text-sm">
             <span>{{ statusMessage }}</span>
         </div>
 
         <div v-if="errorMessage" role="alert" class="alert alert-error py-2 text-sm">
             <span>{{ errorMessage }}</span>
+        </div>
+
+        <div
+            v-if="authStore.isAuthenticated && suggestedAliases.length > 0"
+            class="alert alert-warning/20 border border-warning/30 py-2 text-xs flex flex-wrap items-center justify-between gap-2"
+        >
+            <span>
+                Potential Battle.net alias detected:
+                <strong>{{ suggestedAliases.map((a) => a.name).join(', ') }}</strong>
+                — confirm which accounts belong to you.
+            </span>
+            <router-link to="/account/settings/1430?tab=bnet" class="btn btn-xs btn-warning no-underline">
+                Confirm in Settings
+            </router-link>
         </div>
 
         <component
@@ -431,14 +529,15 @@ onMounted(() => {
         <template v-else>
         <ActiveReplayCard
             v-model:selected-replay-id="selectedReplayId"
-            :replays="replays"
+            :replays="filteredReplays"
             :active-replay="activeReplay"
             @inspect="router.push({ name: 'replay-detail', params: { id: $event.id } })"
         />
 
         <!-- Panel 2: Summary KPI Grid -->
-        <section class="glass-surface rounded-lg border border-base-content/15 overflow-hidden">
-            <div class="flex items-center gap-2 border-b border-base-content/10 px-4 py-2.5 bg-base-200/40">
+        <section class="glass-surface rounded-xl border border-base-content/15 overflow-hidden">
+            <div class="flex flex-wrap items-center gap-2 border-b border-base-content/10 px-4 py-2.5 bg-base-200/40">
+                <span class="text-xs font-semibold uppercase tracking-wider text-base-content/70 mr-1">Summary</span>
                 <button
                     type="button"
                     class="btn btn-ghost btn-xs border border-base-content/20"
@@ -451,15 +550,19 @@ onMounted(() => {
                 </select>
             </div>
 
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-y-6 gap-x-4 px-6 py-6 text-center">
-                <div v-for="kpi in activeKpis" :key="kpi.key">
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 px-4 py-5 text-center">
+                <div
+                    v-for="kpi in activeKpis"
+                    :key="kpi.key"
+                    class="rounded-lg px-2 py-2.5 transition-colors hover:bg-base-content/5"
+                >
                     <div
-                        class="text-2xl font-bold"
+                        class="text-2xl font-bold tabular-nums tracking-tight"
                         :class="kpi.highlight ? 'text-info' : 'text-base-content'"
                     >
                         {{ formatKpiValue(kpi) }}
                     </div>
-                    <div class="text-xs text-base-content/70 mt-1">{{ kpi.label }}</div>
+                    <div class="text-[11px] font-medium text-base-content/65 mt-1">{{ kpi.label }}</div>
                 </div>
             </div>
         </section>
@@ -469,11 +572,14 @@ onMounted(() => {
             <article
                 v-for="widget in chartWidgets"
                 :key="widget.id"
-                class="glass-surface rounded-lg border border-base-content/15 overflow-hidden flex flex-col"
+                class="glass-surface rounded-xl border border-base-content/15 overflow-hidden flex flex-col transition-colors hover:border-base-content/25"
                 :class="chartSpanClass(widget.size)"
             >
                 <div class="flex items-center justify-between gap-2 border-b border-base-content/10 px-3 py-2 bg-base-200/40">
                     <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-base-content/75 mr-1">
+                            {{ widget.label }}
+                        </span>
                         <button
                             type="button"
                             class="btn btn-ghost btn-xs border border-base-content/20"

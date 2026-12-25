@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { pb } from '../services/pbClient';
 import { loginWithPassword, refreshAuthSession, registerAccount } from '../services/authService';
+import { loadAccountPreferences, saveAccountPreferences } from '../services/accountAliasService';
 
 export function formatPbAuthError(err, fallback = 'Authentication failed.') {
     if (!err) return fallback;
@@ -24,9 +25,78 @@ export const useAuthStore = defineStore('auth', () => {
     const loading = ref(false);
     const error = ref('');
 
+    function resolveUserPrefs(record) {
+        const local = loadAccountPreferences(record?.id);
+        const dbPrefs = record?.accountPreferences;
+        if (dbPrefs && typeof dbPrefs === 'object') {
+            const merged = {
+                confirmed: Array.isArray(dbPrefs.confirmed) ? dbPrefs.confirmed : local.confirmed,
+                rejected: Array.isArray(dbPrefs.rejected) ? dbPrefs.rejected : local.rejected,
+            };
+            saveAccountPreferences(record?.id, merged);
+            return merged;
+        }
+        return local;
+    }
+
+    const accountPreferences = ref(resolveUserPrefs(user.value));
+
     function syncAuthState(record) {
         user.value = record || null;
         isValid.value = Boolean(pb.authStore.isValid && user.value);
+        accountPreferences.value = resolveUserPrefs(user.value);
+    }
+
+    async function persistAccountPreferences(next) {
+        accountPreferences.value = next;
+        saveAccountPreferences(user.value?.id, next);
+        if (pb.authStore.isValid && user.value?.id) {
+            try {
+                const updated = await pb.collection('users').update(user.value.id, {
+                    accountPreferences: next,
+                });
+                if (updated && typeof updated === 'object') {
+                    user.value = { ...user.value, ...updated };
+                    if (typeof pb.authStore.save === 'function' && pb.authStore.token) {
+                        pb.authStore.save(pb.authStore.token, user.value);
+                    }
+                }
+            } catch (_) {
+                // Local cache already saved; DB sync will retry on next update
+            }
+        }
+    }
+
+    function confirmAccountAlias(name) {
+        const clean = String(name || '').trim();
+        if (!clean) return;
+        const key = clean.toLowerCase();
+        const confirmed = accountPreferences.value.confirmed.some((n) => n.toLowerCase() === key)
+            ? accountPreferences.value.confirmed
+            : [...accountPreferences.value.confirmed, clean];
+        const rejected = accountPreferences.value.rejected.filter((n) => n.toLowerCase() !== key);
+        return persistAccountPreferences({ confirmed, rejected });
+    }
+
+    function dismissAccountAlias(name) {
+        const clean = String(name || '').trim();
+        if (!clean) return;
+        const key = clean.toLowerCase();
+        const confirmed = accountPreferences.value.confirmed.filter((n) => n.toLowerCase() !== key);
+        const rejected = accountPreferences.value.rejected.some((n) => n.toLowerCase() === key)
+            ? accountPreferences.value.rejected
+            : [...accountPreferences.value.rejected, clean];
+        return persistAccountPreferences({ confirmed, rejected });
+    }
+
+    function removeConfirmedAccount(idOrNames) {
+        const list = Array.isArray(idOrNames) ? idOrNames : [idOrNames];
+        const keys = new Set(list.map((v) => String(v || '').trim().toLowerCase()).filter(Boolean));
+        if (keys.size === 0) return;
+        return persistAccountPreferences({
+            confirmed: accountPreferences.value.confirmed.filter((n) => !keys.has(n.toLowerCase())),
+            rejected: accountPreferences.value.rejected,
+        });
     }
 
     pb.authStore.onChange((_token, record) => {
@@ -98,6 +168,10 @@ export const useAuthStore = defineStore('auth', () => {
         displayName,
         loading,
         error,
+        accountPreferences,
+        confirmAccountAlias,
+        dismissAccountAlias,
+        removeConfirmedAccount,
         refreshAuth,
         login,
         register,

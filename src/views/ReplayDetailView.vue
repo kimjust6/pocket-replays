@@ -7,6 +7,7 @@ import { DEFAULT_SITE_NAME, useConfigStore } from '../stores/config';
 import { SAMPLE_REPLAYS, formatDuration, loadSampleReplay, parseReplayBuffer } from '../services/sc2Service';
 import { deleteReplayFromDb, fetchUserReplays } from '../services/replayStorageService';
 import { getLeagueTierFromMmr } from '../services/statsPerformance';
+import { useQueryParamString, useQueryParamTab } from '../composables/useQueryParamTab';
 import TrendLineChart from '../components/analytics/TrendLineChart.vue';
 
 const props = defineProps({
@@ -44,46 +45,23 @@ const KIND_BADGE_CLASSES = {
     upgrade: 'badge-warning',
 };
 
-const VALID_REPLAY_TABS = new Set(REPLAY_TABS.map((t) => t.id));
-
-function resolveReplayTab(raw) {
-    const val = String(raw || '');
-    return VALID_REPLAY_TABS.has(val) ? val : 'overview';
-}
-
 const loading = ref(false);
 const errorMessage = ref('');
 const deleting = ref(false);
 const winnerRevealed = ref(false);
 const keepTimelineVisible = ref(false);
-const activeTab = ref(resolveReplayTab(route.query?.tab));
-const activeTimelineMetric = ref('armyValue');
-const selectedPlayerIdx = ref(0);
-const buildFilter = ref('all');
-const selectedHeroTeam = ref('all');
-
-watch(activeTab, (tab) => {
-    const nextTab = tab === 'overview' ? undefined : tab;
-    const currentTab = route.query?.tab ? String(route.query.tab) : undefined;
-    if (currentTab === nextTab) return;
-    const nextQuery = { ...route.query };
-    if (nextTab) {
-        nextQuery.tab = nextTab;
-    } else {
-        delete nextQuery.tab;
-    }
-    router.replace({ query: nextQuery });
-});
-
-watch(
-    () => route.query?.tab,
-    (raw) => {
-        const resolved = resolveReplayTab(raw);
-        if (activeTab.value !== resolved) {
-            activeTab.value = resolved;
-        }
-    }
+const { activeTab, syncFromRoute: syncTabFromRoute } = useQueryParamTab(
+    REPLAY_TABS.map((t) => t.id),
+    'overview'
 );
+const { activeTab: activeTimelineMetric } = useQueryParamTab(
+    TIMELINE_METRICS.map((m) => m.key),
+    'armyValue',
+    'metric'
+);
+const selectedPlayerIdx = ref(0);
+const { activeTab: buildFilter } = useQueryParamTab(['all', 'building', 'unit', 'upgrade'], 'all', 'buildFilter');
+const selectedHeroTeam = useQueryParamString('heroTeam', 'all');
 
 const replayId = computed(() => String(props.id || route.params.id || ''));
 const replay = computed(() => replayStore.getReplayById(replayId.value));
@@ -316,7 +294,7 @@ async function handleDelete() {
 
 watch(replayId, () => {
     winnerRevealed.value = false;
-    activeTab.value = resolveReplayTab(route.query?.tab);
+    syncTabFromRoute();
     selectedPlayerIdx.value = 0;
     buildFilter.value = 'all';
     ensureReplayLoaded();
@@ -452,7 +430,7 @@ onMounted(() => {
             </section>
 
             <!-- Replay Tabs -->
-            <div role="tablist" class="tabs tabs-bordered border-b border-base-content/15">
+            <div role="tablist" class="tabs tabs-bordered border-b border-base-content/15 overflow-x-auto flex-nowrap">
                 <button
                     v-for="tab in REPLAY_TABS"
                     :key="tab.id"

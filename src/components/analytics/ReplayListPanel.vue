@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { filterReplayEntries } from '../../services/reportEngine';
 import { getFavoredStatus, getLeagueMatchupLabel } from '../../services/statsPerformance';
 
@@ -249,6 +249,58 @@ function exportCsv() {
     a.click();
     URL.revokeObjectURL(url);
 }
+
+const PAGE_SIZE = 25;
+const visibleLimit = ref(PAGE_SIZE);
+const scrollContainer = ref(null);
+const sentinelRef = ref(null);
+let observer = null;
+
+const visibleEntries = computed(() => entries.value.slice(0, visibleLimit.value));
+const hasMore = computed(() => visibleLimit.value < entries.value.length);
+
+function loadMore() {
+    if (!hasMore.value) return;
+    visibleLimit.value = Math.min(entries.value.length, visibleLimit.value + PAGE_SIZE);
+}
+
+function onTableScroll(event) {
+    const el = event?.target;
+    if (!el || !hasMore.value) return;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 80) {
+        loadMore();
+    }
+}
+
+watch(
+    () => [entries.value.length, searchQuery.value, sortKey.value, sortDesc.value],
+    () => {
+        visibleLimit.value = PAGE_SIZE;
+        if (scrollContainer.value) {
+            scrollContainer.value.scrollTop = 0;
+        }
+    }
+);
+
+onMounted(() => {
+    if (typeof IntersectionObserver === 'undefined' || !sentinelRef.value) return;
+    observer = new IntersectionObserver(
+        (items) => {
+            if (items.some((i) => i.isIntersecting)) {
+                loadMore();
+            }
+        },
+        { root: scrollContainer.value, rootMargin: '80px' }
+    );
+    observer.observe(sentinelRef.value);
+});
+
+onBeforeUnmount(() => {
+    if (observer) {
+        observer.disconnect();
+        observer = null;
+    }
+});
 </script>
 
 <template>
@@ -353,7 +405,7 @@ function exportCsv() {
             <div v-if="entries.length === 0" class="py-8 text-center text-sm text-base-content/60">
                 No matching replays for the current filters.
             </div>
-            <div v-else class="overflow-x-auto max-h-[520px] overflow-y-auto">
+            <div v-else ref="scrollContainer" class="overflow-x-auto max-h-[520px] overflow-y-auto" @scroll="onTableScroll">
                 <table class="table table-sm table-pin-rows">
                     <thead>
                         <tr>
@@ -378,7 +430,7 @@ function exportCsv() {
                     </thead>
                     <tbody>
                         <tr
-                            v-for="{ replay, primary, opponent, matchup, day, favored, leagueMatchup, chatCount } in entries"
+                            v-for="{ replay, primary, opponent, matchup, day, favored, leagueMatchup, chatCount } in visibleEntries"
                             :key="replay.id"
                             class="hover:bg-base-content/10 cursor-pointer transition-colors"
                             @click="emit('inspect', replay)"
@@ -414,6 +466,18 @@ function exportCsv() {
                         </tr>
                     </tbody>
                 </table>
+                <div ref="sentinelRef" class="h-1"></div>
+            </div>
+            <div v-if="entries.length > 0" class="flex items-center justify-between text-xs text-base-content/60 pt-1">
+                <span>Showing {{ visibleEntries.length }} of {{ entries.length }} replays</span>
+                <button
+                    v-if="hasMore"
+                    type="button"
+                    class="btn btn-xs btn-ghost text-info"
+                    @click="loadMore"
+                >
+                    Load more
+                </button>
             </div>
         </section>
     </div>

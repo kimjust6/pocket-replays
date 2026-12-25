@@ -1,22 +1,39 @@
 import { computed, ref } from 'vue';
+import { analyzeUserAccounts } from '../services/accountAliasService';
 
-export function useAnalyticsFilters(replays) {
-    const draftAccount = ref('MLT');
+export function useAnalyticsFilters(replays, authStore = null) {
+    const draftAccount = ref('ALL');
     const draftRace = ref('ALL');
     const draftFormat = ref('1v1');
     const draftGameType = ref('ALL');
 
     const appliedFilters = ref({
-        account: 'MLT',
+        account: 'ALL',
         race: 'ALL',
         format: '1v1',
         gameType: 'ALL',
     });
 
+    const accountAnalysis = computed(() => {
+        const prefs = authStore?.accountPreferences || { confirmed: [], rejected: [] };
+        return analyzeUserAccounts(replays.value || [], prefs);
+    });
+
+    const availableAccounts = computed(() => accountAnalysis.value.ownedAccounts);
+    const accountOptions = computed(() => accountAnalysis.value.ownedAccountOptions || []);
+    const suggestedAliases = computed(() => accountAnalysis.value.suggestedAliases);
+
     const filterSummaryText = computed(() => {
         const parts = [];
         if (appliedFilters.value.account && appliedFilters.value.account !== 'ALL') {
-            parts.push(appliedFilters.value.account);
+            const matched = accountOptions.value.find(
+                (o) => o.id.toLowerCase() === appliedFilters.value.account.toLowerCase()
+            );
+            parts.push(matched?.label || appliedFilters.value.account);
+        } else if (accountOptions.value.length > 0) {
+            parts.push(accountOptions.value.map((o) => o.label).join(', '));
+        } else if (availableAccounts.value.length > 0) {
+            parts.push(availableAccounts.value.join(', '));
         }
         if (appliedFilters.value.race && appliedFilters.value.race !== 'ALL') {
             parts.push(appliedFilters.value.race);
@@ -28,16 +45,6 @@ export function useAnalyticsFilters(replays) {
             parts.push(appliedFilters.value.gameType);
         }
         return parts.join(' · ') || 'All Replays';
-    });
-
-    const availableAccounts = computed(() => {
-        const names = new Set();
-        for (const r of replays.value || []) {
-            for (const p of r.players || []) {
-                if (p.name) names.add(p.name);
-            }
-        }
-        return Array.from(names).sort();
     });
 
     function applyFilters() {
@@ -62,11 +69,22 @@ export function useAnalyticsFilters(replays) {
     }
 
     function syncDefaultAccountFilter() {
+        const owned = availableAccounts.value;
+        if (owned.length === 0) {
+            draftAccount.value = 'ALL';
+            applyFilters();
+            return;
+        }
+        if (owned.length === 1) {
+            draftAccount.value = owned[0];
+            applyFilters();
+            return;
+        }
         if (
             draftAccount.value !== 'ALL' &&
-            !availableAccounts.value.some((n) => n.toLowerCase() === draftAccount.value.toLowerCase())
+            !owned.some((n) => n.toLowerCase() === draftAccount.value.toLowerCase())
         ) {
-            draftAccount.value = availableAccounts.value[0] || 'ALL';
+            draftAccount.value = 'ALL';
             applyFilters();
         }
     }
@@ -79,6 +97,9 @@ export function useAnalyticsFilters(replays) {
         appliedFilters,
         filterSummaryText,
         availableAccounts,
+        accountOptions,
+        suggestedAliases,
+        accountAnalysis,
         applyFilters,
         buildBaseFilters,
         syncDefaultAccountFilter,

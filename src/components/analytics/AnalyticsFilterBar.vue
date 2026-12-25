@@ -1,10 +1,22 @@
 <script setup>
-defineProps({
-    account: { type: String, default: 'MLT' },
+import { computed } from 'vue';
+
+const props = defineProps({
+    account: { type: String, default: 'ALL' },
     race: { type: String, default: 'ALL' },
     format: { type: String, default: '1v1' },
     gameType: { type: String, default: 'ALL' },
     availableAccounts: { type: Array, default: () => [] },
+    accountOptions: { type: Array, default: () => [] },
+});
+
+const normalizedAccountOptions = computed(() => {
+    if (Array.isArray(props.accountOptions) && props.accountOptions.length > 0) {
+        return props.accountOptions;
+    }
+    return (props.availableAccounts || []).map((acc) =>
+        typeof acc === 'string' ? { id: acc, label: acc } : { id: acc.id, label: acc.label || acc.name || acc.id }
+    );
 });
 
 const emit = defineEmits([
@@ -32,7 +44,7 @@ const emit = defineEmits([
                 @change="emit('update:account', $event.target.value)"
             >
                 <option value="ALL">All Accounts Selected</option>
-                <option v-for="acc in availableAccounts" :key="acc" :value="acc">{{ acc }}</option>
+                <option v-for="acc in normalizedAccountOptions" :key="acc.id" :value="acc.id">{{ acc.label }}</option>
             </select>
 
             <select

@@ -1,6 +1,7 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { buildDivisionPerformance } from '../../services/statsPerformance';
+import { useQueryParamTab } from '../../composables/useQueryParamTab';
 import PerformanceHeaderCard from './PerformanceHeaderCard.vue';
 
 const props = defineProps({
@@ -10,7 +11,7 @@ const props = defineProps({
     filterSummary: { type: String, default: '' },
 });
 
-const perspective = ref('player'); // 'player' | 'opponent'
+const { activeTab: perspective } = useQueryParamTab(['player', 'opponent'], 'player', 'perspective');
 
 const report = computed(() =>
     buildDivisionPerformance(props.replays, props.filters, {

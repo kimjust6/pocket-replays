@@ -29,11 +29,15 @@ watch(
 
 <template>
     <div class="mx-auto max-w-4xl px-4 py-12">
-        <h1 v-if="heading" class="text-3xl font-bold mb-6 text-accent">{{ heading }}</h1>
-        <div class="space-y-6 text-base-content">
-            <section v-for="sec in sections" :key="sec.title">
-                <h2 class="text-xl font-semibold text-secondary mb-2">{{ sec.title }}</h2>
-                <p class="leading-relaxed">{{ sec.body }}</p>
+        <h1 v-if="heading" class="text-3xl font-bold mb-6 text-accent tracking-tight">{{ heading }}</h1>
+        <div class="space-y-4 text-base-content">
+            <section
+                v-for="sec in sections"
+                :key="sec.title"
+                class="glass-surface rounded-xl border border-base-content/15 p-5 space-y-2"
+            >
+                <h2 class="text-lg font-semibold text-info">{{ sec.title }}</h2>
+                <p class="text-sm sm:text-base text-base-content/85 leading-relaxed">{{ sec.body }}</p>
             </section>
         </div>
     </div>

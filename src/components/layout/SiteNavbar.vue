@@ -140,7 +140,7 @@ onBeforeUnmount(() => {
                         <li><a href="/account/display/1430" class="no-underline">My Profile</a></li>
                         <li><a href="/account/upload/1430" class="no-underline">Upload Replays</a></li>
                         <li><a href="/account/download" class="no-underline">Download Application</a></li>
-                        <li><a href="/account/settings/1430" class="no-underline">Settings</a></li>
+                        <li><router-link to="/account/settings/1430" class="no-underline">Settings</router-link></li>
                         <li><button type="button" @click="handleLogout">Sign out</button></li>
                         <li class="my-1 border-t border-base-content/10" role="separator"></li>
                         <li class="menu-title text-[11px] uppercase tracking-wider text-base-content/60 px-2 py-1">

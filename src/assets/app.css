@@ -4,7 +4,11 @@
 
 @layer components {
     .glass-surface {
-        @apply dark:bg-base-300/70 bg-base-300/60 backdrop-blur-xl;
+        @apply dark:bg-base-300/75 bg-base-200/80 backdrop-blur-xl shadow-sm;
+    }
+
+    .tabular-nums {
+        font-variant-numeric: tabular-nums;
     }
 
     .glass-card {

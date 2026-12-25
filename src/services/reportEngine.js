@@ -9,15 +9,33 @@ const RELATIVE_DAYS = {
     current_season: 90,
 };
 
-function resolvePerspectivePlayers(replay, accountName) {
+function matchesAccountIdentifier(player, target) {
+    if (!player || !target) return false;
+    const t = String(target).trim().toLowerCase();
+    if (!t) return false;
+    if (player.toonHandle && String(player.toonHandle).trim().toLowerCase() === t) {
+        return true;
+    }
+    return String(player.name || '').trim().toLowerCase() === t;
+}
+
+function resolvePerspectivePlayers(replay, accountName, ownedAccounts = []) {
     const players = replay.players || [];
     if (!accountName || accountName === 'ALL') {
+        if (Array.isArray(ownedAccounts) && ownedAccounts.length > 0) {
+            const primary = players.find((p) => ownedAccounts.some((acc) => matchesAccountIdentifier(p, acc))) || null;
+            if (!primary) return { primary: null, opponent: null };
+            const opponent =
+                players.find((p) => p !== primary && p.teamId !== primary.teamId) ||
+                players.find((p) => p !== primary) ||
+                null;
+            return { primary, opponent };
+        }
         const primary = players[0] || null;
         const opponent = players.find((p) => p !== primary) || null;
         return { primary, opponent };
     }
-    const target = accountName.toLowerCase();
-    const primary = players.find((p) => String(p.name || '').toLowerCase() === target) || null;
+    const primary = players.find((p) => matchesAccountIdentifier(p, accountName)) || null;
     if (!primary) return { primary: null, opponent: null };
     const opponent = players.find((p) => p !== primary && p.teamId !== primary.teamId) || players.find((p) => p !== primary) || null;
     return { primary, opponent };
@@ -56,10 +74,11 @@ function matchesFilterValue(actual, filterSpec) {
 
 export function filterReplayEntries(replays, filters = {}, settings = {}) {
     const accountName = settings.account_name || filters.player_name?.value || 'ALL';
+    const ownedAccounts = settings.owned_accounts || [];
     const results = [];
 
     for (const replay of replays || []) {
-        const { primary, opponent } = resolvePerspectivePlayers(replay, accountName);
+        const { primary, opponent } = resolvePerspectivePlayers(replay, accountName, ownedAccounts);
         if (!primary) continue;
 
         if (!matchesFilterValue(replay.gameType, filters.format)) continue;

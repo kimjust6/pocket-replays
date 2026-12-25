@@ -127,7 +127,7 @@ describe('Division, Map, and Game Length Performance', () => {
                 { path: '/register', component: { template: '<div />' } },
             ],
         });
-        await router.push('/');
+        await router.push('/?demo=1');
         await router.isReady();
 
         const viewWrapper = mount(Sc2AnalyticsView, { global: { plugins: [router] } });

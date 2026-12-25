@@ -218,4 +218,14 @@ describe('Auth Store, AuthView, and Replay DB Storage', () => {
         expect(mockUsersCollection.authWithPassword).toHaveBeenCalledWith('player@example.com', 'password123');
         expect(router.currentRoute.value.path).toBe('/');
     });
+
+    it('parses replay buffers via parseReplayInBackground', async () => {
+        const fs = await import('node:fs');
+        const path = await import('node:path');
+        const { parseReplayInBackground } = await import('../../src/services/replayWorkerClient');
+        const buf = fs.readFileSync(path.resolve(process.cwd(), 'pb_public/replays/Old Sun Temple LE (2).SC2Replay'));
+        const parsed = await parseReplayInBackground(buf, 'Old Sun Temple LE (2).SC2Replay');
+        expect(parsed.mapName).toBe('Old Sun Temple LE');
+        expect(parsed.players.length).toBe(2);
+    });
 });
