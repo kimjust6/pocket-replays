@@ -396,7 +396,7 @@ export class GameSummary {
                 player.unknown2 = struct[0][1][1];
             }
 
-            if ((settings['Participant Role'] || '') !== 'Participant') {
+            if ('Participant Role' in settings && settings['Participant Role'] !== 'Participant') {
                 this.observers.push(player);
                 return;
             }

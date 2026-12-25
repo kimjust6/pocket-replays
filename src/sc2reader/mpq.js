@@ -77,9 +77,6 @@ function decompressSector(data) {
     const compressionType = data[0];
     const payload = data.subarray(1);
 
-    if (compressionType === 0) {
-        return payload;
-    }
     if (compressionType === 0x02) {
         return inflateZlib(payload);
     }

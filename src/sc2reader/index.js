@@ -82,12 +82,25 @@ export function loadMapHeader(buffer, options = {}) {
 
 export class SC2Factory {
     constructor(options = {}) {
-        this.options = { load_level: 4, do_tracker_events: true, debug: false, ...options };
+        this.defaultOptions = { load_level: 4, do_tracker_events: true, debug: false };
+        this.options = { ...this.defaultOptions, ...options };
         this.plugins = [];
+    }
+
+    configure(options = {}) {
+        Object.assign(this.options, options);
+        return this;
+    }
+
+    reset() {
+        this.options = { ...this.defaultOptions };
+        this.plugins = [];
+        return this;
     }
 
     registerPlugin(plugin) {
         this.plugins.push(plugin);
+        return this;
     }
 
     loadReplay(buffer, options = {}) {
@@ -102,19 +115,74 @@ export class SC2Factory {
         return new Replay(buffer, merged);
     }
 
+    loadReplays(buffers, options = {}) {
+        return Array.from(buffers, (b) => this.loadReplay(b, options));
+    }
+
     loadMap(buffer, options = {}) {
         return new SC2Map(buffer, { ...this.options, ...options });
+    }
+
+    loadMaps(buffers, options = {}) {
+        return Array.from(buffers, (b) => this.loadMap(b, options));
     }
 
     loadLocalization(input, options = {}) {
         return new Localization(input, { ...this.options, ...options });
     }
 
+    loadLocalizations(inputs, options = {}) {
+        return Array.from(inputs, (i) => this.loadLocalization(i, options));
+    }
+
     loadGameSummary(buffer, options = {}) {
         return new GameSummary(buffer, { ...this.options, ...options });
     }
 
+    loadGameSummaries(buffers, options = {}) {
+        return Array.from(buffers, (b) => this.loadGameSummary(b, options));
+    }
+
     loadMapHeader(buffer, options = {}) {
         return new MapHeader(buffer, { ...this.options, ...options });
+    }
+}
+
+export class DictCachedSC2Factory extends SC2Factory {
+    constructor(cacheMaxSize = 0, options = {}) {
+        super(options);
+        this.cacheMaxSize = cacheMaxSize;
+        this.cache = new Map();
+    }
+
+    _cacheGet(key) {
+        if (!this.cache.has(key)) return undefined;
+        const val = this.cache.get(key);
+        this.cache.delete(key);
+        this.cache.set(key, val);
+        return val;
+    }
+
+    _cacheSet(key, val) {
+        if (this.cache.has(key)) {
+            this.cache.delete(key);
+        } else if (this.cacheMaxSize > 0 && this.cache.size >= this.cacheMaxSize) {
+            const oldestKey = this.cache.keys().next().value;
+            this.cache.delete(oldestKey);
+        }
+        this.cache.set(key, val);
+    }
+
+    loadReplay(buffer, options = {}) {
+        const key = options.cacheKey || options.filename;
+        if (key && key !== 'Unavailable') {
+            const cached = this._cacheGet(`replay:${key}`);
+            if (cached) return cached;
+        }
+        const res = super.loadReplay(buffer, options);
+        if (key && key !== 'Unavailable') {
+            this._cacheSet(`replay:${key}`, res);
+        }
+        return res;
     }
 }

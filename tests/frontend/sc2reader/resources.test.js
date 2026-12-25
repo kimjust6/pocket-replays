@@ -30,7 +30,7 @@ describe('MapInfo', () => {
             parts.push(new TextEncoder().encode(s + (nul ? '\0' : '')));
         };
 
-        pushStr('MapI', false);
+        pushStr('IpaM', false);
         pushU32(0x17);
         pushU32(144);
         pushU32(144);

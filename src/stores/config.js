@@ -1,32 +1,14 @@
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
-import { readJsonScript } from '../services/blogService';
+import { readJsonScript } from '../utils/jsonScript';
 
-export const DEFAULT_SITE_NAME = 'The Justin Blog';
-
-export const DEFAULT_SECTION_META = {
-    blog: {
-        heading: 'The Dev Blog',
-        subheading: 'Explore recent insights, retrospectives, and stories.',
-        searchPlaceholder: 'Search blogs...',
-        searchLabel: 'Search blog posts',
-    },
-    climbing: {
-        heading: 'The Climbing Blog',
-        subheading: 'A personal record of my falls, projects, and sends (on rock and in the gym).',
-        searchPlaceholder: 'Search climbs or locations...',
-        searchLabel: 'Search climbing logs',
-    },
-};
+export const DEFAULT_SITE_NAME = 'SC2 Analytics';
 
 export const useConfigStore = defineStore('config', () => {
     const initialConfig = readJsonScript('app-config-data', {
         siteName: DEFAULT_SITE_NAME,
         currentYear: new Date().getFullYear(),
-        navigation: [
-            { title: 'Climbing', url: '/climbing' },
-            { title: 'Development', url: '/blog/posts' },
-        ],
+        navigation: [{ title: 'FAQ', url: '/faq' }],
         socials: [],
         staticPages: [],
     });
@@ -36,8 +18,6 @@ export const useConfigStore = defineStore('config', () => {
     const navigation = shallowRef(initialConfig.navigation || []);
     const socials = shallowRef(initialConfig.socials || []);
     const staticPages = shallowRef(initialConfig.staticPages || []);
-    const heroCards = shallowRef(initialConfig.heroCards || []);
-    const sections = shallowRef(initialConfig.sections || DEFAULT_SECTION_META);
     const baseUrl = shallowRef(initialConfig.baseUrl || '');
 
     return {
@@ -46,8 +26,6 @@ export const useConfigStore = defineStore('config', () => {
         navigation,
         socials,
         staticPages,
-        heroCards,
-        sections,
         baseUrl,
     };
 });

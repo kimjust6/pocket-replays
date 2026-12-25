@@ -26,8 +26,8 @@ const POCKET_ADMIN_COLLECTION_ADDRESS = "COLLECTION_SCHEDULE_ADDRESS";
 const POCKET_ADMIN_GA_API_SECRET = "SECRET_GA_API_SECRET";
 
 const GA_MEASUREMENT_ID = "G-6P8M4DJNQL";
-const SITE_NAME = "The Justin Blog";
-const SITE_DESCRIPTION = "Keeping a personal record of my mistakes and lessons learned as a developer.";
+const SITE_NAME = "SC2 Analytics";
+const SITE_DESCRIPTION = "StarCraft II replay parsing and match analytics.";
 const DEFAULT_BASE_URL = "https://myblog.jkim.win";
 const AUTHOR_NAME = "Justin Kim";
 const AUTHOR_SHORT_NAME = "Justin K";
@@ -35,15 +35,12 @@ const AUTHOR_URL = "https://www.jkim.win";
 const TWITTER_HANDLE = "@MatchaLatteTea";
 
 const SITE_NAVIGATION = [
-    { title: "Climbing", url: "/climbing" },
-    { title: "Development", url: "/blog/posts" },
+    { title: "FAQ", url: "/faq" },
+    { title: "Privacy", url: "/privacy" },
 ];
 
 const SITE_SOCIALS = [
-    { name: "Portfolio", url: "https://www.jkim.win" },
     { name: "GitHub", url: "https://www.github.com/kimjust6" },
-    { name: "Instagram", url: "https://www.instagram.com/milklatteteas" },
-    { name: "Bluesky", url: "https://bsky.app/profile/milklattetea.bsky.social" },
 ];
 
 
@@ -194,15 +191,15 @@ const STATIC_PAGES = {
         sections: [
             {
                 title: "What is this site?",
-                body: "A personal blog and climbing journal by Justin Kim, covering software engineering lessons, PocketBase/PocketPages experiments, and outdoor/indoor climbing logs.",
+                body: "SC2 Analytics is a browser-based StarCraft II replay analyzer for inspecting player APM, matchups, game events, and chat logs.",
             },
             {
-                title: "What stack powers it?",
-                body: "Built with PocketBase, PocketPages (EJS + server-side JS hooks), Tailwind CSS, DaisyUI, and progressive Vue 3 SPA navigation.",
+                title: "Are my replay files uploaded to a server?",
+                body: "No. Replay parsing runs locally in your browser using the built-in SC2 replay reader.",
             },
             {
-                title: "Can I subscribe via RSS?",
-                body: "Yes. Use /rss.xml for all posts, /blog/rss.xml for development posts, or /climbing/rss.xml for climbing logs.",
+                title: "What replay formats are supported?",
+                body: "Standard StarCraft II .SC2Replay files (Wings of Liberty, Heart of the Swarm, and Legacy of the Void).",
             },
         ],
     },
@@ -212,16 +209,16 @@ const STATIC_PAGES = {
         heading: "Privacy Policy",
         sections: [
             {
+                title: "Replay Processing",
+                body: "Selected .SC2Replay files are parsed locally in-browser and are not uploaded or stored on our servers.",
+            },
+            {
                 title: "Analytics & Telemetry",
-                body: "This site uses Google Analytics 4 with IP anonymization enabled (anonymize_ip) and Google Signals / ad personalization disabled. Search terms are sanitized before logging to exclude emails, URLs, or credentials.",
+                body: "This site uses Google Analytics 4 with IP anonymization enabled (anonymize_ip) and Google Signals / ad personalization disabled.",
             },
             {
                 title: "Cookies & Local Storage",
                 body: 'A functional theme preference cookie and localStorage entry ("dark" or "nord") are stored to preserve your selected color theme across visits.',
-            },
-            {
-                title: "Third-Party Embeds",
-                body: "Embedded videos use youtube-nocookie.com in privacy-enhanced mode.",
             },
         ],
     },
@@ -232,11 +229,11 @@ const STATIC_PAGES = {
         sections: [
             {
                 title: "Content & Accuracy",
-                body: "All articles, code snippets, and climbing notes reflect personal experience and are provided as-is without warranty.",
+                body: "Replay parsing and analytics metrics are provided as-is without warranty.",
             },
             {
                 title: "Acceptable Use",
-                body: "You may read, share, and reference public posts with attribution. Automated scraping that degrades site availability is not permitted.",
+                body: "You may use the analyzer for personal and team replay review. Automated scraping that degrades site availability is not permitted.",
             },
         ],
     },

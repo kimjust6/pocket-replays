@@ -98,10 +98,10 @@ onBeforeUnmount(() => {
         <div class="menu menu-horizontal mx-2 flex-1 px-2">
             <router-link
                 to="/"
-                class="font-medium hover:text-secondary transition-colors duration-200 no-underline text-base-content"
+                class="font-semibold hover:text-secondary transition-colors duration-200 no-underline text-base-content"
                 :aria-current="$route.path === '/' ? 'page' : null"
             >
-                Home
+                SC2 Analytics
             </router-link>
         </div>
         <div class="hidden flex-none lg:flex items-center gap-6 px-2 text-sm">

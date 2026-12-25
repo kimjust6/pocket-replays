@@ -9,6 +9,7 @@ import {
     SelectionEvent,
     SetControlGroupEvent,
     GetControlGroupEvent,
+    DeleteControlGroupEvent,
     UnitBornEvent,
     UnitInitEvent,
     UnitDiedEvent,
@@ -73,6 +74,45 @@ describe('SelectionTracker', () => {
         expect(player.selection[1]).toEqual([unitA, unitB]);
         expect(player.selection[10]).toEqual([unitA, unitB]);
         expect(player.selection_errors).toBe(0);
+    });
+
+    it('clears a control group on DeleteControlGroupEvent', () => {
+        const player = { pid: 1, uid: 0, name: 'P1', events: [], messages: [] };
+        const unitA = { id: 101 };
+        const unitB = { id: 102 };
+
+        const selEv = new SelectionEvent(16, 0, {
+            control_group_index: 10,
+            subgroup_index: 0,
+            remove_mask: ['None', null],
+            add_subgroups: [],
+            add_unit_tags: [],
+        });
+        selEv.player = player;
+        selEv.objects = [unitA, unitB];
+
+        const setGroup = new SetControlGroupEvent(16, 0, {
+            control_group_index: 1,
+            control_group_update: 0,
+            remove_mask: ['None', null],
+        });
+        setGroup.player = player;
+
+        const delGroup = new DeleteControlGroupEvent(32, 0, {
+            control_group_index: 1,
+            control_group_update: 3,
+            remove_mask: ['None', null],
+        });
+        delGroup.player = player;
+
+        const replay = {
+            entities: [player],
+            events: [selEv, setGroup, delGroup],
+        };
+
+        new GameEngine([new SelectionTracker()]).run(replay);
+        expect(player.selection[1]).toEqual([]);
+        expect(player.selection[10]).toEqual([unitA, unitB]);
     });
 });
 

@@ -3,6 +3,7 @@
     <!-- Bottom Bar -->
     <div
         class="py-10 border-base-300 text-center text-sm text-base-content flex flex-col items-center justify-center px-14 gap-4">
+        <% if ((data.socials || []).length > 0) { %>
         <!-- Social Media -->
         <nav aria-label="Social media links">
             <ul class="text-base-content text-sm flex gap-6 flex-row flex-wrap justify-center items-center">
@@ -15,17 +16,9 @@
                         </a>
                     </li>
                 <% }) %>
-                <li>
-                    <a href="/rss.xml" target="_blank" rel="noopener alternate" type="application/rss+xml"
-                        class="font-medium text-base-content hover:text-secondary transition-colors duration-200 no-underline inline-flex items-center gap-1.5"
-                        title="Subscribe via RSS">
-                        <%- include('icon.ejs', { name: 'rss', iconClass: 'w-4 h-4 inline-block text-secondary' }) %>
-                        RSS
-                        <span class="sr-only">(RSS Feed)</span>
-                    </a>
-                </li>
             </ul>
         </nav>
-        <p class="opacity-60">&copy; <%= new Date().getFullYear() %> Justin K. All rights reserved.</p>
+        <% } %>
+        <p class="opacity-60">&copy; <%= new Date().getFullYear() %> SC2 Analytics. All rights reserved.</p>
     </div>
 </footer>

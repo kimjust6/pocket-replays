@@ -1,8 +1,9 @@
-export function trackPostClick(post) {
-    if (!post || typeof window === 'undefined' || typeof window.gtag !== 'function') return;
-    window.gtag('event', 'click', {
-        event_category: post.itemIsClimbing ? 'climbing_log' : 'blog_post',
-        event_label: post.title || '',
+export function trackReplayAnalyzed(mapName, gameType) {
+    if (typeof window === 'undefined' || typeof window.gtag !== 'function') return;
+    window.gtag('event', 'analyze_replay', {
+        event_category: 'sc2_analytics',
+        event_label: mapName || 'unknown',
+        game_type: gameType || 'unknown',
     });
 }
 

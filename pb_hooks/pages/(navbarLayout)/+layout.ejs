@@ -41,10 +41,6 @@
         <link rel="canonical" href="<%= canonicalUrl %>" />
         <% } %>
 
-        <!-- Feeds & Sitemaps -->
-        <link rel="alternate" type="application/rss+xml" title="<%= data.siteName %> RSS Feed" href="/rss.xml" />
-        <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
-
         <!-- Mobile & Browser Theme Color -->
         <meta name="application-name" content="<%= data.siteName %>" />
         <meta name="apple-mobile-web-app-title" content="<%= data.siteName %>" />
@@ -62,15 +58,12 @@
 
         <!-- Styles & Preconnects -->
         <%
-            const { buildLayoutContext } = require(`${__hooks}/pages/utils/blog.js`);
-            const { jsonLd, lcpPreload, viteAssets, appConfig } = buildLayoutContext(data);
+            const { buildLayoutContext } = require(`${__hooks}/pages/utils/routeHandlers.js`);
+            const { jsonLd, viteAssets, appConfig } = buildLayoutContext(data);
         %>
         <% (viteAssets.styles || []).forEach(function(href) { %>
         <link href="<%= href %>" rel="stylesheet" />
         <% }); %>
-        <% if (lcpPreload) { %>
-        <link rel="preload" as="image" href="<%= lcpPreload.href %>"<% if (lcpPreload.srcset) { %> imagesrcset="<%= lcpPreload.srcset %>" imagesizes="<%= lcpPreload.sizes %>"<% } %> fetchpriority="high" />
-        <% } %>
         <link rel="preconnect" href="https://www.googletagmanager.com" crossorigin />
         <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
 

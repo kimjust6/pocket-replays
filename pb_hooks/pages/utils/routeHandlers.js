@@ -200,12 +200,6 @@ function getViteAssets() {
  * @returns {{ jsonLd: Object|null, lcpPreload: Object|null, appConfig: Object, viteAssets: { scripts: string[], styles: string[] } }}
  */
 function buildLayoutContext(data = {}) {
-    const pickSectionMeta = (cfg) => ({
-        heading: cfg.heading,
-        subheading: cfg.subheading,
-        searchPlaceholder: cfg.searchPlaceholder,
-        searchLabel: cfg.searchLabel,
-    });
     return {
         jsonLd: buildJsonLdGraph(data),
         lcpPreload: getLcpPreload(data?.initialRouteData),
@@ -216,11 +210,6 @@ function buildLayoutContext(data = {}) {
             currentYear: new Date().getFullYear(),
             navigation: data.navigation || [],
             socials: data.socials || [],
-            heroCards: HERO_CARDS,
-            sections: {
-                blog: pickSectionMeta(POST_TYPE_CONFIG.blog),
-                climbing: pickSectionMeta(POST_TYPE_CONFIG.climbing),
-            },
             staticPages: Object.values(STATIC_PAGES),
         },
     };

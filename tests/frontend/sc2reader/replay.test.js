@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import {
     GameEngine,
@@ -8,6 +10,8 @@ import {
     SelectionEvent,
     PlayerLeaveEvent,
     Length,
+    SC2Factory,
+    DictCachedSC2Factory,
     toDict,
 } from '../../../src/sc2reader/index.js';
 
@@ -64,5 +68,25 @@ describe('GameEngine & APMTracker', () => {
         const dict = toDict(replay);
         expect(dict.players[0].name).toBe('TestPlayer');
         expect(dict.players[0].avg_apm).toBeCloseTo(2.8, 5);
+    });
+});
+
+describe('SC2Factory & DictCachedSC2Factory', () => {
+    it('supports configure, reset, loadReplays, and in-memory caching', () => {
+        const samplePath = path.resolve(process.cwd(), 'pb_public/replays/Fear and Faith LE.SC2Replay');
+        const buf = fs.readFileSync(samplePath);
+
+        const factory = new SC2Factory().configure({ load_level: 2 });
+        expect(factory.options.load_level).toBe(2);
+        const [r1] = factory.loadReplays([buf], { filename: 'Fear and Faith LE.SC2Replay' });
+        expect(r1.load_level).toBe(2);
+
+        factory.reset();
+        expect(factory.options.load_level).toBe(4);
+
+        const cached = new DictCachedSC2Factory(2);
+        const a = cached.loadReplay(buf, { filename: 'Fear and Faith LE.SC2Replay' });
+        const b = cached.loadReplay(buf, { filename: 'Fear and Faith LE.SC2Replay' });
+        expect(b).toBe(a);
     });
 });
