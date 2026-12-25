@@ -165,8 +165,17 @@ export async function saveReplayToDb({ userId, file, buffer = null, parsed, hash
 
 export async function updateReplayParsedData(dbId, parsedData) {
     if (!dbId || !parsedData) return null;
+    const cleanPayload = { ...parsedData };
+    if (cleanPayload.replayKey) {
+        cleanPayload.id = cleanPayload.replayKey;
+    }
+    delete cleanPayload.downloadUrl;
+    delete cleanPayload.dbId;
+    delete cleanPayload.replayFile;
+    delete cleanPayload.replayKey;
+
     const record = await pb.collection('replays').update(dbId, {
-        parsedData: JSON.stringify(parsedData),
+        parsedData: JSON.stringify(cleanPayload),
     });
     const fileToken = await getProtectedFileToken();
     return mapRecordToReplay(record, fileToken);

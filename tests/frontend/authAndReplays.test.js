@@ -16,6 +16,7 @@ const mockReplaysCollection = {
     getFullList: vi.fn(),
     getList: vi.fn(),
     create: vi.fn(),
+    update: vi.fn(),
     delete: vi.fn(),
 };
 
@@ -387,5 +388,68 @@ describe('Auth Store, AuthView, and Replay DB Storage', () => {
         });
         expect(mockUsersCollection.authWithPassword).toHaveBeenCalledWith('player@example.com', 'newpass123');
         expect(wrapper.text()).toContain('Your password has been updated.');
+    });
+
+    it('strips ephemeral downloadUrl and record metadata in updateReplayParsedData and persists display preferences', async () => {
+        const { updateReplayParsedData } = await import('../../src/services/replayStorageService');
+        mockReplaysCollection.update.mockResolvedValue({
+            id: 'rep_1',
+            replayKey: 'old-sun-temple-98745-abc',
+            parsedData: { id: 'old-sun-temple-98745-abc', mapName: 'Old Sun Temple LE', players: [{ name: 'MLT' }] },
+        });
+
+        await updateReplayParsedData('rep_1', {
+            id: 'rep_1',
+            dbId: 'rep_1',
+            replayKey: 'old-sun-temple-98745-abc',
+            replayFile: 'file.SC2Replay',
+            downloadUrl: 'http://localhost:8090/api/files/replays/rep_1/file.SC2Replay?token=secret_jwt',
+            mapName: 'Old Sun Temple LE',
+            players: [{ name: 'MLT' }],
+        });
+
+        expect(mockReplaysCollection.update).toHaveBeenCalledTimes(1);
+        const [, updateBody] = mockReplaysCollection.update.mock.calls[0];
+        const savedParsed = JSON.parse(updateBody.parsedData);
+        expect(savedParsed.downloadUrl).toBeUndefined();
+        expect(savedParsed.dbId).toBeUndefined();
+        expect(savedParsed.replayFile).toBeUndefined();
+        expect(savedParsed.replayKey).toBeUndefined();
+        expect(savedParsed.id).toBe('old-sun-temple-98745-abc');
+
+        const AccountSettingsView = (await import('../../src/views/AccountSettingsView.vue')).default;
+        const fakeUser = { id: 'usr_123', email: 'player@example.com' };
+        pb.authStore.record = fakeUser;
+        pb.authStore.isValid = true;
+        mockListeners.forEach((cb) => cb('tok', fakeUser));
+        mockUsersCollection.update.mockResolvedValue({ ...fakeUser });
+        mockReplaysCollection.getFullList.mockResolvedValue([]);
+
+        const router = makeAuthRouter();
+        await router.push('/');
+        await router.isReady();
+
+        const wrapper = mount(AccountSettingsView, {
+            global: { plugins: [router] },
+        });
+        await flushPromises();
+
+        const selects = wrapper.findAll('select');
+        await selects[0].setValue('No');
+        await selects[1].setValue('(GMT +0:00) UTC');
+        const saveBtn = wrapper.findAll('button').find((b) => b.text().includes('Save Preferences'));
+        await saveBtn.trigger('click');
+        await flushPromises();
+
+        expect(mockUsersCollection.update).toHaveBeenCalledWith(
+            'usr_123',
+            expect.objectContaining({
+                accountPreferences: expect.objectContaining({
+                    publicAccount: 'No',
+                    timezone: '(GMT +0:00) UTC',
+                }),
+            })
+        );
+        expect(wrapper.text()).toContain('Saved display preferences.');
     });
 });

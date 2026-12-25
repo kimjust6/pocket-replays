@@ -137,6 +137,7 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
         const job = queueChain.then(async () => {
             let savedCount = 0;
             let skippedCount = 0;
+            let processedCount = 0;
             const rejectedErrors = [];
             const batchHashes = new Set();
             try {
@@ -168,7 +169,11 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
                                 batchHashes.add(hash);
 
                                 const parsed = await parseReplayInBackground(buffer, preCheck.filename);
-                                if (replays.value.some((r) => (r.hash && r.hash === hash) || r.id === parsed.id)) {
+                                if (
+                                    replays.value.some(
+                                        (r) => (r.hash && r.hash === hash) || r.replayKey === parsed.id || r.id === parsed.id
+                                    )
+                                ) {
                                     skippedCount += 1;
                                     continue;
                                 }
@@ -190,6 +195,7 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
                             } catch (fileErr) {
                                 rejectedErrors.push(fileErr?.message || `Failed to process "${file?.name || 'file'}".`);
                             } finally {
+                                processedCount += 1;
                                 backgroundQueueCount.value = Math.max(0, backgroundQueueCount.value - 1);
                             }
                         }
@@ -209,6 +215,11 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
                 }
             } catch (err) {
                 errorMessage.value = err?.message || 'Unable to upload and parse .SC2Replay file.';
+            } finally {
+                const remaining = Math.max(0, files.length - processedCount);
+                if (remaining > 0) {
+                    backgroundQueueCount.value = Math.max(0, backgroundQueueCount.value - remaining);
+                }
             }
         });
 

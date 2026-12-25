@@ -40,6 +40,11 @@ export const useAuthStore = defineStore('auth', () => {
                 confirmed: Array.isArray(dbPrefs.confirmed) ? dbPrefs.confirmed : local.confirmed,
                 rejected: Array.isArray(dbPrefs.rejected) ? dbPrefs.rejected : local.rejected,
             };
+            const timezone = typeof dbPrefs.timezone === 'string' ? dbPrefs.timezone : local.timezone;
+            const publicAccount =
+                typeof dbPrefs.publicAccount === 'string' ? dbPrefs.publicAccount : local.publicAccount;
+            if (timezone) merged.timezone = timezone;
+            if (publicAccount) merged.publicAccount = publicAccount;
             saveAccountPreferences(record?.id, merged);
             return merged;
         }
@@ -55,12 +60,16 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     async function persistAccountPreferences(next) {
-        accountPreferences.value = next;
-        saveAccountPreferences(user.value?.id, next);
+        const merged = {
+            ...accountPreferences.value,
+            ...next,
+        };
+        accountPreferences.value = merged;
+        saveAccountPreferences(user.value?.id, merged);
         if (pb.authStore.isValid && user.value?.id) {
             try {
                 const updated = await pb.collection('users').update(user.value.id, {
-                    accountPreferences: next,
+                    accountPreferences: merged,
                 });
                 if (updated && typeof updated === 'object') {
                     user.value = { ...user.value, ...updated };
@@ -72,6 +81,13 @@ export const useAuthStore = defineStore('auth', () => {
                 // Local cache already saved; DB sync will retry on next update
             }
         }
+    }
+
+    function updateDisplayPreferences({ timezone, publicAccount }) {
+        const next = {};
+        if (typeof timezone === 'string' && timezone.trim()) next.timezone = timezone.trim();
+        if (typeof publicAccount === 'string' && publicAccount.trim()) next.publicAccount = publicAccount.trim();
+        return persistAccountPreferences(next);
     }
 
     function confirmAccountAlias(name) {
@@ -240,6 +256,7 @@ export const useAuthStore = defineStore('auth', () => {
         confirmAccountAlias,
         dismissAccountAlias,
         removeConfirmedAccount,
+        updateDisplayPreferences,
         refreshAuth,
         login,
         register,

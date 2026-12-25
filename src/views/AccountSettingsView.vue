@@ -16,8 +16,10 @@ const { replays } = storeToRefs(replayStore);
 const { activeTab } = useQueryParamTab(['account', 'bnet'], 'account');
 const manualAlias = ref('');
 const statusMessage = ref('');
-const timezone = ref('(GMT -5:00) Eastern Time (US & Canada), Bogota, Lima');
-const publicAccount = ref('Yes');
+const DEFAULT_TIMEZONE = '(GMT -5:00) Eastern Time (US & Canada), Bogota, Lima';
+const timezone = ref(authStore.accountPreferences?.timezone || DEFAULT_TIMEZONE);
+const publicAccount = ref(authStore.accountPreferences?.publicAccount || 'Yes');
+const prefsSaving = ref(false);
 
 const oldPassword = ref('');
 const newPassword = ref('');
@@ -59,6 +61,19 @@ async function handleAddManualAlias() {
     await authStore.confirmAccountAlias(clean);
     manualAlias.value = '';
     statusMessage.value = `Added "${clean}" to your confirmed Battle.net accounts.`;
+}
+
+async function handleSaveDisplayPreferences() {
+    prefsSaving.value = true;
+    try {
+        await authStore.updateDisplayPreferences({
+            timezone: timezone.value,
+            publicAccount: publicAccount.value,
+        });
+        statusMessage.value = 'Saved display preferences.';
+    } finally {
+        prefsSaving.value = false;
+    }
 }
 
 async function handleChangePassword() {
@@ -188,6 +203,17 @@ async function handleChangePassword() {
                                 <option>(GMT +1:00) Central European Time</option>
                                 <option>(GMT +9:00) Korea Standard Time</option>
                             </select>
+                        </div>
+                        <div class="md:col-span-2">
+                            <button
+                                type="button"
+                                class="btn btn-outline btn-sm"
+                                :disabled="prefsSaving"
+                                @click="handleSaveDisplayPreferences"
+                            >
+                                <span v-if="prefsSaving" class="loading loading-spinner loading-xs"></span>
+                                <span>Save Preferences</span>
+                            </button>
                         </div>
                     </div>
 

@@ -12,10 +12,13 @@ export function loadAccountPreferences(userId) {
         const raw = localStorage.getItem(getStorageKey(userId));
         if (!raw) return { confirmed: [], rejected: [] };
         const parsed = JSON.parse(raw);
-        return {
+        const prefs = {
             confirmed: Array.isArray(parsed?.confirmed) ? parsed.confirmed : [],
             rejected: Array.isArray(parsed?.rejected) ? parsed.rejected : [],
         };
+        if (typeof parsed?.timezone === 'string' && parsed.timezone) prefs.timezone = parsed.timezone;
+        if (typeof parsed?.publicAccount === 'string' && parsed.publicAccount) prefs.publicAccount = parsed.publicAccount;
+        return prefs;
     } catch (_) {
         return { confirmed: [], rejected: [] };
     }
@@ -24,13 +27,13 @@ export function loadAccountPreferences(userId) {
 export function saveAccountPreferences(userId, prefs) {
     if (typeof localStorage === 'undefined') return;
     try {
-        localStorage.setItem(
-            getStorageKey(userId),
-            JSON.stringify({
-                confirmed: Array.isArray(prefs?.confirmed) ? prefs.confirmed : [],
-                rejected: Array.isArray(prefs?.rejected) ? prefs.rejected : [],
-            })
-        );
+        const payload = {
+            confirmed: Array.isArray(prefs?.confirmed) ? prefs.confirmed : [],
+            rejected: Array.isArray(prefs?.rejected) ? prefs.rejected : [],
+        };
+        if (typeof prefs?.timezone === 'string' && prefs.timezone) payload.timezone = prefs.timezone;
+        if (typeof prefs?.publicAccount === 'string' && prefs.publicAccount) payload.publicAccount = prefs.publicAccount;
+        localStorage.setItem(getStorageKey(userId), JSON.stringify(payload));
     } catch (_) {}
 }
 
