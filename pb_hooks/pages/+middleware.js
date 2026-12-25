@@ -63,7 +63,7 @@ module.exports = function (api) {
                     "media-src 'self' blob: https://*.r2.cloudflarestorage.com https://*.youtube.com https://*.googlevideo.com",
                     `style-src 'self' 'unsafe-inline'${devOrigin}`,
                     "font-src 'self' data:",
-                    "worker-src 'self' blob:",
+                    `worker-src 'self' blob:${devOrigin}`,
                     "object-src 'none'",
                     "base-uri 'self'",
                     "form-action 'self'",

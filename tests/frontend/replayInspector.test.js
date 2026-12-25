@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import { parseReplayBuffer, formatEntityName } from '../../src/services/sc2Service';
+import * as replayWorkerClient from '../../src/services/replayWorkerClient';
 import { useReplayStore } from '../../src/stores/replays';
 import ReplayInspectorModal from '../../src/components/analytics/ReplayInspectorModal.vue';
 import ReplayDetailView from '../../src/views/ReplayDetailView.vue';
@@ -255,5 +256,55 @@ describe('Replay Build Orders, Stats Timeline & ReplayInspectorModal', () => {
         }
         await tabs[2].trigger('click');
         expect(wrapper.findAll('svg path').length).toBeGreaterThanOrEqual(8);
+    });
+
+    it('hydrates missing statsTimeline via parseReplayBuffer fallback when background worker fails', async () => {
+        setActivePinia(createPinia());
+        const replayPath = path.resolve(process.cwd(), 'pb_public/replays/Old Sun Temple LE (2).SC2Replay');
+        const replayBytes = fs.readFileSync(replayPath);
+        const fullReplay = parseReplayBuffer(replayBytes, 'Old Sun Temple LE (2).SC2Replay');
+
+        const stubReplay = {
+            ...fullReplay,
+            id: 'j463qfjxcdc7c6r',
+            dbId: 'j463qfjxcdc7c6r',
+            downloadUrl: 'http://localhost:8090/api/files/replays/j463qfjxcdc7c6r/old_sun_temple_le_2.SC2Replay',
+            players: fullReplay.players.map((p) => ({ ...p, statsTimeline: [] })),
+        };
+
+        const replayStore = useReplayStore();
+        replayStore.setReplays([stubReplay]);
+
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+            ok: true,
+            arrayBuffer: async () => replayBytes.buffer.slice(replayBytes.byteOffset, replayBytes.byteOffset + replayBytes.byteLength),
+        });
+        const workerSpy = vi
+            .spyOn(replayWorkerClient, 'parseReplayInBackground')
+            .mockRejectedValue(new Error('CSP blocked worker'));
+
+        const router = createRouter({
+            history: createMemoryHistory(),
+            routes: [
+                { path: '/', component: { template: '<div />' } },
+                { path: '/replay/:id', name: 'replay-detail', component: ReplayDetailView, props: true },
+            ],
+        });
+        await router.push({ name: 'replay-detail', params: { id: 'j463qfjxcdc7c6r' } });
+        await router.isReady();
+
+        const wrapper = mount(ReplayDetailView, {
+            props: { id: 'j463qfjxcdc7c6r' },
+            global: { plugins: [router] },
+        });
+        await flushPromises();
+
+        expect(fetchSpy).toHaveBeenCalledWith(stubReplay.downloadUrl);
+        expect(workerSpy).toHaveBeenCalled();
+        expect(wrapper.text()).not.toContain('No timeline telemetry available for this replay.');
+        expect(wrapper.findAll('svg path').length).toBeGreaterThanOrEqual(2);
+
+        fetchSpy.mockRestore();
+        workerSpy.mockRestore();
     });
 });

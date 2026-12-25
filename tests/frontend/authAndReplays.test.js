@@ -7,6 +7,9 @@ const mockUsersCollection = {
     authWithPassword: vi.fn(),
     create: vi.fn(),
     authRefresh: vi.fn(),
+    update: vi.fn(),
+    requestPasswordReset: vi.fn(),
+    confirmPasswordReset: vi.fn(),
 };
 
 const mockReplaysCollection = {
@@ -289,5 +292,100 @@ describe('Auth Store, AuthView, and Replay DB Storage', () => {
         });
         expect(router.currentRoute.value.path).toBe('/');
         delete window.turnstile;
+    });
+
+    it('supports password reset request and confirmation on AuthView (/login)', async () => {
+        const { useConfigStore } = await import('../../src/stores/config');
+        const configStore = useConfigStore();
+        configStore.turnstileSiteKey = '';
+
+        mockUsersCollection.requestPasswordReset.mockResolvedValue(true);
+        mockUsersCollection.confirmPasswordReset.mockResolvedValue(true);
+
+        const router = makeAuthRouter();
+        await router.push('/login');
+        await router.isReady();
+
+        const wrapper = mount(AuthView, {
+            props: { mode: 'login' },
+            global: { plugins: [router] },
+        });
+        await flushPromises();
+
+        // Click "Forgot password?"
+        const forgotBtn = wrapper.findAll('button').find((b) => b.text().includes('Forgot password?'));
+        expect(forgotBtn).toBeTruthy();
+        await forgotBtn.trigger('click');
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('Reset your password');
+        await wrapper.find('#auth-email').setValue('player@example.com');
+        await wrapper.find('form').trigger('submit');
+        await flushPromises();
+
+        expect(mockUsersCollection.requestPasswordReset).toHaveBeenCalledWith('player@example.com');
+        expect(wrapper.text()).toContain('a password reset link has been sent');
+
+        // Switch to "Enter reset token"
+        const enterTokenBtn = wrapper.findAll('button').find((b) => b.text().includes('Enter reset token'));
+        await enterTokenBtn.trigger('click');
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('Set a new password');
+        await wrapper.find('#reset-token').setValue('tok_reset_123');
+        await wrapper.find('#auth-password').setValue('newpassword123');
+        await wrapper.find('#auth-password-confirm').setValue('newpassword123');
+        await wrapper.find('form').trigger('submit');
+        await flushPromises();
+
+        expect(mockUsersCollection.confirmPasswordReset).toHaveBeenCalledWith(
+            'tok_reset_123',
+            'newpassword123',
+            'newpassword123'
+        );
+        expect(wrapper.text()).toContain('Your password has been reset.');
+        expect(wrapper.text()).toContain('Welcome back');
+    });
+
+    it('validates and submits change password form in AccountSettingsView', async () => {
+        const AccountSettingsView = (await import('../../src/views/AccountSettingsView.vue')).default;
+        const fakeUser = { id: 'usr_123', email: 'player@example.com' };
+        pb.authStore.record = fakeUser;
+        pb.authStore.isValid = true;
+        mockListeners.forEach((cb) => cb('tok', fakeUser));
+
+        mockUsersCollection.update.mockResolvedValue({ ...fakeUser });
+        mockUsersCollection.authWithPassword.mockResolvedValue({ token: 'new_tok', record: fakeUser });
+        mockReplaysCollection.getFullList.mockResolvedValue([]);
+
+        const router = makeAuthRouter();
+        await router.push('/');
+        await router.isReady();
+
+        const wrapper = mount(AccountSettingsView, {
+            global: { plugins: [router] },
+        });
+        await flushPromises();
+
+        await wrapper.find('#current-password').setValue('oldpass123');
+        await wrapper.find('#new-password').setValue('newpass123');
+        await wrapper.find('#confirm-new-password').setValue('mismatch123');
+        await wrapper.find('form').trigger('submit');
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('New passwords do not match.');
+        expect(mockUsersCollection.update).not.toHaveBeenCalled();
+
+        await wrapper.find('#confirm-new-password').setValue('newpass123');
+        await wrapper.find('form').trigger('submit');
+        await flushPromises();
+
+        expect(mockUsersCollection.update).toHaveBeenCalledWith('usr_123', {
+            oldPassword: 'oldpass123',
+            password: 'newpass123',
+            passwordConfirm: 'newpass123',
+        });
+        expect(mockUsersCollection.authWithPassword).toHaveBeenCalledWith('player@example.com', 'newpass123');
+        expect(wrapper.text()).toContain('Your password has been updated.');
     });
 });

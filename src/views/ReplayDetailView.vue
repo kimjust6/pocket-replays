@@ -6,7 +6,7 @@ import { useReplayStore } from '../stores/replays';
 import { DEFAULT_SITE_NAME, useConfigStore } from '../stores/config';
 import { SAMPLE_REPLAYS, formatDuration, loadSampleReplay } from '../services/sc2Formatters';
 import { parseReplayInBackground } from '../services/replayWorkerClient';
-import { deleteReplayFromDb, fetchUserReplays } from '../services/replayStorageService';
+import { deleteReplayFromDb, fetchUserReplays, getProtectedFileToken, updateReplayParsedData } from '../services/replayStorageService';
 import { getLeagueTierFromMmr } from '../services/statsPerformance';
 import { useQueryParamString, useQueryParamTab } from '../composables/useQueryParamTab';
 import {
@@ -66,6 +66,7 @@ function getPlayerOverviewStats(p) {
 }
 
 const loading = ref(false);
+const hydratingTimeline = ref(false);
 const errorMessage = ref('');
 const deleting = ref(false);
 const winnerRevealed = ref(false);
@@ -187,20 +188,41 @@ async function hydrateTimelineIfMissing() {
                 p.heroUnit === undefined
         );
     if (!current || (hasTimelineData.value && !needsBackfill) || !current.downloadUrl) return;
+    hydratingTimeline.value = true;
     try {
-        const res = await fetch(current.downloadUrl);
+        let fetchUrl = current.downloadUrl;
+        if (authStore.isAuthenticated && !/[?&]token=/.test(fetchUrl)) {
+            const token = await getProtectedFileToken();
+            if (token) {
+                fetchUrl += (fetchUrl.includes('?') ? '&' : '?') + `token=${encodeURIComponent(token)}`;
+            }
+        }
+        const res = await fetch(fetchUrl);
         if (!res.ok) return;
         const buf = await res.arrayBuffer();
-        const reparsed = await parseReplayInBackground(buf, current.filename || 'replay.SC2Replay', {
-            priority: 10,
-        });
-        replayStore.updateReplay({
+        let reparsed;
+        try {
+            reparsed = await parseReplayInBackground(buf, current.filename || 'replay.SC2Replay', {
+                priority: 10,
+            });
+        } catch (_) {
+            const { parseReplayBuffer } = await import('../services/sc2Service');
+            reparsed = parseReplayBuffer(buf, current.filename || 'replay.SC2Replay');
+        }
+        const merged = {
             ...current,
             players: reparsed.players,
             messages: reparsed.messages,
             eventCounts: reparsed.eventCounts,
-        });
-    } catch (_) {}
+        };
+        replayStore.updateReplay(merged);
+        if (current.dbId && authStore.isAuthenticated) {
+            updateReplayParsedData(current.dbId, merged).catch(() => {});
+        }
+    } catch (_) {
+    } finally {
+        hydratingTimeline.value = false;
+    }
 }
 
 async function ensureReplayLoaded() {
@@ -309,8 +331,8 @@ onMounted(() => {
             <section
                 class="rounded-xl border border-base-content/15 p-5 sm:p-6 shadow-lg bg-gradient-to-r from-base-300/95 via-base-200/85 to-base-300/95"
             >
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-                    <div class="lg:col-span-4 space-y-1">
+                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                    <div class="min-w-0 space-y-1">
                         <div class="text-xs font-semibold uppercase tracking-wider text-info">
                             {{ replay.gameType }} &middot; {{ replay.category }}
                         </div>
@@ -324,7 +346,7 @@ onMounted(() => {
                         </div>
                     </div>
 
-                    <div class="lg:col-span-5 flex flex-wrap items-center justify-start lg:justify-center gap-3">
+                    <div class="flex flex-wrap items-center justify-start lg:justify-center gap-3">
                         <template v-for="(p, idx) in players" :key="p.pid ?? idx">
                             <span v-if="idx > 0" class="badge badge-neutral badge-sm font-bold">VS</span>
                             <div
@@ -357,7 +379,7 @@ onMounted(() => {
                         </template>
                     </div>
 
-                    <div class="lg:col-span-3 flex flex-wrap items-center justify-start lg:justify-end gap-2">
+                    <div class="flex flex-wrap lg:flex-nowrap items-center justify-start lg:justify-end gap-2 shrink-0">
                         <button
                             type="button"
                             class="btn btn-sm"
@@ -440,7 +462,11 @@ onMounted(() => {
                         </div>
                     </div>
 
-                    <div v-if="!hasTimelineData" class="py-8 text-center text-sm text-base-content/60">
+                    <div v-if="hydratingTimeline && !hasTimelineData" class="py-8 flex items-center justify-center gap-2 text-sm text-base-content/60">
+                        <span class="loading loading-spinner loading-sm text-info"></span>
+                        <span>Hydrating match timeline…</span>
+                    </div>
+                    <div v-else-if="!hasTimelineData" class="py-8 text-center text-sm text-base-content/60">
                         No timeline telemetry available for this replay.
                     </div>
                     <TrendLineChart v-else :series="activeTimelineSeries" title="Match timeline" chart-type="line" wide :height="240">

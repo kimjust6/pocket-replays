@@ -65,7 +65,7 @@ export function mapRecordToReplay(record, fileToken = '') {
     };
 }
 
-async function getProtectedFileToken() {
+export async function getProtectedFileToken() {
     if (typeof pb.files?.getToken !== 'function' || !pb.authStore?.isValid) {
         return '';
     }

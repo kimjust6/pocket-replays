@@ -2,6 +2,7 @@ import { Event } from './base.js';
 import { Length } from '../utils.js';
 
 export class GameEvent extends Event {
+    static eventName = 'GameEvent';
     constructor(frame, pid) {
         super();
         this.pid = pid;
@@ -29,6 +30,7 @@ export class GameEvent extends Event {
 }
 
 export class GameStartEvent extends GameEvent {
+    static eventName = 'GameStartEvent';
     constructor(frame, pid, data) {
         super(frame, pid);
         this.data = data;
@@ -36,6 +38,7 @@ export class GameStartEvent extends GameEvent {
 }
 
 export class PlayerLeaveEvent extends GameEvent {
+    static eventName = 'PlayerLeaveEvent';
     constructor(frame, pid, data) {
         super(frame, pid);
         this.data = data;
@@ -43,6 +46,7 @@ export class PlayerLeaveEvent extends GameEvent {
 }
 
 export class UserOptionsEvent extends GameEvent {
+    static eventName = 'UserOptionsEvent';
     constructor(frame, pid, data) {
         super(frame, pid);
         this.game_fully_downloaded = data.game_fully_downloaded;
@@ -58,6 +62,7 @@ export class UserOptionsEvent extends GameEvent {
 }
 
 export class CommandEvent extends GameEvent {
+    static eventName = 'CommandEvent';
     constructor(frame, pid, data) {
         super(frame, pid);
         this.flags = data.flags;
@@ -100,9 +105,11 @@ export class CommandEvent extends GameEvent {
     }
 }
 
-export class BasicCommandEvent extends CommandEvent {}
+export class BasicCommandEvent extends CommandEvent {
+    static eventName = 'BasicCommandEvent';}
 
 export class TargetPointCommandEvent extends CommandEvent {
+    static eventName = 'TargetPointCommandEvent';
     constructor(frame, pid, data) {
         super(frame, pid, data);
         const pt = this.ability_type_data.point || {};
@@ -114,6 +121,7 @@ export class TargetPointCommandEvent extends CommandEvent {
 }
 
 export class TargetUnitCommandEvent extends CommandEvent {
+    static eventName = 'TargetUnitCommandEvent';
     constructor(frame, pid, data) {
         super(frame, pid, data);
         const d = this.ability_type_data;
@@ -132,11 +140,14 @@ export class TargetUnitCommandEvent extends CommandEvent {
     }
 }
 
-export class UpdateTargetPointCommandEvent extends TargetPointCommandEvent {}
+export class UpdateTargetPointCommandEvent extends TargetPointCommandEvent {
+    static eventName = 'UpdateTargetPointCommandEvent';}
 
-export class UpdateTargetUnitCommandEvent extends TargetUnitCommandEvent {}
+export class UpdateTargetUnitCommandEvent extends TargetUnitCommandEvent {
+    static eventName = 'UpdateTargetUnitCommandEvent';}
 
 export class DataCommandEvent extends CommandEvent {
+    static eventName = 'DataCommandEvent';
     constructor(frame, pid, data) {
         super(frame, pid, data);
         this.target_data = this.ability_type_data.data ?? null;
@@ -153,6 +164,7 @@ export function createCommandEvent(frame, pid, data) {
 }
 
 export class CommandManagerStateEvent extends GameEvent {
+    static eventName = 'CommandManagerStateEvent';
     constructor(frame, pid, data) {
         super(frame, pid);
         this.state = data.state;
@@ -161,6 +173,7 @@ export class CommandManagerStateEvent extends GameEvent {
 }
 
 export class SelectionEvent extends GameEvent {
+    static eventName = 'SelectionEvent';
     constructor(frame, pid, data) {
         super(frame, pid);
         this.control_group = data.control_group_index;
@@ -201,6 +214,7 @@ export class SelectionEvent extends GameEvent {
 }
 
 export class ControlGroupEvent extends GameEvent {
+    static eventName = 'ControlGroupEvent';
     constructor(frame, pid, data) {
         super(frame, pid);
         this.control_group = data.control_group_index;
@@ -212,10 +226,14 @@ export class ControlGroupEvent extends GameEvent {
     }
 }
 
-export class SetControlGroupEvent extends ControlGroupEvent {}
-export class AddToControlGroupEvent extends SetControlGroupEvent {}
-export class DeleteControlGroupEvent extends ControlGroupEvent {}
-export class GetControlGroupEvent extends ControlGroupEvent {}
+export class SetControlGroupEvent extends ControlGroupEvent {
+    static eventName = 'SetControlGroupEvent';}
+export class AddToControlGroupEvent extends SetControlGroupEvent {
+    static eventName = 'AddToControlGroupEvent';}
+export class DeleteControlGroupEvent extends ControlGroupEvent {
+    static eventName = 'DeleteControlGroupEvent';}
+export class GetControlGroupEvent extends ControlGroupEvent {
+    static eventName = 'GetControlGroupEvent';}
 
 export function createControlGroupEvent(frame, pid, data) {
     const updateType = data.control_group_update;
@@ -227,6 +245,7 @@ export function createControlGroupEvent(frame, pid, data) {
 }
 
 export class CameraEvent extends GameEvent {
+    static eventName = 'CameraEvent';
     constructor(frame, pid, data) {
         super(frame, pid);
         this.x = (data.target ? data.target.x : 0) / 256.0;
@@ -239,6 +258,7 @@ export class CameraEvent extends GameEvent {
 }
 
 export class ResourceTradeEvent extends GameEvent {
+    static eventName = 'ResourceTradeEvent';
     constructor(frame, pid, data) {
         super(frame, pid);
         this.sender_id = pid;
@@ -254,6 +274,7 @@ export class ResourceTradeEvent extends GameEvent {
 }
 
 export class ResourceRequestEvent extends GameEvent {
+    static eventName = 'ResourceRequestEvent';
     constructor(frame, pid, data) {
         super(frame, pid);
         this.resources = data.resources;
@@ -265,6 +286,7 @@ export class ResourceRequestEvent extends GameEvent {
 }
 
 export class ResourceRequestFulfillEvent extends GameEvent {
+    static eventName = 'ResourceRequestFulfillEvent';
     constructor(frame, pid, data) {
         super(frame, pid);
         this.request_id = data.request_id;
@@ -272,6 +294,7 @@ export class ResourceRequestFulfillEvent extends GameEvent {
 }
 
 export class ResourceRequestCancelEvent extends GameEvent {
+    static eventName = 'ResourceRequestCancelEvent';
     constructor(frame, pid, data) {
         super(frame, pid);
         this.request_id = data.request_id;
@@ -279,6 +302,7 @@ export class ResourceRequestCancelEvent extends GameEvent {
 }
 
 export class HijackReplayGameEvent extends GameEvent {
+    static eventName = 'HijackReplayGameEvent';
     constructor(frame, pid, data) {
         super(frame, pid);
         this.method = data.method;
@@ -287,6 +311,7 @@ export class HijackReplayGameEvent extends GameEvent {
 }
 
 export class DialogControlEvent extends GameEvent {
+    static eventName = 'DialogControlEvent';
     constructor(frame, pid, data) {
         super(frame, pid);
         this.control_id = data.control_id;

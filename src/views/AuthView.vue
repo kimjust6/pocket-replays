@@ -20,26 +20,126 @@ const configStore = useConfigStore();
 const isRegister = computed(() => props.mode === 'register');
 const turnstileEnabled = computed(() => Boolean(configStore.turnstileSiteKey));
 
+// 'none' | 'request' | 'confirm'
+const resetStep = ref('none');
+const resetToken = ref('');
 const email = ref('');
 const password = ref('');
 const passwordConfirm = ref('');
 const turnstileToken = ref('');
 const turnstileRef = ref(null);
 const localError = ref('');
+const successMessage = ref('');
+
+function syncFromRouteQuery() {
+    const queryToken = typeof route.query?.resetToken === 'string'
+        ? route.query.resetToken
+        : typeof route.query?.token === 'string'
+            ? route.query.token
+            : '';
+    if (!isRegister.value && queryToken.trim()) {
+        resetToken.value = queryToken.trim();
+        resetStep.value = 'confirm';
+    } else if (!isRegister.value && route.query?.reset === '1') {
+        resetStep.value = 'request';
+    } else if (isRegister.value) {
+        resetStep.value = 'none';
+    }
+
+    if (!isRegister.value && route.query?.passwordChanged === '1') {
+        successMessage.value = 'Your password has been updated. Please log in with your new password.';
+    }
+}
+
+syncFromRouteQuery();
 
 watch(
     () => props.mode,
     () => {
         localError.value = '';
+        successMessage.value = '';
         authStore.error = '';
+        resetStep.value = 'none';
         turnstileRef.value?.reset?.();
+        syncFromRouteQuery();
     }
 );
 
+watch(
+    () => route.query,
+    () => {
+        syncFromRouteQuery();
+    }
+);
+
+const isForgotRequest = computed(() => !isRegister.value && resetStep.value === 'request');
+const isResetConfirm = computed(() => !isRegister.value && resetStep.value === 'confirm');
 const displayError = computed(() => localError.value || authStore.error);
+
+function setResetStep(step) {
+    localError.value = '';
+    successMessage.value = '';
+    authStore.error = '';
+    password.value = '';
+    passwordConfirm.value = '';
+    resetStep.value = step;
+    turnstileRef.value?.reset?.();
+}
 
 async function handleSubmit() {
     localError.value = '';
+    successMessage.value = '';
+
+    if (isForgotRequest.value) {
+        if (!email.value.trim()) {
+            localError.value = 'Email is required.';
+            return;
+        }
+        if (turnstileEnabled.value && !turnstileToken.value) {
+            localError.value = 'Please complete the Turnstile security check.';
+            return;
+        }
+        try {
+            await authStore.requestPasswordReset(email.value, turnstileToken.value);
+            successMessage.value =
+                'If an account with that email exists, a password reset link has been sent. Please check your inbox.';
+            turnstileRef.value?.reset?.();
+        } catch (_) {
+            turnstileRef.value?.reset?.();
+        }
+        return;
+    }
+
+    if (isResetConfirm.value) {
+        if (!resetToken.value.trim()) {
+            localError.value = 'Password reset token is required.';
+            return;
+        }
+        if (!password.value || password.value.length < 8) {
+            localError.value = 'Password must be at least 8 characters.';
+            return;
+        }
+        if (password.value !== passwordConfirm.value) {
+            localError.value = 'Passwords do not match.';
+            return;
+        }
+        try {
+            await authStore.confirmPasswordReset({
+                token: resetToken.value,
+                password: password.value,
+                passwordConfirm: passwordConfirm.value,
+            });
+            resetToken.value = '';
+            password.value = '';
+            passwordConfirm.value = '';
+            resetStep.value = 'none';
+            successMessage.value = 'Your password has been reset. You can now log in with your new password.';
+        } catch (_) {
+            // Error is captured in authStore.error
+        }
+        return;
+    }
+
     if (!email.value.trim()) {
         localError.value = 'Email is required.';
         return;
@@ -90,6 +190,7 @@ async function handleSubmit() {
                     to="/login"
                     class="tab flex-1 no-underline"
                     :class="{ 'tab-active font-semibold': !isRegister }"
+                    @click="setResetStep('none')"
                 >
                     Log In
                 </router-link>
@@ -103,22 +204,35 @@ async function handleSubmit() {
             </div>
 
             <h1 class="text-2xl font-bold text-base-content">
-                {{ isRegister ? 'Create your account' : 'Welcome back' }}
+                <template v-if="isRegister">Create your account</template>
+                <template v-else-if="isForgotRequest">Reset your password</template>
+                <template v-else-if="isResetConfirm">Set a new password</template>
+                <template v-else>Welcome back</template>
             </h1>
             <p class="mt-1 text-sm text-base-content/70">
-                {{
-                    isRegister
-                        ? 'Sign up with your email and password to upload, store, and analyze your StarCraft II replays.'
-                        : 'Sign in with your email and password to access and upload your saved StarCraft II replays.'
-                }}
+                <template v-if="isRegister">
+                    Sign up with your email and password to upload, store, and analyze your StarCraft II replays.
+                </template>
+                <template v-else-if="isForgotRequest">
+                    Enter your account email address and we'll send you a password reset link.
+                </template>
+                <template v-else-if="isResetConfirm">
+                    Enter the reset token from your email and choose a new password.
+                </template>
+                <template v-else>
+                    Sign in with your email and password to access and upload your saved StarCraft II replays.
+                </template>
             </p>
 
             <div v-if="displayError" role="alert" class="alert alert-error mt-4 py-2 text-sm">
                 <span>{{ displayError }}</span>
             </div>
+            <div v-if="successMessage" role="status" class="alert alert-success mt-4 py-2 text-sm">
+                <span>{{ successMessage }}</span>
+            </div>
 
             <form class="mt-5 space-y-4" @submit.prevent="handleSubmit">
-                <div class="form-control">
+                <div v-if="!isResetConfirm" class="form-control">
                     <label class="label py-1" for="auth-email">
                         <span class="label-text text-xs font-medium">Email</span>
                     </label>
@@ -133,9 +247,34 @@ async function handleSubmit() {
                     />
                 </div>
 
-                <div class="form-control">
+                <div v-if="isResetConfirm" class="form-control">
+                    <label class="label py-1" for="reset-token">
+                        <span class="label-text text-xs font-medium">Reset Token</span>
+                    </label>
+                    <input
+                        id="reset-token"
+                        v-model="resetToken"
+                        type="text"
+                        required
+                        autocomplete="one-time-code"
+                        placeholder="Paste reset token from email"
+                        class="input input-bordered input-sm w-full font-mono"
+                    />
+                </div>
+
+                <div v-if="!isForgotRequest" class="form-control">
                     <label class="label py-1" for="auth-password">
-                        <span class="label-text text-xs font-medium">Password</span>
+                        <span class="label-text text-xs font-medium">
+                            {{ isResetConfirm ? 'New Password' : 'Password' }}
+                        </span>
+                        <button
+                            v-if="!isRegister && !isResetConfirm"
+                            type="button"
+                            class="label-text-alt link link-info text-xs"
+                            @click="setResetStep('request')"
+                        >
+                            Forgot password?
+                        </button>
                     </label>
                     <input
                         id="auth-password"
@@ -143,15 +282,17 @@ async function handleSubmit() {
                         type="password"
                         required
                         minlength="8"
-                        :autocomplete="isRegister ? 'new-password' : 'current-password'"
+                        :autocomplete="isRegister || isResetConfirm ? 'new-password' : 'current-password'"
                         placeholder="Minimum 8 characters"
                         class="input input-bordered input-sm w-full"
                     />
                 </div>
 
-                <div v-if="isRegister" class="form-control">
+                <div v-if="isRegister || isResetConfirm" class="form-control">
                     <label class="label py-1" for="auth-password-confirm">
-                        <span class="label-text text-xs font-medium">Confirm Password</span>
+                        <span class="label-text text-xs font-medium">
+                            {{ isResetConfirm ? 'Confirm New Password' : 'Confirm Password' }}
+                        </span>
                     </label>
                     <input
                         id="auth-password-confirm"
@@ -166,7 +307,7 @@ async function handleSubmit() {
                 </div>
 
                 <TurnstileWidget
-                    v-if="turnstileEnabled"
+                    v-if="turnstileEnabled && !isResetConfirm"
                     ref="turnstileRef"
                     v-model="turnstileToken"
                     :site-key="configStore.turnstileSiteKey"
@@ -178,20 +319,52 @@ async function handleSubmit() {
                     :disabled="authStore.loading"
                 >
                     <span v-if="authStore.loading" class="loading loading-spinner loading-xs"></span>
-                    <span>{{ isRegister ? 'Create Account' : 'Log In' }}</span>
+                    <span v-if="isRegister">Create Account</span>
+                    <span v-else-if="isForgotRequest">Send Reset Link</span>
+                    <span v-else-if="isResetConfirm">Reset Password</span>
+                    <span v-else>Log In</span>
                 </button>
             </form>
 
-            <p class="mt-5 text-center text-xs text-base-content/70">
-                <template v-if="isRegister">
-                    Already have an account?
-                    <router-link to="/login" class="link link-info ml-1">Log in</router-link>
+            <div class="mt-5 text-center text-xs text-base-content/70 space-y-2">
+                <template v-if="isForgotRequest">
+                    <p>
+                        Remember your password?
+                        <button type="button" class="link link-info ml-1" @click="setResetStep('none')">
+                            Back to Log In
+                        </button>
+                    </p>
+                    <p>
+                        Already have a reset token?
+                        <button type="button" class="link link-info ml-1" @click="setResetStep('confirm')">
+                            Enter reset token
+                        </button>
+                    </p>
+                </template>
+                <template v-else-if="isResetConfirm">
+                    <p>
+                        <button type="button" class="link link-info" @click="setResetStep('none')">
+                            Back to Log In
+                        </button>
+                        &bull;
+                        <button type="button" class="link link-info" @click="setResetStep('request')">
+                            Request new reset link
+                        </button>
+                    </p>
+                </template>
+                <template v-else-if="isRegister">
+                    <p>
+                        Already have an account?
+                        <router-link to="/login" class="link link-info ml-1">Log in</router-link>
+                    </p>
                 </template>
                 <template v-else>
-                    New to Pocket SC2 Stats?
-                    <router-link to="/register" class="link link-info ml-1">Create an account</router-link>
+                    <p>
+                        New to Pocket SC2 Stats?
+                        <router-link to="/register" class="link link-info ml-1">Create an account</router-link>
+                    </p>
                 </template>
-            </p>
+            </div>
         </section>
     </div>
 </template>

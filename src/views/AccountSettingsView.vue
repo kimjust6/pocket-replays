@@ -1,12 +1,14 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { storeToRefs } from 'pinia';
+import { useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useReplayStore } from '../stores/replays';
 import { analyzeUserAccounts } from '../services/accountAliasService';
 import { fetchUserReplays } from '../services/replayStorageService';
 import { useQueryParamTab } from '../composables/useQueryParamTab';
 
+const router = useRouter();
 const authStore = useAuthStore();
 const replayStore = useReplayStore();
 const { replays } = storeToRefs(replayStore);
@@ -16,6 +18,13 @@ const manualAlias = ref('');
 const statusMessage = ref('');
 const timezone = ref('(GMT -5:00) Eastern Time (US & Canada), Bogota, Lima');
 const publicAccount = ref('Yes');
+
+const oldPassword = ref('');
+const newPassword = ref('');
+const newPasswordConfirm = ref('');
+const passwordError = ref('');
+const passwordSuccess = ref('');
+const passwordSaving = ref(false);
 
 onMounted(async () => {
     if (authStore.isAuthenticated && replays.value.length === 0) {
@@ -50,6 +59,46 @@ async function handleAddManualAlias() {
     await authStore.confirmAccountAlias(clean);
     manualAlias.value = '';
     statusMessage.value = `Added "${clean}" to your confirmed Battle.net accounts.`;
+}
+
+async function handleChangePassword() {
+    passwordError.value = '';
+    passwordSuccess.value = '';
+
+    if (!oldPassword.value) {
+        passwordError.value = 'Current password is required.';
+        return;
+    }
+    if (!newPassword.value || newPassword.value.length < 8) {
+        passwordError.value = 'New password must be at least 8 characters.';
+        return;
+    }
+    if (newPassword.value !== newPasswordConfirm.value) {
+        passwordError.value = 'New passwords do not match.';
+        return;
+    }
+
+    passwordSaving.value = true;
+    try {
+        const result = await authStore.changePassword({
+            oldPassword: oldPassword.value,
+            password: newPassword.value,
+            passwordConfirm: newPasswordConfirm.value,
+        });
+        oldPassword.value = '';
+        newPassword.value = '';
+        newPasswordConfirm.value = '';
+
+        if (result?.reauthenticated) {
+            passwordSuccess.value = 'Your password has been updated.';
+        } else {
+            await router.push({ path: '/login', query: { passwordChanged: '1' } });
+        }
+    } catch (err) {
+        passwordError.value = authStore.error || err?.message || 'Unable to update password.';
+    } finally {
+        passwordSaving.value = false;
+    }
 }
 </script>
 
@@ -140,6 +189,81 @@ async function handleAddManualAlias() {
                                 <option>(GMT +9:00) Korea Standard Time</option>
                             </select>
                         </div>
+                    </div>
+
+                    <div class="divider my-2"></div>
+
+                    <div class="space-y-4">
+                        <div>
+                            <h3 class="text-base font-bold text-base-content">Change password</h3>
+                            <p class="text-xs text-base-content/60">
+                                Update your account password. Must be at least 8 characters.
+                            </p>
+                        </div>
+
+                        <div v-if="passwordError" role="alert" class="alert alert-error py-2 text-xs">
+                            <span>{{ passwordError }}</span>
+                        </div>
+                        <div v-if="passwordSuccess" role="status" class="alert alert-success py-2 text-xs">
+                            <span>{{ passwordSuccess }}</span>
+                        </div>
+
+                        <form class="grid grid-cols-1 md:grid-cols-2 gap-4" @submit.prevent="handleChangePassword">
+                            <div class="form-control md:col-span-2">
+                                <label class="label py-1" for="current-password">
+                                    <span class="label-text text-xs">Current password</span>
+                                </label>
+                                <input
+                                    id="current-password"
+                                    v-model="oldPassword"
+                                    type="password"
+                                    required
+                                    autocomplete="current-password"
+                                    placeholder="Enter current password"
+                                    class="input input-bordered input-sm w-full md:max-w-sm"
+                                />
+                            </div>
+                            <div class="form-control">
+                                <label class="label py-1" for="new-password">
+                                    <span class="label-text text-xs">New password</span>
+                                </label>
+                                <input
+                                    id="new-password"
+                                    v-model="newPassword"
+                                    type="password"
+                                    required
+                                    minlength="8"
+                                    autocomplete="new-password"
+                                    placeholder="Minimum 8 characters"
+                                    class="input input-bordered input-sm w-full"
+                                />
+                            </div>
+                            <div class="form-control">
+                                <label class="label py-1" for="confirm-new-password">
+                                    <span class="label-text text-xs">Confirm new password</span>
+                                </label>
+                                <input
+                                    id="confirm-new-password"
+                                    v-model="newPasswordConfirm"
+                                    type="password"
+                                    required
+                                    minlength="8"
+                                    autocomplete="new-password"
+                                    placeholder="Re-enter new password"
+                                    class="input input-bordered input-sm w-full"
+                                />
+                            </div>
+                            <div class="md:col-span-2">
+                                <button
+                                    type="submit"
+                                    class="btn btn-info btn-sm"
+                                    :disabled="passwordSaving"
+                                >
+                                    <span v-if="passwordSaving" class="loading loading-spinner loading-xs"></span>
+                                    <span>Update Password</span>
+                                </button>
+                            </div>
+                        </form>
                     </div>
                 </template>
 

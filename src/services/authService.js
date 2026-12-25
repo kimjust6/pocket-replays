@@ -59,3 +59,34 @@ export async function registerAccount({ email, password, passwordConfirm, turnst
 
     return loginWithPassword(cleanEmail, cleanPassword);
 }
+
+export async function changeUserPassword(userId, { oldPassword, password, passwordConfirm }) {
+    const cleanId = String(userId || '').trim();
+    if (!cleanId) {
+        throw new Error('You must be signed in to change your password.');
+    }
+    return pb.collection('users').update(cleanId, {
+        oldPassword: String(oldPassword || ''),
+        password: String(password || ''),
+        passwordConfirm: String(passwordConfirm || ''),
+    });
+}
+
+export async function requestPasswordReset(email, turnstileToken = '') {
+    const cleanEmail = String(email || '').trim();
+    const cleanTurnstile = String(turnstileToken || '').trim();
+    if (cleanTurnstile) {
+        return pb.collection('users').requestPasswordReset(cleanEmail, {
+            headers: { 'X-Turnstile-Token': cleanTurnstile },
+        });
+    }
+    return pb.collection('users').requestPasswordReset(cleanEmail);
+}
+
+export async function confirmPasswordReset(token, password, passwordConfirm) {
+    return pb.collection('users').confirmPasswordReset(
+        String(token || '').trim(),
+        String(password || ''),
+        String(passwordConfirm || '')
+    );
+}

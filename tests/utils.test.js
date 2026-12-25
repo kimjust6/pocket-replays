@@ -296,4 +296,121 @@ describe("collection & zendesk helpers", () => {
         assert.equal(failRes.ok, false);
         assert.deepEqual(failRes.errorCodes, ["invalid-input-response"]);
     });
+
+    it("executes main.pb.js auth and replay hooks in isolated JSVM-like scopes without ReferenceError", () => {
+        const fs = require("node:fs");
+        const path = require("node:path");
+        const vm = require("node:vm");
+
+        const hooksDir = path.resolve(process.cwd(), "pb_hooks");
+        const source = fs.readFileSync(path.join(hooksDir, "main.pb.js"), "utf8");
+        const captured = [];
+
+        const registerHook = (name) => (handler) => {
+            captured.push({ name, src: handler.toString() });
+        };
+
+        const loadSandbox = {
+            __hooks: hooksDir,
+            require,
+            routerUse: registerHook("routerUse"),
+            routerAdd: (_m, p, handler) => captured.push({ name: `routerAdd:${p}`, src: handler.toString() }),
+            onRecordAfterCreateSuccess: registerHook("onRecordAfterCreateSuccess"),
+            cronAdd: (_n, _c, handler) => captured.push({ name: `cronAdd:${_n}`, src: handler.toString() }),
+            onBootstrap: registerHook("onBootstrap"),
+            onRecordCreateRequest: registerHook("onRecordCreateRequest"),
+            onRecordUpdateRequest: registerHook("onRecordUpdateRequest"),
+            onRecordAuthWithPasswordRequest: registerHook("onRecordAuthWithPasswordRequest"),
+            onRecordRequestPasswordResetRequest: registerHook("onRecordRequestPasswordResetRequest"),
+        };
+
+        vm.runInNewContext(source, loadSandbox);
+
+        const makeEvent = () => ({
+            realIP: () => "127.0.0.1",
+            request: { header: { get: () => "" } },
+            requestInfo: () => ({ headers: {}, body: {} }),
+            findUploadedFiles: () => [],
+            record: {
+                get: (k) => {
+                    if (k === "filename") return "test.SC2Replay";
+                    if (k === "replayKey") return "key_1";
+                    if (k === "parsedData") return JSON.stringify({ mapName: "Test", players: [{ name: "P1" }] });
+                    return "";
+                },
+                set: () => {},
+            },
+            next: () => "ok",
+        });
+
+        const targetHooks = [
+            "onRecordAuthWithPasswordRequest",
+            "onRecordRequestPasswordResetRequest",
+            "onRecordCreateRequest",
+            "onRecordUpdateRequest",
+        ];
+
+        for (const hookName of targetHooks) {
+            const entry = captured.find((c) => c.name === hookName);
+            assert.ok(entry, `Expected ${hookName} to be registered`);
+
+            const isolatedContext = {
+                __hooks: hooksDir,
+                require,
+                BadRequestError: class BadRequestError extends Error {},
+                TooManyRequestsError: class TooManyRequestsError extends Error {},
+                $app: {
+                    store: () => {
+                        const m = new Map();
+                        return { get: (k) => m.get(k), set: (k, v) => m.set(k, v) };
+                    },
+                    findFirstRecordByFilter: () => null,
+                },
+            };
+
+            const fn = vm.runInNewContext(`(${entry.src})`, isolatedContext);
+            assert.equal(fn(makeEvent()), "ok");
+        }
+    });
+
+    it("validates PocketBase types.JSONRaw byte-array parsedData payloads in replayValidation", () => {
+        const { validateParsedDataPayload, validateUploadedReplayFiles } = require("../pb_hooks/pages/utils/replayValidation.js");
+        const jsonBytes = Array.from(
+            Buffer.from(JSON.stringify({ mapName: "Old Sun Temple LE", players: [{ name: "MLT" }] }), "utf8")
+        );
+        assert.doesNotThrow(() => validateParsedDataPayload(jsonBytes));
+        assert.doesNotThrow(() => validateParsedDataPayload(Uint8Array.from(jsonBytes)));
+
+        // JSON PATCH requests do not have multipart/form-data Content-Type
+        assert.doesNotThrow(() =>
+            validateUploadedReplayFiles({
+                request: { header: { get: () => "application/json" } },
+                findUploadedFiles: () => {
+                    throw new Error("request Content-Type isn't multipart/form-data");
+                },
+            })
+        );
+    });
+
+    it("includes Vite dev origin in Content-Security-Policy worker-src when VITE_DEV is true", () => {
+        const prevViteDev = process.env.VITE_DEV;
+        process.env.VITE_DEV = "true";
+        try {
+            const middleware = require("../pb_hooks/pages/+middleware.js");
+            const headers = {};
+            middleware({
+                request: { url: "/replay/test123" },
+                response: {
+                    header: (k, v) => {
+                        headers[k] = v;
+                    },
+                },
+            });
+            const csp = headers["Content-Security-Policy"] || "";
+            assert.match(csp, /worker-src 'self' blob: http:\/\/localhost:5173/);
+        } finally {
+            if (prevViteDev === undefined) delete process.env.VITE_DEV;
+            else process.env.VITE_DEV = prevViteDev;
+        }
+    });
 });

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
+import * as allEvents from '../../../src/sc2reader/events/index.js';
 import {
     GameEngine,
     APMTracker,
@@ -103,5 +104,39 @@ describe('SC2Factory & DictCachedSC2Factory', () => {
         expect(p1.load_level).toBe(4);
         reset();
         setFactory(new SC2Factory());
+    });
+
+    it('preserves unminified event.name on all Event subclasses even when class names are minified', () => {
+        const eventEntries = Object.entries(allEvents).filter(
+            ([, val]) => typeof val === 'function' && (val === allEvents.Event || val.prototype instanceof allEvents.Event)
+        );
+        expect(eventEntries.length).toBeGreaterThanOrEqual(40);
+
+        for (const [exportName, EventClass] of eventEntries) {
+            expect(Object.prototype.hasOwnProperty.call(EventClass, 'eventName')).toBe(true);
+            expect(EventClass.eventName).toBe(exportName);
+        }
+
+        // Simulate production minification renaming class.name to single-letter identifiers
+        const targets = [
+            ['PlayerStatsEvent', [16, [1, new Array(30).fill(0)], 98745]],
+            [
+                'UnitBornEvent',
+                [16, { m_unitTagIndex: 1, m_unitTagRecycle: 0, m_unitTypeName: 'SCV', m_controlPlayerId: 1, m_upkeepPlayerId: 1, m_x: 10, m_y: 10 }],
+            ],
+            ['CameraEvent', [16, 0, {}]],
+        ];
+
+        for (const [clsName, ctorArgs] of targets) {
+            const Cls = allEvents[clsName];
+            const origDesc = Object.getOwnPropertyDescriptor(Cls, 'name');
+            Object.defineProperty(Cls, 'name', { value: 'm', configurable: true });
+            try {
+                const instance = new Cls(...ctorArgs);
+                expect(instance.name).toBe(clsName);
+            } finally {
+                if (origDesc) Object.defineProperty(Cls, 'name', origDesc);
+            }
+        }
     });
 });

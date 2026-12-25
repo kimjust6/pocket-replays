@@ -6,6 +6,74 @@ const { getHttpJson } = require("./http.js");
 const { getConfigValue } = require("./pocket.js");
 
 const TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+const AUTH_RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const fallbackRateBuckets = new Map();
+
+function getClientIp(e) {
+    try {
+        return String(e?.realIP?.() || e?.remoteIP?.() || "unknown");
+    } catch (_) {
+        return "unknown";
+    }
+}
+
+function getRateBucket(bucketName) {
+    try {
+        if (typeof $app !== "undefined" && typeof $app?.store === "function") {
+            const store = $app.store();
+            const key = `auth_rate_${bucketName}`;
+            let bucket = store.get(key);
+            if (!bucket || typeof bucket !== "object") {
+                bucket = {};
+                store.set(key, bucket);
+            }
+            return { type: "obj", data: bucket };
+        }
+    } catch (_) {}
+
+    if (!fallbackRateBuckets.has(bucketName)) {
+        fallbackRateBuckets.set(bucketName, new Map());
+    }
+    return { type: "map", data: fallbackRateBuckets.get(bucketName) };
+}
+
+function isAuthRateLimited(bucketName, ip, maxAttempts, windowMs = AUTH_RATE_WINDOW_MS) {
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    const bucket = getRateBucket(bucketName);
+
+    if (bucket.type === "obj") {
+        const recent = (Array.isArray(bucket.data[ip]) ? bucket.data[ip] : []).filter((ts) => ts > cutoff);
+        if (recent.length >= maxAttempts) {
+            bucket.data[ip] = recent;
+            return true;
+        }
+        recent.push(now);
+        bucket.data[ip] = recent;
+        return false;
+    }
+
+    const recent = (bucket.data.get(ip) || []).filter((ts) => ts > cutoff);
+    if (recent.length >= maxAttempts) {
+        bucket.data.set(ip, recent);
+        return true;
+    }
+    recent.push(now);
+    bucket.data.set(ip, recent);
+    return false;
+}
+
+function extractTurnstileToken(e) {
+    let token = "";
+    try {
+        token = String(e?.request?.header?.get?.("X-Turnstile-Token") || "");
+        if (!token) {
+            const info = e?.requestInfo?.();
+            token = String(info?.headers?.["x-turnstile-token"] || info?.body?.turnstileToken || "");
+        }
+    } catch (_) {}
+    return token;
+}
 
 /**
  * Resolve the public Turnstile site key only when both site and secret keys are configured.
@@ -100,6 +168,10 @@ function verifyTurnstileToken(token, remoteIp = "", deps = {}) {
 
 module.exports = {
     TURNSTILE_VERIFY_URL,
+    AUTH_RATE_WINDOW_MS,
+    getClientIp,
+    isAuthRateLimited,
+    extractTurnstileToken,
     getConfiguredTurnstileSiteKey,
     verifyTurnstileToken,
 };

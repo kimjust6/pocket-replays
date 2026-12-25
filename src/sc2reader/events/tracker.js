@@ -4,6 +4,7 @@ import { Length, decodeUtf8 } from '../utils.js';
 const clamp = (v) => Math.max(0, v);
 
 export class TrackerEvent extends Event {
+    static eventName = 'TrackerEvent';
     constructor(frames) {
         super();
         this.frame = frames >>> 0;
@@ -20,6 +21,7 @@ export class TrackerEvent extends Event {
 }
 
 export class PlayerSetupEvent extends TrackerEvent {
+    static eventName = 'PlayerSetupEvent';
     constructor(frames, data) {
         super(frames);
         this.pid = data[0];
@@ -30,6 +32,7 @@ export class PlayerSetupEvent extends TrackerEvent {
 }
 
 export class PlayerStatsEvent extends TrackerEvent {
+    static eventName = 'PlayerStatsEvent';
     constructor(frames, data, build) {
         super(frames);
         this.pid = data[0];
@@ -133,6 +136,7 @@ export class PlayerStatsEvent extends TrackerEvent {
 }
 
 export class UnitBornEvent extends TrackerEvent {
+    static eventName = 'UnitBornEvent';
     constructor(frames, data, build) {
         super(frames);
         this.unit_id_index = data[0];
@@ -151,6 +155,7 @@ export class UnitBornEvent extends TrackerEvent {
 }
 
 export class UnitDiedEvent extends TrackerEvent {
+    static eventName = 'UnitDiedEvent';
     constructor(frames, data, build) {
         super(frames);
         this.unit_id_index = data[0];
@@ -181,6 +186,7 @@ export class UnitDiedEvent extends TrackerEvent {
 }
 
 export class UnitOwnerChangeEvent extends TrackerEvent {
+    static eventName = 'UnitOwnerChangeEvent';
     constructor(frames, data) {
         super(frames);
         this.unit_id_index = data[0];
@@ -195,6 +201,7 @@ export class UnitOwnerChangeEvent extends TrackerEvent {
 }
 
 export class UnitTypeChangeEvent extends TrackerEvent {
+    static eventName = 'UnitTypeChangeEvent';
     constructor(frames, data) {
         super(frames);
         this.unit_id_index = data[0];
@@ -206,6 +213,7 @@ export class UnitTypeChangeEvent extends TrackerEvent {
 }
 
 export class UpgradeCompleteEvent extends TrackerEvent {
+    static eventName = 'UpgradeCompleteEvent';
     constructor(frames, data) {
         super(frames);
         this.pid = data[0];
@@ -216,6 +224,7 @@ export class UpgradeCompleteEvent extends TrackerEvent {
 }
 
 export class UnitInitEvent extends TrackerEvent {
+    static eventName = 'UnitInitEvent';
     constructor(frames, data, build) {
         super(frames);
         this.unit_id_index = data[0];
@@ -234,6 +243,7 @@ export class UnitInitEvent extends TrackerEvent {
 }
 
 export class UnitDoneEvent extends TrackerEvent {
+    static eventName = 'UnitDoneEvent';
     constructor(frames, data) {
         super(frames);
         this.unit_id_index = data[0];
@@ -244,6 +254,7 @@ export class UnitDoneEvent extends TrackerEvent {
 }
 
 export class UnitPositionsEvent extends TrackerEvent {
+    static eventName = 'UnitPositionsEvent';
     constructor(frames, data, build) {
         super(frames);
         this.first_unit_index = data[0];

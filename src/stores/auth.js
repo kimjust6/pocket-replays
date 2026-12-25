@@ -1,7 +1,14 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { pb } from '../services/pbClient';
-import { loginWithPassword, refreshAuthSession, registerAccount } from '../services/authService';
+import {
+    changeUserPassword,
+    confirmPasswordReset as confirmUserPasswordReset,
+    loginWithPassword,
+    refreshAuthSession,
+    registerAccount,
+    requestPasswordReset as requestUserPasswordReset,
+} from '../services/authService';
 import { loadAccountPreferences, saveAccountPreferences } from '../services/accountAliasService';
 
 export function formatPbAuthError(err, fallback = 'Authentication failed.') {
@@ -161,6 +168,67 @@ export const useAuthStore = defineStore('auth', () => {
         isValid.value = false;
     }
 
+    async function changePassword({ oldPassword, password, passwordConfirm }) {
+        if (!user.value?.id) {
+            const err = new Error('You must be signed in to change your password.');
+            error.value = err.message;
+            throw err;
+        }
+        loading.value = true;
+        error.value = '';
+        try {
+            await changeUserPassword(user.value.id, { oldPassword, password, passwordConfirm });
+            // PocketBase rotates tokenKey on password change, invalidating the old JWT.
+            // Re-authenticate when possible; if Turnstile blocks silent re-auth, log out cleanly.
+            const email = user.value?.email;
+            if (email) {
+                try {
+                    const res = await loginWithPassword(email, password);
+                    syncAuthState(res?.record || pb.authStore.record);
+                    return { reauthenticated: true };
+                } catch (_) {
+                    logout();
+                    return { reauthenticated: false };
+                }
+            }
+            logout();
+            return { reauthenticated: false };
+        } catch (err) {
+            error.value = formatPbAuthError(err, 'Unable to update password.');
+            throw err;
+        } finally {
+            loading.value = false;
+        }
+    }
+
+    async function requestPasswordReset(email, turnstileToken = '') {
+        loading.value = true;
+        error.value = '';
+        try {
+            await requestUserPasswordReset(email, turnstileToken);
+            return true;
+        } catch (err) {
+            error.value = formatPbAuthError(err, 'Unable to send password reset email.');
+            throw err;
+        } finally {
+            loading.value = false;
+        }
+    }
+
+    async function confirmPasswordReset({ token, password, passwordConfirm }) {
+        loading.value = true;
+        error.value = '';
+        try {
+            await confirmUserPasswordReset(token, password, passwordConfirm);
+            return true;
+        } catch (err) {
+            error.value = formatPbAuthError(err, 'Unable to reset password.');
+            throw err;
+        } finally {
+            loading.value = false;
+        }
+    }
+
     return {
         user,
         isValid,
@@ -176,5 +244,8 @@ export const useAuthStore = defineStore('auth', () => {
         login,
         register,
         logout,
+        changePassword,
+        requestPasswordReset,
+        confirmPasswordReset,
     };
 });

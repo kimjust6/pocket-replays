@@ -2,6 +2,7 @@ import { Event } from './base.js';
 import { Length } from '../utils.js';
 
 export class MessageEvent extends Event {
+    static eventName = 'MessageEvent';
     constructor(frame, pid) {
         super();
         this.pid = pid;
@@ -21,6 +22,7 @@ export class MessageEvent extends Event {
 }
 
 export class ChatEvent extends MessageEvent {
+    static eventName = 'ChatEvent';
     constructor(frame, pid, target, text) {
         super(frame, pid);
         this.target = target;
@@ -32,6 +34,7 @@ export class ChatEvent extends MessageEvent {
 }
 
 export class ProgressEvent extends MessageEvent {
+    static eventName = 'ProgressEvent';
     constructor(frame, pid, progress) {
         super(frame, pid);
         this.progress = progress;
@@ -39,6 +42,7 @@ export class ProgressEvent extends MessageEvent {
 }
 
 export class PingEvent extends MessageEvent {
+    static eventName = 'PingEvent';
     constructor(frame, pid, target, x, y) {
         super(frame, pid);
         this.target = target;
