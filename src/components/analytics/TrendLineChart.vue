@@ -18,6 +18,27 @@ const props = defineProps({
 
 const hoveredIndex = ref(null);
 const enlarged = ref(false);
+const hiddenSeriesKeys = ref(new Set());
+
+function isSeriesHidden(key) {
+    return hiddenSeriesKeys.value.has(key);
+}
+
+function toggleSeries(key) {
+    const next = new Set(hiddenSeriesKeys.value);
+    if (next.has(key)) {
+        next.delete(key);
+    } else {
+        const remaining = normalizedSeries.value.filter((s) => s.key !== key && !next.has(s.key));
+        if (remaining.length === 0) {
+            // Prevent hiding every series; reset to show all instead
+            hiddenSeriesKeys.value = new Set();
+            return;
+        }
+        next.add(key);
+    }
+    hiddenSeriesKeys.value = next;
+}
 
 function openEnlarged() {
     if (!props.expandable || categories.value.length === 0) return;
@@ -80,6 +101,11 @@ const normalizedSeries = computed(() => {
     ];
 });
 
+const visibleSeries = computed(() => {
+    const filtered = normalizedSeries.value.filter((s) => !hiddenSeriesKeys.value.has(s.key));
+    return filtered.length > 0 ? filtered : normalizedSeries.value;
+});
+
 const categories = computed(() => {
     const labels = [];
     const seen = new Set();
@@ -101,7 +127,7 @@ watch(categories, () => {
 
 const yBounds = computed(() => {
     const vals = [];
-    for (const s of normalizedSeries.value) {
+    for (const s of visibleSeries.value) {
         for (const p of s.points) {
             const v = Number(p.value);
             if (Number.isFinite(v)) vals.push(v);
@@ -171,7 +197,7 @@ function xForCategory(idx) {
 
 const seriesCoords = computed(() => {
     const cats = categories.value;
-    return normalizedSeries.value.map((s) => {
+    return visibleSeries.value.map((s) => {
         const valueMap = new Map(s.points.map((p) => [String(p.label ?? ''), Number(p.value) || 0]));
         let lastVal = 0;
         const coords = cats.map((lbl, idx) => {
@@ -204,7 +230,7 @@ function buildSmoothPath(pts) {
 
 const barGeometry = computed(() => {
     const count = Math.max(1, categories.value.length);
-    const sCount = Math.max(1, normalizedSeries.value.length);
+    const sCount = Math.max(1, visibleSeries.value.length);
     const slotW = plotW.value / count;
     const groupW = Math.min(slotW * 0.72, sCount * 42);
     const barW = Math.max(10, Math.min(38, (groupW - (sCount - 1) * 4) / sCount));
@@ -264,6 +290,35 @@ const tooltipEntries = computed(() => {
         value: s.coords[hoveredIndex.value]?.value ?? 0,
     }));
 });
+
+const tooltipLeftPct = computed(() => {
+    if (hoveredIndex.value === null || width.value <= 0) return 50;
+    const x = xForCategory(hoveredIndex.value);
+    return Math.max(10, Math.min(90, (x / width.value) * 100));
+});
+
+function onSvgMouseMove(event) {
+    const cats = categories.value;
+    if (cats.length === 0) return;
+    const svg = event.currentTarget;
+    const rect = svg?.getBoundingClientRect?.();
+    if (!rect || rect.width <= 0) return;
+    const svgX = ((event.clientX - rect.left) / rect.width) * width.value;
+    if (svgX < padLeft - 8 || svgX > width.value - padRight + 8) {
+        hoveredIndex.value = null;
+        return;
+    }
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < cats.length; i++) {
+        const d = Math.abs(xForCategory(i) - svgX);
+        if (d < bestDist) {
+            bestDist = d;
+            bestIdx = i;
+        }
+    }
+    hoveredIndex.value = bestIdx;
+}
 </script>
 
 <template>
@@ -273,12 +328,33 @@ const tooltipEntries = computed(() => {
         </div>
         <div
             v-else
-            class="relative"
+            class="relative group"
             :class="expandable ? 'cursor-zoom-in' : ''"
+            :role="expandable ? 'button' : undefined"
+            :tabindex="expandable ? 0 : undefined"
+            :aria-label="expandable ? `Enlarge ${title || seriesLabel} chart` : undefined"
             :title="expandable ? 'Click to enlarge chart' : undefined"
             @click="openEnlarged"
+            @keydown.enter.self.prevent="openEnlarged"
+            @keydown.space.self.prevent="openEnlarged"
         >
-            <svg :viewBox="`0 0 ${width} ${height}`" class="w-full h-auto overflow-visible">
+            <button
+                v-if="expandable"
+                type="button"
+                class="btn btn-ghost btn-xs absolute right-1 top-0 z-10 opacity-60 group-hover:opacity-100 focus:opacity-100 text-base-content/70 hover:text-info"
+                aria-label="Expand chart"
+                title="Expand chart"
+                @click.stop="openEnlarged"
+            >
+                ⤢
+            </button>
+
+            <svg
+                :viewBox="`0 0 ${width} ${height}`"
+                class="w-full h-auto overflow-visible"
+                @mousemove="onSvgMouseMove"
+                @mouseleave="hoveredIndex = null"
+            >
                 <!-- Horizontal Gridlines & Y Ticks -->
                 <g v-for="tick in yBounds.ticks" :key="tick">
                     <line
@@ -298,6 +374,18 @@ const tooltipEntries = computed(() => {
                         {{ tick }}
                     </text>
                 </g>
+
+                <!-- Vertical Crosshair -->
+                <line
+                    v-if="hoveredIndex !== null && categories[hoveredIndex] !== undefined"
+                    :x1="xForCategory(hoveredIndex)"
+                    :x2="xForCategory(hoveredIndex)"
+                    :y1="padTop"
+                    :y2="height - padBottom"
+                    class="stroke-base-content/30"
+                    stroke-width="1"
+                    stroke-dasharray="3 3"
+                />
 
                 <!-- X Axis Labels -->
                 <g v-for="tick in xAxisTicks" :key="tick.key">
@@ -357,42 +445,43 @@ const tooltipEntries = computed(() => {
                         />
                     </g>
                 </template>
-
-                <!-- Hover Tooltip -->
-                <g v-if="hoveredIndex !== null && categories[hoveredIndex] !== undefined">
-                    <rect
-                        :x="Math.min(width - 154, Math.max(padLeft, xForCategory(hoveredIndex) - 74))"
-                        :y="4"
-                        width="148"
-                        :height="20 + tooltipEntries.length * 14"
-                        rx="4"
-                        class="fill-base-300 stroke-base-content/20"
-                    />
-                    <text
-                        :x="Math.min(width - 146, Math.max(padLeft + 8, xForCategory(hoveredIndex) - 66))"
-                        y="18"
-                        class="fill-base-content text-[10px] font-semibold"
-                    >
-                        {{ categories[hoveredIndex] }}
-                    </text>
-                    <text
-                        v-for="(entry, eIdx) in tooltipEntries"
-                        :key="entry.label"
-                        :x="Math.min(width - 146, Math.max(padLeft + 8, xForCategory(hoveredIndex) - 66))"
-                        :y="32 + eIdx * 14"
-                        class="fill-base-content/85 text-[10px]"
-                    >
-                        {{ entry.label }}: {{ entry.value }}
-                    </text>
-                </g>
             </svg>
 
-            <!-- Legend -->
-            <div class="mt-1 flex flex-wrap items-center justify-center gap-4 text-xs text-base-content/75">
-                <span v-for="s in seriesCoords" :key="'leg-' + s.key" class="inline-flex items-center gap-1.5">
+            <!-- Auto-Sized HTML Overlay Tooltip -->
+            <div
+                v-if="hoveredIndex !== null && categories[hoveredIndex] !== undefined"
+                class="pointer-events-none absolute top-1 z-20 -translate-x-1/2 rounded-lg border border-base-content/20 bg-base-300/95 px-2.5 py-1.5 text-[11px] shadow-lg backdrop-blur-sm whitespace-nowrap"
+                :style="{ left: `${tooltipLeftPct}%` }"
+            >
+                <div class="font-semibold text-base-content mb-0.5">{{ categories[hoveredIndex] }}</div>
+                <div
+                    v-for="entry in tooltipEntries"
+                    :key="entry.label"
+                    class="flex items-center justify-between gap-3 text-base-content/85"
+                >
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="inline-block h-2 w-2 rounded-full shrink-0" :style="{ backgroundColor: entry.color }"></span>
+                        <span>{{ entry.label }}</span>
+                    </span>
+                    <span class="font-mono font-semibold text-base-content">{{ entry.value }}</span>
+                </div>
+            </div>
+
+            <!-- Interactive Legend -->
+            <div class="mt-1 flex flex-wrap items-center justify-center gap-2 text-xs text-base-content/75">
+                <button
+                    v-for="s in normalizedSeries"
+                    :key="'leg-' + s.key"
+                    type="button"
+                    class="inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 transition-opacity hover:bg-base-content/10"
+                    :class="isSeriesHidden(s.key) ? 'opacity-40 line-through' : ''"
+                    :aria-pressed="!isSeriesHidden(s.key)"
+                    :title="normalizedSeries.length > 1 ? 'Click to toggle series' : undefined"
+                    @click.stop="normalizedSeries.length > 1 && toggleSeries(s.key)"
+                >
                     <span class="inline-block h-2.5 w-2.5 rounded-full" :style="{ backgroundColor: s.color }"></span>
                     <span>{{ s.label }}</span>
-                </span>
+                </button>
             </div>
         </div>
 

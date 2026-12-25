@@ -103,7 +103,10 @@ export class Replay {
                 throw new MPQError('Unable to construct the MPQArchive', e);
             }
 
-            const headerContent = this.archive.header.user_data_header.content;
+            const headerContent = this.archive.header.user_data_header?.content;
+            if (!headerContent) {
+                throw new MPQError('Missing SC2Replay MPQ user-data header');
+            }
             const headerData = new BitPackedDecoder(headerContent).readStruct();
             this.versions = Object.values(headerData[1]);
             this.frames = headerData[3];

@@ -119,7 +119,7 @@ export function useAnalyticsFilters(replays, authStore = null) {
         }
     }
 
-    function buildBaseFilters(rangeValue = 'all_time') {
+    function buildBaseFilters(rangeValue = 'all_time', chartRange = null) {
         const f = {
             format: { logic: 'equal', value: appliedFilters.value.format },
             game_type: { logic: 'equal', value: appliedFilters.value.gameType },
@@ -128,13 +128,16 @@ export function useAnalyticsFilters(replays, authStore = null) {
         if (rangeValue && rangeValue !== 'all_time') {
             f.replay_date = { logic: 'relative', value: rangeValue };
         }
-        if (appliedFilters.value.startDate || appliedFilters.value.endDate) {
+        const gStart = appliedFilters.value.startDate || '';
+        const gEnd = appliedFilters.value.endDate || '';
+        const cStart = String(chartRange?.startDate || '').trim();
+        const cEnd = String(chartRange?.endDate || '').trim();
+        const start = gStart && cStart ? (gStart > cStart ? gStart : cStart) : gStart || cStart;
+        const end = gEnd && cEnd ? (gEnd < cEnd ? gEnd : cEnd) : gEnd || cEnd;
+        if (start || end) {
             f.date_range = {
                 logic: 'date_range',
-                value: {
-                    start: appliedFilters.value.startDate,
-                    end: appliedFilters.value.endDate,
-                },
+                value: { start, end },
             };
         }
         return f;

@@ -1,6 +1,8 @@
 <script setup>
 import { computed } from 'vue';
 import AppIcon from '../layout/AppIcon.vue';
+import DateRangeInputs from './DateRangeInputs.vue';
+import { getLastNDaysBounds } from '../../services/metricsCatalog';
 
 const props = defineProps({
     account: { type: String, default: 'ALL' },
@@ -51,26 +53,12 @@ const TIMELINE_PRESETS = [
     { key: 'all', label: 'All', days: null, title: 'All dates' },
 ];
 
-function formatIsoDate(date) {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const d = String(date.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-}
-
-function getPresetBounds(days) {
-    if (!days) return { start: '', end: '' };
-    const end = new Date();
-    const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - (days - 1));
-    return { start: formatIsoDate(start), end: formatIsoDate(end) };
-}
-
 const activeTimelinePreset = computed(() => {
     if (!props.startDate && !props.endDate) return 'all';
     for (const preset of TIMELINE_PRESETS) {
         if (!preset.days) continue;
-        const { start, end } = getPresetBounds(preset.days);
-        if (props.startDate === start && props.endDate === end) {
+        const { startDate, endDate } = getLastNDaysBounds(preset.days);
+        if (props.startDate === startDate && props.endDate === endDate) {
             return preset.key;
         }
     }
@@ -78,9 +66,9 @@ const activeTimelinePreset = computed(() => {
 });
 
 function selectTimelinePreset(preset) {
-    const { start, end } = getPresetBounds(preset.days);
-    emit('update:startDate', start);
-    emit('update:endDate', end);
+    const { startDate, endDate } = getLastNDaysBounds(preset.days);
+    emit('update:startDate', startDate);
+    emit('update:endDate', endDate);
     emit('apply');
 }
 
@@ -179,38 +167,14 @@ const emit = defineEmits([
                 >
                     Custom
                 </span>
-                <label class="flex items-center gap-1 text-base-content/70">
-                    <span class="sr-only">Start date</span>
-                    <input
-                        type="date"
-                        aria-label="Start date"
-                        :value="startDate"
-                        :max="endDate || undefined"
-                        class="input input-bordered input-xs font-mono"
-                        @input="emit('update:startDate', $event.target.value)"
-                    />
-                </label>
-                <span class="text-base-content/45" aria-hidden="true">&rarr;</span>
-                <label class="flex items-center gap-1 text-base-content/70">
-                    <span class="sr-only">End date</span>
-                    <input
-                        type="date"
-                        aria-label="End date"
-                        :value="endDate"
-                        :min="startDate || undefined"
-                        class="input input-bordered input-xs font-mono"
-                        @input="emit('update:endDate', $event.target.value)"
-                    />
-                </label>
-                <button
-                    v-if="startDate || endDate"
-                    type="button"
-                    class="btn btn-ghost btn-xs text-base-content/60 hover:text-error"
-                    title="Clear date range"
-                    @click="clearDateRange"
-                >
-                    Clear
-                </button>
+                <DateRangeInputs
+                    :start-date="startDate"
+                    :end-date="endDate"
+                    @update:start-date="emit('update:startDate', $event)"
+                    @update:end-date="emit('update:endDate', $event)"
+                    @apply="emit('apply')"
+                    @clear="clearDateRange"
+                />
             </div>
         </div>
     </section>

@@ -11,11 +11,17 @@ import { useAnalyticsFilters } from '../composables/useAnalyticsFilters';
 import { replaceQueryParams, useQueryParamTab } from '../composables/useQueryParamTab';
 import { extractBattleNetId } from '../services/accountAliasService';
 import AnalyticsFilterBar from '../components/analytics/AnalyticsFilterBar.vue';
+import DateRangeInputs from '../components/analytics/DateRangeInputs.vue';
 import ActiveReplayCard from '../components/analytics/ActiveReplayCard.vue';
 import TrendLineChart from '../components/analytics/TrendLineChart.vue';
 import NewChartModal from '../components/analytics/NewChartModal.vue';
 import MetricPickerModal, { KPI_CATALOG } from '../components/analytics/MetricPickerModal.vue';
-import { DATE_RANGE_OPTIONS, GROUP_BY_NO_MAP_OPTIONS, GROUP_BY_OPTIONS } from '../services/metricsCatalog';
+import {
+    DATE_RANGE_OPTIONS,
+    GROUP_BY_NO_MAP_OPTIONS,
+    GROUP_BY_OPTIONS,
+    getDateRangeBounds,
+} from '../services/metricsCatalog';
 import DivisionPerformancePanel from '../components/analytics/DivisionPerformancePanel.vue';
 import MapPerformancePanel from '../components/analytics/MapPerformancePanel.vue';
 import GameLengthPerformancePanel from '../components/analytics/GameLengthPerformancePanel.vue';
@@ -287,11 +293,30 @@ const matchupReport = computed(() => {
 
 const mmrTrendRange = ref('all_time');
 const mmrTrendGroupBy = ref('day');
+const mmrTrendStartDate = ref('');
+const mmrTrendEndDate = ref('');
+
+function applyWidgetRange(widget, rangeVal) {
+    widget.range = rangeVal;
+    const { startDate, endDate } = getDateRangeBounds(rangeVal);
+    widget.startDate = startDate;
+    widget.endDate = endDate;
+}
+
+function applyNamedChartRange(rangeRef, startRef, endRef, rangeVal) {
+    rangeRef.value = rangeVal;
+    const { startDate, endDate } = getDateRangeBounds(rangeVal);
+    startRef.value = startDate;
+    endRef.value = endDate;
+}
 
 const mmrComparisonSeries = computed(() =>
     buildTrendSeries(replays.value, {
         groupBy: mmrTrendGroupBy.value,
-        filters: buildBaseFilters(mmrTrendRange.value),
+        filters: buildBaseFilters(mmrTrendRange.value, {
+            startDate: mmrTrendStartDate.value,
+            endDate: mmrTrendEndDate.value,
+        }),
         settings: { account_name: appliedFilters.value.account, owned_accounts: availableAccounts.value },
         series: [
             { key: 'my_mmr_min', metric: 'player_mmr_min', label: 'My MMR Min', color: '#4fd1c5' },
@@ -303,11 +328,16 @@ const mmrComparisonSeries = computed(() =>
 
 const sqUnspentRange = ref('all_time');
 const sqUnspentGroupBy = ref('account_matchup');
+const sqUnspentStartDate = ref('');
+const sqUnspentEndDate = ref('');
 
 const sqVsUnspentSeries = computed(() =>
     buildTrendSeries(replays.value, {
         groupBy: sqUnspentGroupBy.value,
-        filters: buildBaseFilters(sqUnspentRange.value),
+        filters: buildBaseFilters(sqUnspentRange.value, {
+            startDate: sqUnspentStartDate.value,
+            endDate: sqUnspentEndDate.value,
+        }),
         settings: { account_name: appliedFilters.value.account, owned_accounts: availableAccounts.value },
         series: [
             { key: 'sq_avg', metric: 'player_spending_quotient_avg', label: 'My Spending Quotient Avg', color: '#4fd1c5' },
@@ -316,10 +346,17 @@ const sqVsUnspentSeries = computed(() =>
     })
 );
 
+const supplyWorkersRange = ref('all_time');
+const supplyWorkersStartDate = ref('');
+const supplyWorkersEndDate = ref('');
+
 const supplyWorkersSeries = computed(() =>
     buildTrendSeries(replays.value, {
         groupBy: 'account_matchup',
-        filters: buildBaseFilters(summaryRange.value),
+        filters: buildBaseFilters(supplyWorkersRange.value, {
+            startDate: supplyWorkersStartDate.value,
+            endDate: supplyWorkersEndDate.value,
+        }),
         settings: { account_name: appliedFilters.value.account, owned_accounts: availableAccounts.value },
         series: [
             { key: 'supply_block', metric: 'player_supply_block_time_avg', label: 'My Supply Block Time Avg (s)', color: '#f59e0b' },
@@ -334,7 +371,10 @@ const widgetPointsById = computed(() => {
         const res = runReport(replays.value, {
             metrics: [widget.groupBy, widget.metric],
             group_bys: [widget.groupBy],
-            filters: buildBaseFilters(widget.range),
+            filters: buildBaseFilters(widget.range, {
+                startDate: widget.startDate,
+                endDate: widget.endDate,
+            }),
             order: [{ [widget.groupBy]: 'asc' }],
             settings: { account_name: appliedFilters.value.account, owned_accounts: availableAccounts.value },
         });
@@ -588,33 +628,57 @@ onMounted(() => {
                 class="glass-surface rounded-xl border border-base-content/15 overflow-hidden flex flex-col transition-colors hover:border-base-content/25"
                 :class="chartSpanClass(widget.size)"
             >
-                <div class="flex items-center justify-between gap-2 border-b border-base-content/10 px-3 py-2 bg-base-200/40">
+                <div class="border-b border-base-content/10 px-3 py-2 bg-base-200/40 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-base-content/75 truncate">
+                                {{ widget.label }}
+                            </span>
+                            <span
+                                v-if="widget.startDate || widget.endDate"
+                                class="badge badge-info badge-outline badge-xs shrink-0"
+                            >
+                                Custom
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button
+                                type="button"
+                                class="btn btn-ghost btn-xs border border-base-content/20"
+                                @click="openEditWidgetModal(widget)"
+                            >
+                                Edit
+                            </button>
+                            <button
+                                v-if="editLayout"
+                                type="button"
+                                class="btn btn-ghost btn-xs text-error"
+                                @click="removeChartWidget(widget.id)"
+                            >
+                                Remove
+                            </button>
+                        </div>
+                    </div>
                     <div class="flex items-center gap-1.5 flex-wrap">
-                        <span class="text-xs font-semibold uppercase tracking-wider text-base-content/75 mr-1">
-                            {{ widget.label }}
-                        </span>
-                        <button
-                            type="button"
-                            class="btn btn-ghost btn-xs border border-base-content/20"
-                            @click="openEditWidgetModal(widget)"
-                        >
-                            Edit
-                        </button>
                         <select v-model="widget.groupBy" aria-label="Group by" class="select select-bordered select-xs">
                             <option v-for="g in GROUP_BY_OPTIONS" :key="g.value" :value="g.value">{{ g.label }}</option>
                         </select>
-                        <select v-model="widget.range" aria-label="Chart range" class="select select-bordered select-xs">
+                        <select
+                            :value="widget.range"
+                            aria-label="Chart range"
+                            class="select select-bordered select-xs"
+                            @change="applyWidgetRange(widget, $event.target.value)"
+                        >
                             <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
                         </select>
+                        <DateRangeInputs
+                            v-model:start-date="widget.startDate"
+                            v-model:end-date="widget.endDate"
+                            :start-label="`${widget.label} start date`"
+                            :end-label="`${widget.label} end date`"
+                            @clear="widget.range = 'all_time'"
+                        />
                     </div>
-                    <button
-                        v-if="editLayout"
-                        type="button"
-                        class="btn btn-ghost btn-xs text-error"
-                        @click="removeChartWidget(widget.id)"
-                    >
-                        Remove
-                    </button>
                 </div>
 
                 <div class="p-3 flex-1">
@@ -628,13 +692,25 @@ onMounted(() => {
                             <select v-model="widget.groupBy" aria-label="Fullscreen group by" class="select select-bordered select-xs">
                                 <option v-for="g in GROUP_BY_OPTIONS" :key="g.value" :value="g.value">{{ g.label }}</option>
                             </select>
-                            <select v-model="widget.range" aria-label="Fullscreen chart range" class="select select-bordered select-xs">
+                            <select
+                                :value="widget.range"
+                                aria-label="Fullscreen chart range"
+                                class="select select-bordered select-xs"
+                                @change="applyWidgetRange(widget, $event.target.value)"
+                            >
                                 <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
                             </select>
                             <select v-model="widget.chartType" aria-label="Fullscreen chart type" class="select select-bordered select-xs">
                                 <option value="line">Line</option>
                                 <option value="bar">Bar</option>
                             </select>
+                            <DateRangeInputs
+                                v-model:start-date="widget.startDate"
+                                v-model:end-date="widget.endDate"
+                                :start-label="`${widget.label} fullscreen start date`"
+                                :end-label="`${widget.label} fullscreen end date`"
+                                @clear="widget.range = 'all_time'"
+                            />
                         </template>
                     </TrendLineChart>
                 </div>
@@ -644,16 +720,28 @@ onMounted(() => {
         <!-- Panel 3b: Full-Width MMR Comparison Multi-Series Trend -->
         <section class="glass-surface rounded-lg border border-base-content/15 overflow-hidden">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-content/10 px-4 py-2.5 bg-base-200/40">
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                     <span class="text-xs font-semibold uppercase tracking-wider text-base-content/70">MMR Comparison</span>
                     <select v-model="mmrTrendGroupBy" aria-label="MMR trend group by" class="select select-bordered select-xs">
                         <option v-for="g in GROUP_BY_NO_MAP_OPTIONS" :key="g.value" :value="g.value">
                             {{ g.label }}
                         </option>
                     </select>
-                    <select v-model="mmrTrendRange" aria-label="MMR trend range" class="select select-bordered select-xs">
+                    <select
+                        :value="mmrTrendRange"
+                        aria-label="MMR trend range"
+                        class="select select-bordered select-xs"
+                        @change="applyNamedChartRange(mmrTrendRange, mmrTrendStartDate, mmrTrendEndDate, $event.target.value)"
+                    >
                         <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
                     </select>
+                    <DateRangeInputs
+                        v-model:start-date="mmrTrendStartDate"
+                        v-model:end-date="mmrTrendEndDate"
+                        start-label="MMR Comparison start date"
+                        end-label="MMR Comparison end date"
+                        @clear="mmrTrendRange = 'all_time'"
+                    />
                 </div>
             </div>
             <div class="p-4">
@@ -664,9 +752,21 @@ onMounted(() => {
                                 {{ g.label }}
                             </option>
                         </select>
-                        <select v-model="mmrTrendRange" aria-label="Fullscreen MMR trend range" class="select select-bordered select-xs">
+                        <select
+                            :value="mmrTrendRange"
+                            aria-label="Fullscreen MMR trend range"
+                            class="select select-bordered select-xs"
+                            @change="applyNamedChartRange(mmrTrendRange, mmrTrendStartDate, mmrTrendEndDate, $event.target.value)"
+                        >
                             <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
                         </select>
+                        <DateRangeInputs
+                            v-model:start-date="mmrTrendStartDate"
+                            v-model:end-date="mmrTrendEndDate"
+                            start-label="MMR Comparison fullscreen start date"
+                            end-label="MMR Comparison fullscreen end date"
+                            @clear="mmrTrendRange = 'all_time'"
+                        />
                     </template>
                 </TrendLineChart>
             </div>
@@ -734,9 +834,21 @@ onMounted(() => {
                             {{ g.label }}
                         </option>
                     </select>
-                    <select v-model="sqUnspentRange" aria-label="Spending range" class="select select-bordered select-xs">
+                    <select
+                        :value="sqUnspentRange"
+                        aria-label="Spending range"
+                        class="select select-bordered select-xs"
+                        @change="applyNamedChartRange(sqUnspentRange, sqUnspentStartDate, sqUnspentEndDate, $event.target.value)"
+                    >
                         <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
                     </select>
+                    <DateRangeInputs
+                        v-model:start-date="sqUnspentStartDate"
+                        v-model:end-date="sqUnspentEndDate"
+                        start-label="Spending Quotient start date"
+                        end-label="Spending Quotient end date"
+                        @clear="sqUnspentRange = 'all_time'"
+                    />
                 </div>
                 <div class="p-4">
                     <TrendLineChart
@@ -752,20 +864,67 @@ onMounted(() => {
                                     {{ g.label }}
                                 </option>
                             </select>
-                            <select v-model="sqUnspentRange" aria-label="Fullscreen spending range" class="select select-bordered select-xs">
+                            <select
+                                :value="sqUnspentRange"
+                                aria-label="Fullscreen spending range"
+                                class="select select-bordered select-xs"
+                                @change="applyNamedChartRange(sqUnspentRange, sqUnspentStartDate, sqUnspentEndDate, $event.target.value)"
+                            >
                                 <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
                             </select>
+                            <DateRangeInputs
+                                v-model:start-date="sqUnspentStartDate"
+                                v-model:end-date="sqUnspentEndDate"
+                                start-label="Spending Quotient fullscreen start date"
+                                end-label="Spending Quotient fullscreen end date"
+                                @clear="sqUnspentRange = 'all_time'"
+                            />
                         </template>
                     </TrendLineChart>
                 </div>
             </article>
 
             <article class="glass-surface rounded-lg border border-base-content/15 overflow-hidden">
-                <div class="border-b border-base-content/10 px-4 py-2.5 bg-base-200/40 text-xs font-semibold uppercase tracking-wider text-base-content/70">
-                    Supply Block Time (s) vs Workers Avg by Matchup
+                <div class="flex flex-wrap items-center gap-2 border-b border-base-content/10 px-4 py-2.5 bg-base-200/40">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-base-content/70">
+                        Supply Block Time (s) vs Workers Avg by Matchup
+                    </span>
+                    <select
+                        :value="supplyWorkersRange"
+                        aria-label="Supply workers range"
+                        class="select select-bordered select-xs"
+                        @change="applyNamedChartRange(supplyWorkersRange, supplyWorkersStartDate, supplyWorkersEndDate, $event.target.value)"
+                    >
+                        <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
+                    </select>
+                    <DateRangeInputs
+                        v-model:start-date="supplyWorkersStartDate"
+                        v-model:end-date="supplyWorkersEndDate"
+                        start-label="Supply Block vs Workers start date"
+                        end-label="Supply Block vs Workers end date"
+                        @clear="supplyWorkersRange = 'all_time'"
+                    />
                 </div>
                 <div class="p-4">
-                    <TrendLineChart :series="supplyWorkersSeries" chart-type="bar" wide :height="220" />
+                    <TrendLineChart :series="supplyWorkersSeries" title="Supply Block Time (s) vs Workers Avg" chart-type="bar" wide :height="220">
+                        <template #controls>
+                            <select
+                                :value="supplyWorkersRange"
+                                aria-label="Fullscreen supply workers range"
+                                class="select select-bordered select-xs"
+                                @change="applyNamedChartRange(supplyWorkersRange, supplyWorkersStartDate, supplyWorkersEndDate, $event.target.value)"
+                            >
+                                <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
+                            </select>
+                            <DateRangeInputs
+                                v-model:start-date="supplyWorkersStartDate"
+                                v-model:end-date="supplyWorkersEndDate"
+                                start-label="Supply Block vs Workers fullscreen start date"
+                                end-label="Supply Block vs Workers fullscreen end date"
+                                @clear="supplyWorkersRange = 'all_time'"
+                            />
+                        </template>
+                    </TrendLineChart>
                 </div>
             </article>
         </section>

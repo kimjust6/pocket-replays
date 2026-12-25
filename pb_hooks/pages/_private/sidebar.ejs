@@ -6,7 +6,7 @@
             <label
                 for="my-drawer-3"
                 aria-label="Close sidebar navigation"
-                onmousedown="event.preventDefault()"
+                data-prevent-focus
                 class="hamburger-btn group flex items-center justify-center w-11 h-11 rounded-xl cursor-pointer bg-transparent text-base-content hover:text-accent focus:outline-none active:scale-95 transition-all duration-200">
                 <%- include('icon.ejs', { name: 'hamburger' }) %>
             </label>
@@ -15,7 +15,7 @@
         <ul class="menu p-0 gap-1.5 w-full">
             <li>
                 <a href="/"
-                    onclick="const d = document.getElementById('my-drawer-3'); if (d) d.checked = false;"
+                    data-close-drawer
                     class="flex items-center min-h-[46px] px-4 py-3 rounded-xl text-base font-medium hover:bg-base-content/10 hover:text-secondary active:scale-[0.98] transition-all duration-150 <%= data.currentPath === '/' ? 'bg-accent/15 text-accent font-semibold' : 'text-base-content' %>">
                     Home
                 </a>
@@ -23,7 +23,7 @@
             <% data.navigation.forEach(function(item) { %>
                 <li>
                     <a href="<%= item.url %>"
-                        onclick="const d = document.getElementById('my-drawer-3'); if (d) d.checked = false;"
+                        data-close-drawer
                         class="flex items-center min-h-[46px] px-4 py-3 rounded-xl text-base font-medium hover:bg-base-content/10 hover:text-secondary active:scale-[0.98] transition-all duration-150 <%= data.currentPath === item.url ? 'bg-accent/15 text-accent font-semibold' : 'text-base-content' %>">
                         <%= item.title %>
                     </a>
@@ -36,7 +36,7 @@
                 { href: '/register', label: 'Create Account', variant: 'btn-info' },
             ].forEach(function(link) { %>
                 <a href="<%= link.href %>"
-                    onclick="const d = document.getElementById('my-drawer-3'); if (d) d.checked = false;"
+                    data-close-drawer
                     class="btn <%= link.variant %> btn-sm w-full no-underline">
                     <%= link.label %>
                 </a>

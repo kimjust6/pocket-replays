@@ -9,6 +9,7 @@ const {
     SITE_SOCIALS,
 } = require('./utils/constants.js');
 const { getBaseUrl } = require('./utils/format.js');
+const { isViteDevMode } = require('./utils/routeHandlers.js');
 
 /** @type {import('pocketpages').MiddlewareLoaderFunc} */
 module.exports = function (api) {
@@ -39,9 +40,7 @@ module.exports = function (api) {
 
     const baseUrl = getBaseUrl();
 
-    const isViteDev =
-        (typeof process !== 'undefined' && process?.env?.VITE_DEV === 'true') ||
-        (typeof $os !== 'undefined' && typeof $os.getenv === 'function' && $os.getenv('VITE_DEV') === 'true');
+    const isViteDev = isViteDevMode();
     const devOrigin = isViteDev ? ' http://localhost:5173' : '';
     const devWs = isViteDev ? ' ws://localhost:5173' : '';
 
@@ -56,14 +55,14 @@ module.exports = function (api) {
                 'Content-Security-Policy',
                 [
                     "default-src 'self'",
-                    `script-src 'self' 'unsafe-inline'${devOrigin} https://*.youtube.com https://youtube.com https://*.ytimg.com https://www.googletagmanager.com https://www.google.com https://cdnjs.cloudflare.com`,
-                    "frame-src 'self' https://*.youtube.com https://youtube.com https://*.youtube-nocookie.com",
+                    `script-src 'self'${devOrigin} https://*.youtube.com https://youtube.com https://*.ytimg.com https://www.googletagmanager.com https://www.google.com https://challenges.cloudflare.com`,
+                    "frame-src 'self' https://*.youtube.com https://youtube.com https://*.youtube-nocookie.com https://challenges.cloudflare.com",
                     "frame-ancestors 'self'",
                     `img-src 'self' data: blob: ${baseUrl} https://*.r2.cloudflarestorage.com https://*.ytimg.com https://*.youtube.com https://*.ggpht.com https://www.google.com https://www.googletagmanager.com`,
-                    `connect-src 'self'${devOrigin}${devWs} https://*.r2.cloudflarestorage.com https://*.youtube.com https://youtubei.googleapis.com https://yt3.ggpht.com https://www.google-analytics.com https://www.googletagmanager.com`,
+                    `connect-src 'self'${devOrigin}${devWs} https://*.r2.cloudflarestorage.com https://*.youtube.com https://youtubei.googleapis.com https://yt3.ggpht.com https://www.google-analytics.com https://www.googletagmanager.com https://challenges.cloudflare.com`,
                     "media-src 'self' blob: https://*.r2.cloudflarestorage.com https://*.youtube.com https://*.googlevideo.com",
-                    `style-src 'self' 'unsafe-inline'${devOrigin} https://cdnjs.cloudflare.com`,
-                    "font-src 'self' data: https://cdnjs.cloudflare.com",
+                    `style-src 'self' 'unsafe-inline'${devOrigin}`,
+                    "font-src 'self' data:",
                     "worker-src 'self' blob:",
                     "object-src 'none'",
                     "base-uri 'self'",

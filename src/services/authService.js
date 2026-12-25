@@ -4,14 +4,23 @@ export async function refreshAuthSession() {
     return pb.collection('users').authRefresh();
 }
 
-export async function loginWithPassword(email, password) {
-    return pb.collection('users').authWithPassword(String(email || '').trim(), String(password || ''));
+export async function loginWithPassword(email, password, turnstileToken = '') {
+    const cleanEmail = String(email || '').trim();
+    const cleanPassword = String(password || '');
+    const cleanTurnstile = String(turnstileToken || '').trim();
+    if (cleanTurnstile) {
+        return pb.collection('users').authWithPassword(cleanEmail, cleanPassword, {
+            headers: { 'X-Turnstile-Token': cleanTurnstile },
+        });
+    }
+    return pb.collection('users').authWithPassword(cleanEmail, cleanPassword);
 }
 
-export async function registerAccount({ email, password, passwordConfirm }) {
+export async function registerAccount({ email, password, passwordConfirm, turnstileToken = '' }) {
     const cleanEmail = String(email || '').trim();
     const cleanPassword = String(password || '');
     const cleanConfirm = String(passwordConfirm || '');
+    const cleanTurnstile = String(turnstileToken || '').trim();
 
     const regRes = await fetch('/api/auth/register', {
         method: 'POST',
@@ -20,6 +29,7 @@ export async function registerAccount({ email, password, passwordConfirm }) {
             email: cleanEmail,
             password: cleanPassword,
             passwordConfirm: cleanConfirm,
+            turnstileToken: cleanTurnstile,
         }),
     });
 
@@ -37,6 +47,14 @@ export async function registerAccount({ email, password, passwordConfirm }) {
             err.response = errBody;
             throw err;
         }
+    }
+
+    const regJson = await regRes.json().catch(() => null);
+    if (regJson?.token && regJson?.record) {
+        if (typeof pb.authStore?.save === 'function') {
+            pb.authStore.save(regJson.token, regJson.record);
+        }
+        return regJson;
     }
 
     return loginWithPassword(cleanEmail, cleanPassword);

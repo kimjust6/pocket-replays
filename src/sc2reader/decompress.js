@@ -4,6 +4,8 @@
  *  - bzip2 (BZh1..9)
  */
 
+const MAX_DECOMPRESSED_BYTES = 32 * 1024 * 1024; // 32 MiB safety cap per stream
+
 const LENGTH_BASE = [
     3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31,
     35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258,
@@ -141,6 +143,12 @@ export function inflateZlib(input) {
             if ((len ^ 0xffff) !== nlen) {
                 throw new Error('Invalid stored block length in deflate stream');
             }
+            if (reader.pos + len > input.length) {
+                throw new Error('Unexpected end of stored deflate block');
+            }
+            if (out.length + len > MAX_DECOMPRESSED_BYTES) {
+                throw new Error('Decompressed deflate stream exceeds maximum allowed size');
+            }
             for (let i = 0; i < len; i++) {
                 out.push(input[reader.pos++]);
             }
@@ -183,14 +191,29 @@ export function inflateZlib(input) {
             while (true) {
                 const sym = reader.readSymbol(litHuff);
                 if (sym < 256) {
+                    if (out.length >= MAX_DECOMPRESSED_BYTES) {
+                        throw new Error('Decompressed deflate stream exceeds maximum allowed size');
+                    }
                     out.push(sym);
                 } else if (sym === 256) {
                     break;
                 } else {
                     const lenIdx = sym - 257;
+                    if (lenIdx < 0 || lenIdx >= LENGTH_BASE.length) {
+                        throw new Error('Invalid length symbol in deflate stream');
+                    }
                     const length = LENGTH_BASE[lenIdx] + reader.readBits(LENGTH_EXTRA[lenIdx]);
                     const distSym = reader.readSymbol(distHuff);
+                    if (distSym < 0 || distSym >= DIST_BASE.length) {
+                        throw new Error('Invalid distance symbol in deflate stream');
+                    }
                     const dist = DIST_BASE[distSym] + reader.readBits(DIST_EXTRA[distSym]);
+                    if (dist < 1 || dist > out.length) {
+                        throw new Error('Invalid back-reference distance in deflate stream');
+                    }
+                    if (out.length + length > MAX_DECOMPRESSED_BYTES) {
+                        throw new Error('Decompressed deflate stream exceeds maximum allowed size');
+                    }
                     for (let i = 0; i < length; i++) {
                         out.push(out[out.length - dist]);
                     }
@@ -394,10 +417,16 @@ export function decompressBzip2(input) {
                     z = nextSym();
                 }
                 s++;
+                if (tt.length + s > MAX_DECOMPRESSED_BYTES) {
+                    throw new Error('Decompressed bzip2 block exceeds maximum allowed size');
+                }
                 const ch = mtf[0];
                 unzftab[ch] += s;
                 for (let k = 0; k < s; k++) tt.push(ch);
             } else {
+                if (tt.length >= MAX_DECOMPRESSED_BYTES) {
+                    throw new Error('Decompressed bzip2 block exceeds maximum allowed size');
+                }
                 const idx = z - 1;
                 const ch = mtf[idx];
                 mtf.splice(idx, 1);
@@ -432,6 +461,9 @@ export function decompressBzip2(input) {
             count++;
 
             if (runLen === 4) {
+                if (out.length + ch > MAX_DECOMPRESSED_BYTES) {
+                    throw new Error('Decompressed bzip2 stream exceeds maximum allowed size');
+                }
                 for (let r = 0; r < ch; r++) out.push(lastByte);
                 runLen = 0;
                 lastByte = -1;
@@ -439,8 +471,11 @@ export function decompressBzip2(input) {
                 if (ch === lastByte) {
                     runLen++;
                 } else {
-                    lastByte = ch;
                     runLen = 1;
+                    lastByte = ch;
+                }
+                if (out.length >= MAX_DECOMPRESSED_BYTES) {
+                    throw new Error('Decompressed bzip2 stream exceeds maximum allowed size');
                 }
                 out.push(ch);
             }

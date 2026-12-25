@@ -22,6 +22,7 @@ export const useConfigStore = defineStore('config', () => {
     const socials = shallowRef(initialConfig.socials || []);
     const staticPages = shallowRef(initialConfig.staticPages || []);
     const baseUrl = shallowRef(initialConfig.baseUrl || '');
+    const turnstileSiteKey = shallowRef(initialConfig.turnstileSiteKey || '');
 
     return {
         siteName,
@@ -30,5 +31,6 @@ export const useConfigStore = defineStore('config', () => {
         socials,
         staticPages,
         baseUrl,
+        turnstileSiteKey,
     };
 });

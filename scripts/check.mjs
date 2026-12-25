@@ -6,6 +6,8 @@ const files = [
     'pb_hooks/main.pb.js',
     'pb_hooks/pages/+middleware.js',
     'pb_public/sw.js',
+    'pb_public/js/theme-init.js',
+    'pb_public/js/layout-bootstrap.js',
 ];
 
 const utilsDir = path.resolve(process.cwd(), 'pb_hooks/pages/utils');

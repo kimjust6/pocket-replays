@@ -358,5 +358,39 @@ describe('SC2 Analytics UI, reportEngine & layout components', () => {
 
         expect(router.currentRoute.value.query.start).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         expect(router.currentRoute.value.query.end).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+        // Reset global timeline and test per-graph keyboard date entry
+        await btn7d.trigger('click');
+        const allBtn = wrapper.findAll('button').find((b) => b.text().trim() === 'All');
+        await allBtn.trigger('click');
+        await flushPromises();
+
+        const gamesStart = wrapper.find('input[aria-label="Games start date"]');
+        const gamesEnd = wrapper.find('input[aria-label="Games end date"]');
+        expect(gamesStart.exists()).toBe(true);
+        expect(gamesEnd.exists()).toBe(true);
+        expect(wrapper.find('input[aria-label="MMR Comparison start date"]').exists()).toBe(true);
+        expect(wrapper.find('input[aria-label="Spending Quotient start date"]').exists()).toBe(true);
+        expect(wrapper.find('input[aria-label="Supply Block vs Workers start date"]').exists()).toBe(true);
+
+        await gamesStart.setValue('2026-12-01');
+        await gamesEnd.setValue('2026-12-15');
+        await flushPromises();
+
+        const gamesCard = wrapper.findAll('article').find((a) => a.text().includes('Games'));
+        expect(gamesCard.text()).toContain('2026-12-10');
+        expect(gamesCard.text()).not.toContain('2026-12-22');
+
+        // Changing Chart range select updates start and end date inputs
+        const gamesRangeSelect = gamesCard.find('select[aria-label="Chart range"]');
+        await gamesRangeSelect.setValue('last_7_days');
+        await flushPromises();
+        expect(gamesStart.element.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(gamesEnd.element.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+        await gamesRangeSelect.setValue('all_time');
+        await flushPromises();
+        expect(gamesStart.element.value).toBe('');
+        expect(gamesEnd.element.value).toBe('');
     });
 });

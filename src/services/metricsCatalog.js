@@ -50,3 +50,30 @@ export const DATE_RANGE_OPTIONS = [
     { value: 'last_30_days', label: 'Last 30 Days' },
     { value: 'last_7_days', label: 'Last 7 Days' },
 ];
+
+const RANGE_VALUE_TO_DAYS = {
+    last_7_days: 7,
+    last_30_days: 30,
+    current_season: 90,
+};
+
+function formatLocalIsoDate(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+export function getLastNDaysBounds(days) {
+    if (!days) return { startDate: '', endDate: '' };
+    const end = new Date();
+    const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - (days - 1));
+    return {
+        startDate: formatLocalIsoDate(start),
+        endDate: formatLocalIsoDate(end),
+    };
+}
+
+export function getDateRangeBounds(rangeValue) {
+    return getLastNDaysBounds(RANGE_VALUE_TO_DAYS[rangeValue]);
+}

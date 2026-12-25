@@ -1,6 +1,12 @@
 <script setup>
 import { ref, watch } from 'vue';
-import { CHART_METRIC_OPTIONS, DATE_RANGE_OPTIONS, GROUP_BY_OPTIONS } from '../../services/metricsCatalog';
+import {
+    CHART_METRIC_OPTIONS,
+    DATE_RANGE_OPTIONS,
+    GROUP_BY_OPTIONS,
+    getDateRangeBounds,
+} from '../../services/metricsCatalog';
+import DateRangeInputs from './DateRangeInputs.vue';
 
 const props = defineProps({
     open: { type: Boolean, default: false },
@@ -23,6 +29,8 @@ const presets = [
 const selectedMetric = ref('player_spending_quotient_avg');
 const selectedGroupBy = ref('day');
 const selectedRange = ref('all_time');
+const selectedStartDate = ref('');
+const selectedEndDate = ref('');
 const selectedChartType = ref('line');
 const selectedSize = ref('small');
 
@@ -34,12 +42,16 @@ watch(
             selectedMetric.value = widget.metric || 'player_spending_quotient_avg';
             selectedGroupBy.value = widget.groupBy || 'day';
             selectedRange.value = widget.range || 'all_time';
+            selectedStartDate.value = widget.startDate || '';
+            selectedEndDate.value = widget.endDate || '';
             selectedChartType.value = widget.chartType || 'line';
             selectedSize.value = widget.size || 'small';
         } else {
             selectedMetric.value = 'player_spending_quotient_avg';
             selectedGroupBy.value = 'day';
             selectedRange.value = 'all_time';
+            selectedStartDate.value = '';
+            selectedEndDate.value = '';
             selectedChartType.value = 'line';
             selectedSize.value = 'small';
         }
@@ -54,6 +66,13 @@ function applyPreset(p) {
     selectedSize.value = p.size;
 }
 
+function onRangeSelect(val) {
+    selectedRange.value = val;
+    const { startDate, endDate } = getDateRangeBounds(val);
+    selectedStartDate.value = startDate;
+    selectedEndDate.value = endDate;
+}
+
 function submit() {
     const metricDef = metricOptions.find((m) => m.value === selectedMetric.value);
     const payload = {
@@ -61,6 +80,8 @@ function submit() {
         label: metricDef ? metricDef.label : selectedMetric.value,
         groupBy: selectedGroupBy.value,
         range: selectedRange.value,
+        startDate: selectedStartDate.value || '',
+        endDate: selectedEndDate.value || '',
         chartType: selectedChartType.value,
         size: selectedSize.value,
     };
@@ -130,10 +151,18 @@ function submit() {
                     </label>
                     <label class="form-control w-full">
                         <span class="label-text text-xs uppercase tracking-wider text-base-content/70 mb-1">Date Range</span>
-                        <select v-model="selectedRange" class="select select-bordered select-sm w-full">
+                        <select :value="selectedRange" class="select select-bordered select-sm w-full" @change="onRangeSelect($event.target.value)">
                             <option v-for="r in dateRangeOptions" :key="r.value" :value="r.value">{{ r.label }}</option>
                         </select>
                     </label>
+                </div>
+                <div class="form-control w-full">
+                    <span class="label-text text-xs uppercase tracking-wider text-base-content/70 mb-1">Custom Date Bounds (YYYY-MM-DD)</span>
+                    <DateRangeInputs
+                        v-model:start-date="selectedStartDate"
+                        v-model:end-date="selectedEndDate"
+                        size="sm"
+                    />
                 </div>
             </div>
             <div class="modal-action">

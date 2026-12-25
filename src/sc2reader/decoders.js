@@ -38,7 +38,7 @@ export class ByteDecoder {
             this.endian = '>';
             this._littleEndian = false;
         } else {
-            throw new ValueError(
+            throw new RangeError(
                 `Endian must be one of 'little', '<', 'big', or '>' but was: ${endian}`
             );
         }

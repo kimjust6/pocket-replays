@@ -4,6 +4,7 @@ import { buildDivisionPerformance } from '../../services/statsPerformance';
 import { useQueryParamTab } from '../../composables/useQueryParamTab';
 import PerformanceHeaderCard from './PerformanceHeaderCard.vue';
 import MatchupRecordTable from './MatchupRecordTable.vue';
+import RaceSectionCard from './RaceSectionCard.vue';
 
 const props = defineProps({
     replays: { type: Array, default: () => [] },
@@ -75,25 +76,17 @@ function leagueBadgeClass(league) {
         </section>
 
         <!-- Per-Race Sections -->
-        <section
+        <RaceSectionCard
             v-for="raceGroup in report.races"
             :key="raceGroup.race"
-            class="glass-surface rounded-lg border border-base-content/15 overflow-hidden"
+            :race="raceGroup.race"
+            subtitle="Performance by league and matchup"
+            :wins="raceGroup.wins"
+            :losses="raceGroup.losses"
+            :win-rate="raceGroup.winRate"
         >
-            <div class="flex items-center justify-between border-b border-base-content/10 px-5 py-3.5 bg-base-200/40">
-                <div>
-                    <h3 class="text-base font-bold text-base-content">{{ raceGroup.race }}</h3>
-                    <p class="text-xs text-base-content/60">Performance by league and matchup</p>
-                </div>
-                <div class="text-right">
-                    <div class="text-base font-bold text-base-content">{{ raceGroup.wins }}–{{ raceGroup.losses }}</div>
-                    <div class="text-xs text-base-content/70">{{ raceGroup.winRate }}% win rate</div>
-                </div>
-            </div>
-
-            <div class="p-4 space-y-4">
-                <!-- Division Cards Grid -->
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Division Cards Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <article
                         v-for="div in raceGroup.divisions"
                         :key="div.key"
@@ -136,7 +129,6 @@ function leagueBadgeClass(league) {
                         <MatchupRecordTable :matchups="raceGroup.totalsByMatchup" :show-total="false" />
                     </div>
                 </div>
-            </div>
-        </section>
+        </RaceSectionCard>
     </div>
 </template>

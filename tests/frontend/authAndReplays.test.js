@@ -236,4 +236,58 @@ describe('Auth Store, AuthView, and Replay DB Storage', () => {
         expect(parsed.mapName).toBe('Old Sun Temple LE');
         expect(parsed.players.length).toBe(2);
     });
+
+    it('renders Turnstile widget on AuthView when turnstileSiteKey is configured and requires token', async () => {
+        const { useConfigStore } = await import('../../src/stores/config');
+        const configStore = useConfigStore();
+        configStore.turnstileSiteKey = '0x4AAAAAAATestKey';
+
+        let capturedCallback = null;
+        window.turnstile = {
+            render: vi.fn((_el, opts) => {
+                capturedCallback = opts.callback;
+                return 'wid_1';
+            }),
+            reset: vi.fn(),
+            remove: vi.fn(),
+        };
+
+        const fakeUser = { id: 'usr_123', email: 'player@example.com' };
+        mockUsersCollection.authWithPassword.mockImplementation(async () => {
+            pb.authStore.record = fakeUser;
+            pb.authStore.isValid = true;
+            return { token: 'tok', record: fakeUser };
+        });
+
+        const router = makeAuthRouter();
+        await router.push('/login');
+        await router.isReady();
+
+        const wrapper = mount(AuthView, {
+            props: { mode: 'login' },
+            global: { plugins: [router] },
+        });
+        await flushPromises();
+
+        expect(wrapper.find('.cf-turnstile').exists()).toBe(true);
+        expect(window.turnstile.render).toHaveBeenCalled();
+
+        await wrapper.find('#auth-email').setValue('player@example.com');
+        await wrapper.find('#auth-password').setValue('password123');
+        await wrapper.find('form').trigger('submit');
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('Please complete the Turnstile security check.');
+        expect(mockUsersCollection.authWithPassword).not.toHaveBeenCalled();
+
+        capturedCallback('cf_tok_123');
+        await wrapper.find('form').trigger('submit');
+        await flushPromises();
+
+        expect(mockUsersCollection.authWithPassword).toHaveBeenCalledWith('player@example.com', 'password123', {
+            headers: { 'X-Turnstile-Token': 'cf_tok_123' },
+        });
+        expect(router.currentRoute.value.path).toBe('/');
+        delete window.turnstile;
+    });
 });

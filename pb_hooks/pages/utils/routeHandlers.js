@@ -1,5 +1,6 @@
 const { STATIC_PAGES } = require("./constants.js");
 const { getBaseUrl } = require("./format.js");
+const { getConfiguredTurnstileSiteKey } = require("./turnstile.js");
 const { buildJsonLdGraph } = require("./seo.js");
 
 const VITE_ASSETS_TTL_MS = 2000;
@@ -21,6 +22,13 @@ function isViteDevServerReachable() {
     return false;
 }
 
+function isViteDevMode() {
+    return (
+        (typeof process !== "undefined" && process?.env?.VITE_DEV === "true") ||
+        (typeof $os !== "undefined" && typeof $os.getenv === "function" && $os.getenv("VITE_DEV") === "true")
+    );
+}
+
 /**
  * Resolve Vite dev server scripts (when reachable) or production manifest assets.
  * @returns {{ scripts: string[], styles: string[] }}
@@ -31,11 +39,7 @@ function getViteAssets() {
         return cachedViteAssets;
     }
 
-    const isViteDev =
-        (typeof process !== "undefined" && process?.env?.VITE_DEV === "true") ||
-        (typeof $os !== "undefined" && typeof $os.getenv === "function" && $os.getenv("VITE_DEV") === "true");
-
-    if (isViteDev && isViteDevServerReachable()) {
+    if (isViteDevMode() && isViteDevServerReachable()) {
         cachedViteAssets = {
             scripts: ["http://localhost:5173/assets/@vite/client", "http://localhost:5173/assets/src/main.js"],
             styles: [],
@@ -99,11 +103,14 @@ function buildLayoutContext(data = {}) {
             navigation: data.navigation || [],
             socials: data.socials || [],
             staticPages: Object.values(STATIC_PAGES),
+            gaMeasurementId: data.gaMeasurementId || "",
+            turnstileSiteKey: getConfiguredTurnstileSiteKey(),
         },
     };
 }
 
 module.exports = {
+    isViteDevMode,
     getViteAssets,
     buildLayoutContext,
 };

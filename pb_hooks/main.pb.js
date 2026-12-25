@@ -172,17 +172,17 @@ function findUsersCollection() {
     return $app.findCollectionByNameOrId("_pb_users_auth_") || $app.findCollectionByNameOrId("users");
 }
 
-// Ensure users collection allows public signup on startup
+// Lock direct public signup on users collection so registration goes through /api/auth/register
 onBootstrap((e) => {
     e.next();
     try {
         const users = findUsersCollection();
-        if (users && users.createRule !== "") {
+        if (users && users.createRule !== null) {
             unmarshal(
                 {
                     listRule: "id = @request.auth.id",
                     viewRule: "id = @request.auth.id",
-                    createRule: "",
+                    createRule: null,
                     updateRule: "id = @request.auth.id",
                     deleteRule: "id = @request.auth.id",
                 },
@@ -195,11 +195,49 @@ onBootstrap((e) => {
     }
 });
 
+const AUTH_RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const REGISTER_RATE_MAX_ATTEMPTS = 10;
+const LOGIN_RATE_MAX_ATTEMPTS = 20;
+const registerAttemptsByIp = new Map();
+const loginAttemptsByIp = new Map();
+
+function getClientIp(e) {
+    try {
+        return String(e.realIP?.() || e.remoteIP?.() || "unknown");
+    } catch (_) {
+        return "unknown";
+    }
+}
+
+function isRateLimited(bucketMap, ip, windowMs, maxAttempts) {
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    const recent = (bucketMap.get(ip) || []).filter((ts) => ts > cutoff);
+    if (recent.length >= maxAttempts) {
+        bucketMap.set(ip, recent);
+        return true;
+    }
+    recent.push(now);
+    bucketMap.set(ip, recent);
+    if (bucketMap.size > 1000) {
+        for (const [k, timestamps] of bucketMap.entries()) {
+            if (!timestamps.some((ts) => ts > cutoff)) {
+                bucketMap.delete(k);
+            }
+        }
+    }
+    return false;
+}
+
 // Public registration endpoint (bypasses collection createRule locks)
 routerAdd("POST", "/api/auth/register", (e) => {
     try {
         e.response.header().set("Cache-Control", "no-store");
     } catch (_) {}
+
+    if (isRateLimited(registerAttemptsByIp, getClientIp(e), AUTH_RATE_WINDOW_MS, REGISTER_RATE_MAX_ATTEMPTS)) {
+        return e.json(429, { message: "Too many registration attempts. Please try again later." });
+    }
 
     let body = {};
     try {
@@ -222,6 +260,16 @@ routerAdd("POST", "/api/auth/register", (e) => {
         return e.json(400, { message: "Passwords do not match." });
     }
 
+    const { verifyTurnstileToken } = require(`${__hooks}/pages/utils/turnstile.js`);
+    let clientIp = "";
+    try {
+        clientIp = String(e.realIP?.() || e.remoteIP?.() || "");
+    } catch (_) {}
+    const turnstileCheck = verifyTurnstileToken(body.turnstileToken, clientIp);
+    if (!turnstileCheck.ok) {
+        return e.json(400, { message: turnstileCheck.error || "Turnstile verification failed." });
+    }
+
     try {
         const users = findUsersCollection();
         if (!users) {
@@ -233,7 +281,7 @@ routerAdd("POST", "/api/auth/register", (e) => {
             existing = $app.findAuthRecordByEmail(users, email);
         } catch (_) {}
         if (existing) {
-            return e.json(400, { message: "An account with this email already exists." });
+            return e.json(400, { message: "Unable to create account with the provided details." });
         }
 
         const record = new Record(users);
@@ -241,10 +289,7 @@ routerAdd("POST", "/api/auth/register", (e) => {
         record.setPassword(password);
         $app.save(record);
 
-        return e.json(200, {
-            id: record.id,
-            email: record.email(),
-        });
+        return $apis.recordAuthResponse(e, record, "password");
     } catch (err) {
         $app.logger().error("Registration failed", "error", err);
         return e.json(400, { message: err?.message || "Unable to create account." });
@@ -344,23 +389,7 @@ function validateParsedDataPayload(rawParsedData) {
     }
 }
 
-// Validate uploaded replay files (size, extension, MPQ structure, parsedData) and check duplicates
-onRecordCreateRequest((e) => {
-    e.record.set("filename", sanitizeReplayRecordFilename(e.record.get("filename")));
-
-    const userId = String(e.record.get("user") || "").trim();
-    const hash = String(e.record.get("hash") || "").trim();
-    const replayKey = String(e.record.get("replayKey") || "").trim();
-
-    if (!replayKey) {
-        throw new BadRequestError("Replay record is missing replayKey.");
-    }
-    if (hash && !/^[0-9a-f]{16,128}$/i.test(hash)) {
-        throw new BadRequestError("Invalid replay hash format.");
-    }
-
-    validateParsedDataPayload(e.record.get("parsedData"));
-
+function validateUploadedReplayFiles(e) {
     const uploaded = typeof e.findUploadedFiles === "function" ? e.findUploadedFiles("replayFile") : [];
     for (const file of uploaded) {
         const size = Number(file?.size || 0);
@@ -392,6 +421,25 @@ onRecordCreateRequest((e) => {
             }
         }
     }
+}
+
+// Validate uploaded replay files (size, extension, MPQ structure, parsedData) and check duplicates
+onRecordCreateRequest((e) => {
+    e.record.set("filename", sanitizeReplayRecordFilename(e.record.get("filename")));
+
+    const userId = String(e.record.get("user") || "").trim();
+    const hash = String(e.record.get("hash") || "").trim();
+    const replayKey = String(e.record.get("replayKey") || "").trim();
+
+    if (!replayKey) {
+        throw new BadRequestError("Replay record is missing replayKey.");
+    }
+    if (hash && !/^[0-9a-f]{16,128}$/i.test(hash)) {
+        throw new BadRequestError("Invalid replay hash format.");
+    }
+
+    validateParsedDataPayload(e.record.get("parsedData"));
+    validateUploadedReplayFiles(e);
 
     if (userId && (hash || replayKey)) {
         const lookupKeys = [
@@ -432,6 +480,32 @@ onRecordUpdateRequest((e) => {
     if (rawParsedData !== undefined && rawParsedData !== null && rawParsedData !== "") {
         validateParsedDataPayload(rawParsedData);
     }
+    validateUploadedReplayFiles(e);
 
     return e.next();
 }, "replays");
+
+// Rate-limit password sign-in and verify Cloudflare Turnstile when configured
+onRecordAuthWithPasswordRequest((e) => {
+    const clientIp = getClientIp(e);
+    if (isRateLimited(loginAttemptsByIp, clientIp, AUTH_RATE_WINDOW_MS, LOGIN_RATE_MAX_ATTEMPTS)) {
+        throw new TooManyRequestsError("Too many sign-in attempts. Please try again later.");
+    }
+
+    const { verifyTurnstileToken } = require(`${__hooks}/pages/utils/turnstile.js`);
+    let token = "";
+    try {
+        token = String(e.request?.header?.get?.("X-Turnstile-Token") || "");
+        if (!token) {
+            const info = e.requestInfo?.();
+            token = String(info?.headers?.["x-turnstile-token"] || info?.body?.turnstileToken || "");
+        }
+    } catch (_) {}
+
+    const check = verifyTurnstileToken(token, clientIp);
+    if (!check.ok) {
+        throw new BadRequestError(check.error || "Turnstile verification failed.");
+    }
+
+    return e.next();
+}, "users");

@@ -124,11 +124,11 @@ export const useAuthStore = defineStore('auth', () => {
         }
     }
 
-    async function login(email, password) {
+    async function login(email, password, turnstileToken = '') {
         loading.value = true;
         error.value = '';
         try {
-            const res = await loginWithPassword(email, password);
+            const res = await loginWithPassword(email, password, turnstileToken);
             syncAuthState(res?.record || pb.authStore.record);
             return res;
         } catch (err) {
@@ -139,11 +139,11 @@ export const useAuthStore = defineStore('auth', () => {
         }
     }
 
-    async function register({ email, password, passwordConfirm }) {
+    async function register({ email, password, passwordConfirm, turnstileToken = '' }) {
         loading.value = true;
         error.value = '';
         try {
-            const res = await registerAccount({ email, password, passwordConfirm });
+            const res = await registerAccount({ email, password, passwordConfirm, turnstileToken });
             syncAuthState(res?.record || pb.authStore.record);
             return res;
         } catch (err) {

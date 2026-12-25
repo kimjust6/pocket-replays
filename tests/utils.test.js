@@ -262,4 +262,38 @@ describe("collection & zendesk helpers", () => {
         assert.equal(isTicketClosed(payload), true);
         assert.equal(isSlaBreaching(payload), true);
     });
+
+    it("verifies Cloudflare Turnstile tokens fail-closed when configured and skips when unconfigured", () => {
+        const { verifyTurnstileToken } = require("../pb_hooks/pages/utils/turnstile.js");
+
+        assert.deepEqual(verifyTurnstileToken("", "", { getSecret: () => "" }), {
+            enabled: false,
+            ok: true,
+        });
+
+        const missing = verifyTurnstileToken("", "1.2.3.4", { getSecret: () => "sec_123" });
+        assert.equal(missing.enabled, true);
+        assert.equal(missing.ok, false);
+
+        let sentOpts = null;
+        const okRes = verifyTurnstileToken("tok_abc", "1.2.3.4", {
+            getSecret: () => "sec_123",
+            httpSend: (opts) => {
+                sentOpts = opts;
+                return { statusCode: 200, json: { success: true } };
+            },
+        });
+        assert.deepEqual(okRes, { enabled: true, ok: true });
+        assert.match(sentOpts.body, /secret=sec_123/);
+        assert.match(sentOpts.body, /response=tok_abc/);
+        assert.match(sentOpts.body, /remoteip=1\.2\.3\.4/);
+
+        const failRes = verifyTurnstileToken("tok_bad", "", {
+            getSecret: () => "sec_123",
+            httpSend: () => ({ statusCode: 200, json: { success: false, "error-codes": ["invalid-input-response"] } }),
+        });
+        assert.equal(failRes.enabled, true);
+        assert.equal(failRes.ok, false);
+        assert.deepEqual(failRes.errorCodes, ["invalid-input-response"]);
+    });
 });

@@ -2,6 +2,8 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
+import { useConfigStore } from '../stores/config';
+import TurnstileWidget from '../components/auth/TurnstileWidget.vue';
 
 const props = defineProps({
     mode: {
@@ -13,12 +15,16 @@ const props = defineProps({
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
+const configStore = useConfigStore();
 
 const isRegister = computed(() => props.mode === 'register');
+const turnstileEnabled = computed(() => Boolean(configStore.turnstileSiteKey));
 
 const email = ref('');
 const password = ref('');
 const passwordConfirm = ref('');
+const turnstileToken = ref('');
+const turnstileRef = ref(null);
 const localError = ref('');
 
 watch(
@@ -26,6 +32,7 @@ watch(
     () => {
         localError.value = '';
         authStore.error = '';
+        turnstileRef.value?.reset?.();
     }
 );
 
@@ -45,6 +52,10 @@ async function handleSubmit() {
         localError.value = 'Passwords do not match.';
         return;
     }
+    if (turnstileEnabled.value && !turnstileToken.value) {
+        localError.value = 'Please complete the Turnstile security check.';
+        return;
+    }
 
     try {
         if (isRegister.value) {
@@ -52,16 +63,20 @@ async function handleSubmit() {
                 email: email.value,
                 password: password.value,
                 passwordConfirm: passwordConfirm.value,
+                turnstileToken: turnstileToken.value,
             });
         } else {
-            await authStore.login(email.value, password.value);
+            await authStore.login(email.value, password.value, turnstileToken.value);
         }
 
-        const redirectTarget = typeof route.query?.redirect === 'string' && route.query.redirect.startsWith('/')
-            ? route.query.redirect
-            : '/';
+        const rawRedirect = typeof route.query?.redirect === 'string' ? route.query.redirect : '';
+        const redirectTarget =
+            rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') && !rawRedirect.startsWith('/\\')
+                ? rawRedirect
+                : '/';
         await router.push(redirectTarget);
     } catch (_) {
+        turnstileRef.value?.reset?.();
         // Error is captured in authStore.error
     }
 }
@@ -149,6 +164,13 @@ async function handleSubmit() {
                         class="input input-bordered input-sm w-full"
                     />
                 </div>
+
+                <TurnstileWidget
+                    v-if="turnstileEnabled"
+                    ref="turnstileRef"
+                    v-model="turnstileToken"
+                    :site-key="configStore.turnstileSiteKey"
+                />
 
                 <button
                     type="submit"
