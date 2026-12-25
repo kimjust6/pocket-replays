@@ -297,6 +297,24 @@ describe("collection & zendesk helpers", () => {
         assert.deepEqual(failRes.errorCodes, ["invalid-input-response"]);
     });
 
+    it("prunes expired IP entries from rate-limit buckets when exceeding threshold", () => {
+        const { isAuthRateLimited } = require("../pb_hooks/pages/utils/turnstile.js");
+        const bucketName = `prune_test_${Date.now()}`;
+        const origNow = Date.now;
+        try {
+            Date.now = () => 1000;
+            for (let i = 0; i < 1005; i++) {
+                assert.equal(isAuthRateLimited(bucketName, `10.0.${Math.floor(i / 256)}.${i % 256}`, 5, 100), false);
+            }
+            // Advance past windowMs=100 and trigger pruning on a fresh IP
+            Date.now = () => 5000;
+            assert.equal(isAuthRateLimited(bucketName, "10.9.9.9", 1, 100), false);
+            assert.equal(isAuthRateLimited(bucketName, "10.9.9.9", 1, 100), true);
+        } finally {
+            Date.now = origNow;
+        }
+    });
+
     it("executes main.pb.js auth and replay hooks in isolated JSVM-like scopes without ReferenceError", () => {
         const fs = require("node:fs");
         const path = require("node:path");
@@ -322,6 +340,7 @@ describe("collection & zendesk helpers", () => {
             onRecordUpdateRequest: registerHook("onRecordUpdateRequest"),
             onRecordAuthWithPasswordRequest: registerHook("onRecordAuthWithPasswordRequest"),
             onRecordRequestPasswordResetRequest: registerHook("onRecordRequestPasswordResetRequest"),
+            onRecordConfirmPasswordResetRequest: registerHook("onRecordConfirmPasswordResetRequest"),
         };
 
         vm.runInNewContext(source, loadSandbox);
@@ -346,6 +365,7 @@ describe("collection & zendesk helpers", () => {
         const targetHooks = [
             "onRecordAuthWithPasswordRequest",
             "onRecordRequestPasswordResetRequest",
+            "onRecordConfirmPasswordResetRequest",
             "onRecordCreateRequest",
             "onRecordUpdateRequest",
         ];
@@ -371,6 +391,30 @@ describe("collection & zendesk helpers", () => {
             const fn = vm.runInNewContext(`(${entry.src})`, isolatedContext);
             assert.equal(fn(makeEvent()), "ok");
         }
+
+        // Verify routerUse sets private, no-store on protected replay / tokenized file requests
+        const routerUseEntry = captured.find((c) => c.name === "routerUse");
+        assert.ok(routerUseEntry, "Expected routerUse to be registered");
+        const routerUseFn = vm.runInNewContext(`(${routerUseEntry.src})`, {});
+
+        const runRouterUse = (pathStr, rawQuery = "") => {
+            const headers = {};
+            routerUseFn({
+                request: { url: { path: pathStr, rawQuery } },
+                response: { header: () => ({ set: (k, v) => { headers[k] = v; } }) },
+                next: () => "ok",
+            });
+            return headers;
+        };
+
+        assert.equal(
+            runRouterUse("/api/files/pbc_3644265509/j463qfjxcdc7c6r/test.SC2Replay", "token=jwt_123")["Cache-Control"],
+            "private, no-store"
+        );
+        assert.equal(
+            runRouterUse("/api/files/blog_posts/123/cover.webp")["Cache-Control"],
+            "public, max-age=31536000, immutable"
+        );
     });
 
     it("validates PocketBase types.JSONRaw byte-array parsedData payloads in replayValidation", () => {

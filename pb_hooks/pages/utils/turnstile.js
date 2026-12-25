@@ -37,6 +37,8 @@ function getRateBucket(bucketName) {
     return { type: "map", data: fallbackRateBuckets.get(bucketName) };
 }
 
+const RATE_BUCKET_PRUNE_THRESHOLD = 1000;
+
 function isAuthRateLimited(bucketName, ip, maxAttempts, windowMs = AUTH_RATE_WINDOW_MS) {
     const now = Date.now();
     const cutoff = now - windowMs;
@@ -50,6 +52,15 @@ function isAuthRateLimited(bucketName, ip, maxAttempts, windowMs = AUTH_RATE_WIN
         }
         recent.push(now);
         bucket.data[ip] = recent;
+        const keys = Object.keys(bucket.data);
+        if (keys.length > RATE_BUCKET_PRUNE_THRESHOLD) {
+            for (const k of keys) {
+                const list = bucket.data[k];
+                if (!Array.isArray(list) || !list.some((ts) => ts > cutoff)) {
+                    delete bucket.data[k];
+                }
+            }
+        }
         return false;
     }
 
@@ -60,6 +71,13 @@ function isAuthRateLimited(bucketName, ip, maxAttempts, windowMs = AUTH_RATE_WIN
     }
     recent.push(now);
     bucket.data.set(ip, recent);
+    if (bucket.data.size > RATE_BUCKET_PRUNE_THRESHOLD) {
+        for (const [k, timestamps] of bucket.data.entries()) {
+            if (!timestamps.some((ts) => ts > cutoff)) {
+                bucket.data.delete(k);
+            }
+        }
+    }
     return false;
 }
 

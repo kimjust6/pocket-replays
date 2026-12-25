@@ -9,7 +9,14 @@ routerUse((e) => {
         header.set("Referrer-Policy", "strict-origin-when-cross-origin");
 
         const path = String(e?.request?.url?.path || e?.request?.url || "");
-        if (
+        const rawQuery = String(e?.request?.url?.rawQuery || "");
+        const isProtectedFile =
+            path.startsWith("/api/files/") &&
+            (/(?:^|&)token=/.test(rawQuery) || /^\/api\/files\/(replays|pbc_3644265509)\//i.test(path));
+
+        if (isProtectedFile) {
+            header.set("Cache-Control", "private, no-store");
+        } else if (
             path.startsWith("/api/files/") ||
             /\.(webp|png|jpg|jpeg|gif|svg|ico|woff2)$/i.test(path)
         ) {
@@ -373,6 +380,21 @@ onRecordRequestPasswordResetRequest((e) => {
     const check = verifyTurnstileToken(token, clientIp);
     if (!check.ok) {
         throw new BadRequestError(check.error || "Turnstile verification failed.");
+    }
+
+    return e.next();
+}, "users");
+
+// Rate-limit password reset confirmation attempts per IP
+onRecordConfirmPasswordResetRequest((e) => {
+    const {
+        getClientIp,
+        isAuthRateLimited,
+    } = require(`${__hooks}/pages/utils/turnstile.js`);
+
+    const clientIp = getClientIp(e);
+    if (isAuthRateLimited("password_reset_confirm", clientIp, 10)) {
+        throw new TooManyRequestsError("Too many password reset attempts. Please try again later.");
     }
 
     return e.next();
