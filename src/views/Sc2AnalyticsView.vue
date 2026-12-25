@@ -7,6 +7,8 @@ import { useAuthStore } from '../stores/auth';
 import { useDashboardLayout } from '../composables/useDashboardLayout';
 import { useReplayLibrary } from '../composables/useReplayLibrary';
 import { useAnalyticsFilters } from '../composables/useAnalyticsFilters';
+import AnalyticsFilterBar from '../components/analytics/AnalyticsFilterBar.vue';
+import ActiveReplayCard from '../components/analytics/ActiveReplayCard.vue';
 import TrendLineChart from '../components/analytics/TrendLineChart.vue';
 import NewChartModal from '../components/analytics/NewChartModal.vue';
 import MetricPickerModal, { KPI_CATALOG } from '../components/analytics/MetricPickerModal.vue';
@@ -99,6 +101,19 @@ const STATS_TABS = [
     { id: 'opponents', label: 'Opponents' },
     { id: 'time-of-day', label: 'Time of Day' },
 ];
+
+const TAB_COMPONENTS = {
+    replays: ReplayListPanel,
+    division: DivisionPerformancePanel,
+    maps: MapPerformancePanel,
+    'game-length': GameLengthPerformancePanel,
+    calendar: ActivityCalendarPanel,
+    opponents: OpponentPerformancePanel,
+    'time-of-day': TimeOfDayPerformancePanel,
+};
+
+const activeTabComponent = computed(() => TAB_COMPONENTS[activeStatsTab.value] || null);
+const summaryFilters = computed(() => buildBaseFilters(summaryRange.value));
 
 // Last replay / selected replay for the top table
 const activeReplay = computed(() => {
@@ -276,47 +291,14 @@ onMounted(() => {
 
             <!-- Main Analytics Content -->
             <div class="flex-1 min-w-0 w-full space-y-4">
-                <!-- Top Filter Bar -->
-        <section class="glass-surface rounded-lg border border-base-content/15 p-3">
-            <div class="flex flex-wrap items-center gap-2.5">
-                <span class="text-info px-1" title="Filters" aria-hidden="true">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="currentColor" viewBox="0 0 16 16">
-                        <path d="M1.5 1.5A.5.5 0 0 1 2 1h12a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-.128.334L10 8.692V13.5a.5.5 0 0 1-.342.474l-3 1A.5.5 0 0 1 6 14.5V8.692L1.628 3.834A.5.5 0 0 1 1.5 3.5z" />
-                    </svg>
-                </span>
-
-                <select v-model="draftAccount" aria-label="Account or Player" class="select select-bordered select-sm min-w-[190px] flex-1">
-                    <option value="ALL">All Accounts Selected</option>
-                    <option v-for="acc in availableAccounts" :key="acc" :value="acc">{{ acc }}</option>
-                </select>
-
-                <select v-model="draftRace" aria-label="Race filter" class="select select-bordered select-sm min-w-[120px]">
-                    <option value="ALL">Race (All)</option>
-                    <option value="Terran">Terran</option>
-                    <option value="Zerg">Zerg</option>
-                    <option value="Protoss">Protoss</option>
-                </select>
-
-                <select v-model="draftFormat" aria-label="Format filter" class="select select-bordered select-sm min-w-[110px]">
-                    <option value="1v1">1v1</option>
-                    <option value="2v2">2v2</option>
-                    <option value="3v3">3v3</option>
-                    <option value="4v4">4v4</option>
-                    <option value="ALL">All Formats</option>
-                </select>
-
-                <select v-model="draftGameType" aria-label="Game type filter" class="select select-bordered select-sm min-w-[120px]">
-                    <option value="ALL">All Types</option>
-                    <option value="AutoMM">AutoMM</option>
-                    <option value="Ladder">Ladder</option>
-                    <option value="Custom">Custom</option>
-                </select>
-
-                <button type="button" class="btn btn-info btn-sm" @click="applyFilters">
-                    Apply filters
-                </button>
-            </div>
-        </section>
+                <AnalyticsFilterBar
+                    v-model:account="draftAccount"
+                    v-model:race="draftRace"
+                    v-model:format="draftFormat"
+                    v-model:game-type="draftGameType"
+                    :available-accounts="availableAccounts"
+                    @apply="applyFilters"
+                />
 
         <!-- Action Bar -->
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -371,131 +353,23 @@ onMounted(() => {
             <span>{{ errorMessage }}</span>
         </div>
 
-        <DivisionPerformancePanel
-            v-if="activeStatsTab === 'division'"
+        <component
+            :is="activeTabComponent"
+            v-if="activeTabComponent"
             :replays="replays"
-            :filters="buildBaseFilters(summaryRange)"
-            :account-name="appliedFilters.account"
-            :filter-summary="filterSummaryText"
-        />
-
-        <ReplayListPanel
-            v-else-if="activeStatsTab === 'replays'"
-            :replays="replays"
-            :filters="buildBaseFilters(summaryRange)"
+            :filters="summaryFilters"
             :account-name="appliedFilters.account"
             :filter-summary="filterSummaryText"
             @inspect="inspectedReplay = $event"
         />
 
-        <MapPerformancePanel
-            v-else-if="activeStatsTab === 'maps'"
-            :replays="replays"
-            :filters="buildBaseFilters(summaryRange)"
-            :account-name="appliedFilters.account"
-            :filter-summary="filterSummaryText"
-        />
-
-        <GameLengthPerformancePanel
-            v-else-if="activeStatsTab === 'game-length'"
-            :replays="replays"
-            :filters="buildBaseFilters(summaryRange)"
-            :account-name="appliedFilters.account"
-            :filter-summary="filterSummaryText"
-        />
-
-        <ActivityCalendarPanel
-            v-else-if="activeStatsTab === 'calendar'"
-            :replays="replays"
-            :filters="buildBaseFilters(summaryRange)"
-            :account-name="appliedFilters.account"
-            :filter-summary="filterSummaryText"
-        />
-
-        <OpponentPerformancePanel
-            v-else-if="activeStatsTab === 'opponents'"
-            :replays="replays"
-            :filters="buildBaseFilters(summaryRange)"
-            :account-name="appliedFilters.account"
-            :filter-summary="filterSummaryText"
-        />
-
-        <TimeOfDayPerformancePanel
-            v-else-if="activeStatsTab === 'time-of-day'"
-            :replays="replays"
-            :filters="buildBaseFilters(summaryRange)"
-            :account-name="appliedFilters.account"
-            :filter-summary="filterSummaryText"
-        />
-
         <template v-else>
-        <!-- Panel 1: Player / Last Replay Table -->
-        <section class="glass-surface rounded-lg border border-base-content/15 overflow-hidden">
-            <div class="flex flex-wrap items-center gap-2 border-b border-base-content/10 px-4 py-2.5 bg-base-200/40">
-                <span class="text-xs font-semibold uppercase tracking-wider text-base-content/70">Player</span>
-                <select v-model="selectedReplayId" aria-label="Select replay" class="select select-bordered select-xs">
-                    <option value="LAST">Last Replay</option>
-                    <option v-for="r in replays" :key="r.id" :value="r.id">
-                        {{ r.mapName }} ({{ r.filename }})
-                    </option>
-                </select>
-                <span v-if="activeReplay" class="ml-auto text-xs text-base-content/60">
-                    {{ activeReplay.mapName }} &bull; {{ activeReplay.lengthText }} &bull; {{ activeReplay.expansion }} {{ activeReplay.releaseString }}
-                </span>
-            </div>
-
-            <div class="overflow-x-auto">
-                <table class="table table-sm w-full">
-                    <thead>
-                        <tr class="text-base-content/70 border-b border-base-content/10">
-                            <th>Player Name</th>
-                            <th>Race</th>
-                            <th>MMR</th>
-                            <th>Workers</th>
-                            <th>Workers Killed</th>
-                            <th>Units Produced</th>
-                            <th>Units Killed</th>
-                            <th>Replay Link</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-if="!activeReplay">
-                            <td colspan="8" class="text-center text-base-content/50 py-6">
-                                No replays loaded. Drop a .SC2Replay file to begin.
-                            </td>
-                        </tr>
-                        <tr v-for="p in activeReplay?.players || []" :key="p.pid" class="hover:bg-base-content/5">
-                            <td class="font-medium">
-                                {{ p.name }}
-                                <span
-                                    v-if="p.result === 'Win'"
-                                    class="ml-1.5 badge badge-success badge-xs"
-                                >W</span>
-                                <span
-                                    v-else-if="p.result === 'Loss'"
-                                    class="ml-1.5 badge badge-error badge-xs"
-                                >L</span>
-                            </td>
-                            <td>{{ p.raceShort }}</td>
-                            <td>{{ p.mmr ?? '—' }}</td>
-                            <td>{{ p.workers }}</td>
-                            <td>{{ p.workersKilled }}</td>
-                            <td>{{ p.unitsProduced }}</td>
-                            <td>{{ p.unitsKilled }}</td>
-                            <td>
-                                <button
-                                    type="button"
-                                    class="link link-info text-xs no-underline hover:underline"
-                                    @click="inspectedReplay = activeReplay"
-                                >
-                                    Replay Link
-                                </button>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </section>
+        <ActiveReplayCard
+            v-model:selected-replay-id="selectedReplayId"
+            :replays="replays"
+            :active-replay="activeReplay"
+            @inspect="inspectedReplay = $event"
+        />
 
         <!-- Panel 2: Summary KPI Grid -->
         <section class="glass-surface rounded-lg border border-base-content/15 overflow-hidden">
@@ -576,14 +450,12 @@ onMounted(() => {
                 <div class="flex items-center gap-2">
                     <span class="text-xs font-semibold uppercase tracking-wider text-base-content/70">MMR Comparison</span>
                     <select v-model="mmrTrendGroupBy" aria-label="MMR trend group by" class="select select-bordered select-xs">
-                        <option value="day">Day</option>
-                        <option value="account_matchup">Matchup</option>
-                        <option value="race">Race</option>
+                        <option v-for="g in GROUP_BY_OPTIONS.filter((o) => o.value !== 'map_name')" :key="g.value" :value="g.value">
+                            {{ g.label }}
+                        </option>
                     </select>
                     <select v-model="mmrTrendRange" aria-label="MMR trend range" class="select select-bordered select-xs">
-                        <option value="all_time">All Loaded</option>
-                        <option value="last_30_days">Last 30 Days</option>
-                        <option value="last_7_days">Last 7 Days</option>
+                        <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
                     </select>
                 </div>
             </div>
@@ -643,14 +515,12 @@ onMounted(() => {
                 <div class="flex flex-wrap items-center gap-2 border-b border-base-content/10 px-4 py-2.5 bg-base-200/40">
                     <span class="text-xs font-semibold uppercase tracking-wider text-base-content/70">Spending Quotient vs Unspent</span>
                     <select v-model="sqUnspentGroupBy" aria-label="Spending group by" class="select select-bordered select-xs">
-                        <option value="account_matchup">Matchup</option>
-                        <option value="race">Race</option>
-                        <option value="day">Day</option>
+                        <option v-for="g in GROUP_BY_OPTIONS.filter((o) => o.value !== 'map_name')" :key="g.value" :value="g.value">
+                            {{ g.label }}
+                        </option>
                     </select>
                     <select v-model="sqUnspentRange" aria-label="Spending range" class="select select-bordered select-xs">
-                        <option value="all_time">All Loaded</option>
-                        <option value="last_30_days">Last 30 Days</option>
-                        <option value="last_7_days">Last 7 Days</option>
+                        <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
                     </select>
                 </div>
                 <div class="p-4">
