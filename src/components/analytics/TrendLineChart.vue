@@ -93,13 +93,37 @@ function yForValue(val) {
     return padTop + plotH.value - ((Number(val) - min) / span) * plotH.value;
 }
 
+function parseDateMs(label) {
+    const str = String(label || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}(?:$|[T\s])/.test(str)) return null;
+    const ms = Date.parse(str.length === 10 ? `${str}T00:00:00Z` : str);
+    return Number.isFinite(ms) ? ms : null;
+}
+
+const dateScale = computed(() => {
+    if (props.chartType === 'bar') return null;
+    const cats = categories.value;
+    if (cats.length <= 1) return null;
+    const times = cats.map(parseDateMs);
+    if (times.some((t) => t === null)) return null;
+    const min = Math.min(...times);
+    const max = Math.max(...times);
+    if (max <= min) return null;
+    return { times, min, span: max - min };
+});
+
 function xForCategory(idx) {
     const count = categories.value.length;
     if (props.chartType === 'bar') {
         const slotW = plotW.value / Math.max(1, count);
         return padLeft + slotW * idx + slotW / 2;
     }
-    return count <= 1 ? padLeft + plotW.value / 2 : padLeft + (idx / (count - 1)) * plotW.value;
+    if (count <= 1) return padLeft + plotW.value / 2;
+    if (dateScale.value) {
+        const t = dateScale.value.times[idx];
+        return padLeft + ((t - dateScale.value.min) / dateScale.value.span) * plotW.value;
+    }
+    return padLeft + (idx / (count - 1)) * plotW.value;
 }
 
 const seriesCoords = computed(() => {
@@ -143,6 +167,14 @@ const barGeometry = computed(() => {
     return { barW, totalGroupW, baselineY };
 });
 
+const xLabelStep = computed(() => {
+    const count = categories.value.length;
+    if (count <= 14) return 1;
+    return Math.ceil(count / 12);
+});
+
+const densePoints = computed(() => categories.value.length > 35);
+
 const tooltipEntries = computed(() => {
     if (hoveredIndex.value === null) return [];
     return seriesCoords.value.map((s) => ({
@@ -183,6 +215,7 @@ const tooltipEntries = computed(() => {
                 <!-- X Axis Labels -->
                 <g v-for="(lbl, idx) in categories" :key="lbl + idx">
                     <text
+                        v-if="idx % xLabelStep === 0 || idx === categories.length - 1"
                         :x="xForCategory(idx)"
                         :y="height - padBottom + 14"
                         :text-anchor="chartType === 'bar' && categories.length <= 6 ? 'middle' : 'end'"
@@ -229,8 +262,9 @@ const tooltipEntries = computed(() => {
                             :key="s.key + '-dot-' + idx"
                             :cx="pt.x"
                             :cy="pt.y"
-                            :r="hoveredIndex === idx ? 5 : 3"
+                            :r="hoveredIndex === idx ? 5 : densePoints ? 1.5 : 3"
                             :fill="s.color"
+                            :opacity="densePoints && hoveredIndex !== idx ? 0.35 : 1"
                             class="cursor-pointer transition-all"
                             @mouseenter="hoveredIndex = idx"
                             @mouseleave="hoveredIndex = null"

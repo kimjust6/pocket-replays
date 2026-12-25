@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
 import { SAMPLE_REPLAYS, formatDuration, loadSampleReplay, parseReplayBuffer } from '../services/sc2Service';
-import { deleteReplayFromDb, fetchUserReplays, saveReplayToDb } from '../services/replayStorageService';
+import { computeReplayHash, deleteReplayFromDb, fetchUserReplays, saveReplayToDb } from '../services/replayStorageService';
 import { runReport } from '../services/reportEngine';
 import { trackReplayAnalyzed } from '../services/analyticsService';
 import { DEFAULT_SITE_NAME, useConfigStore } from '../stores/config';
@@ -12,6 +12,10 @@ import MetricPickerModal, { KPI_CATALOG } from '../components/analytics/MetricPi
 import DivisionPerformancePanel from '../components/analytics/DivisionPerformancePanel.vue';
 import MapPerformancePanel from '../components/analytics/MapPerformancePanel.vue';
 import GameLengthPerformancePanel from '../components/analytics/GameLengthPerformancePanel.vue';
+import ActivityCalendarPanel from '../components/analytics/ActivityCalendarPanel.vue';
+import OpponentPerformancePanel from '../components/analytics/OpponentPerformancePanel.vue';
+import TimeOfDayPerformancePanel from '../components/analytics/TimeOfDayPerformancePanel.vue';
+import ReplayInspectorModal from '../components/analytics/ReplayInspectorModal.vue';
 
 const LAYOUT_STORAGE_KEY = 'sc2_analytics_charts_v2';
 const KPI_STORAGE_KEY = 'sc2_analytics_kpis_v1';
@@ -117,6 +121,9 @@ const STATS_TABS = [
     { id: 'division', label: 'Division' },
     { id: 'maps', label: 'Maps' },
     { id: 'game-length', label: 'Game Length' },
+    { id: 'calendar', label: 'Calendar' },
+    { id: 'opponents', label: 'Opponents' },
+    { id: 'time-of-day', label: 'Time of Day' },
 ];
 
 const filterSummaryText = computed(() => {
@@ -415,17 +422,27 @@ async function handleFiles(fileList) {
     try {
         for (const file of files) {
             const buffer = await file.arrayBuffer();
+            const hash = await computeReplayHash(buffer);
             const parsed = parseReplayBuffer(buffer, file.name);
-            if (replays.value.some((r) => r.id === parsed.id)) {
+            if (replays.value.some((r) => (r.hash && r.hash === hash) || r.id === parsed.id)) {
                 skippedCount += 1;
                 continue;
             }
-            const saved = await saveReplayToDb({
+            const result = await saveReplayToDb({
                 userId: authStore.user.id,
                 file,
+                buffer,
                 parsed,
+                hash,
             });
-            replays.value.push(saved);
+            if (result.duplicate) {
+                skippedCount += 1;
+                if (!replays.value.some((r) => r.dbId === result.replay.dbId)) {
+                    replays.value.push(result.replay);
+                }
+                continue;
+            }
+            replays.value.push(result.replay);
             savedCount += 1;
             trackReplayAnalyzed(parsed.mapName, parsed.gameType);
         }
@@ -630,6 +647,30 @@ onMounted(() => {
 
         <GameLengthPerformancePanel
             v-else-if="activeStatsTab === 'game-length'"
+            :replays="replays"
+            :filters="buildBaseFilters(summaryRange)"
+            :account-name="appliedFilters.account"
+            :filter-summary="filterSummaryText"
+        />
+
+        <ActivityCalendarPanel
+            v-else-if="activeStatsTab === 'calendar'"
+            :replays="replays"
+            :filters="buildBaseFilters(summaryRange)"
+            :account-name="appliedFilters.account"
+            :filter-summary="filterSummaryText"
+        />
+
+        <OpponentPerformancePanel
+            v-else-if="activeStatsTab === 'opponents'"
+            :replays="replays"
+            :filters="buildBaseFilters(summaryRange)"
+            :account-name="appliedFilters.account"
+            :filter-summary="filterSummaryText"
+        />
+
+        <TimeOfDayPerformancePanel
+            v-else-if="activeStatsTab === 'time-of-day'"
             :replays="replays"
             :filters="buildBaseFilters(summaryRange)"
             :account-name="appliedFilters.account"
@@ -901,57 +942,14 @@ onMounted(() => {
         />
         </template>
 
-        <!-- Replay Detail / Chat Modal -->
-        <dialog class="modal" :class="{ 'modal-open': !!inspectedReplay }">
-            <div v-if="inspectedReplay" class="modal-box max-w-2xl bg-base-200 border border-base-content/15">
-                <h3 class="text-lg font-bold text-base-content">
-                    {{ inspectedReplay.mapName }} &mdash; {{ inspectedReplay.lengthText }}
-                </h3>
-                <p class="text-xs text-base-content/60 mt-1">
-                    {{ inspectedReplay.filename }} &bull; {{ inspectedReplay.expansion }} {{ inspectedReplay.releaseString }} &bull; {{ inspectedReplay.eventCounts.total.toLocaleString() }} events
-                </p>
-
-                <div class="mt-4">
-                    <h4 class="text-xs font-semibold uppercase tracking-wider text-base-content/70 mb-2">
-                        Chat Log ({{ inspectedReplay.messages.length }})
-                    </h4>
-                    <p v-if="inspectedReplay.messages.length === 0" class="text-sm text-base-content/50">
-                        No chat messages recorded.
-                    </p>
-                    <ul v-else class="max-h-60 overflow-y-auto space-y-1.5 text-sm">
-                        <li v-for="(msg, i) in inspectedReplay.messages" :key="i" class="flex gap-2">
-                            <span class="font-mono text-xs text-base-content/50">[{{ msg.time }}]</span>
-                            <span class="font-semibold text-accent">{{ msg.player }}:</span>
-                            <span>{{ msg.text }}</span>
-                        </li>
-                    </ul>
-                </div>
-
-                <div class="modal-action">
-                    <a
-                        v-if="inspectedReplay.downloadUrl"
-                        :href="inspectedReplay.downloadUrl"
-                        :download="inspectedReplay.filename"
-                        class="btn btn-outline btn-sm no-underline"
-                    >
-                        Download .SC2Replay
-                    </a>
-                    <button
-                        v-if="inspectedReplay.dbId && authStore.isAuthenticated"
-                        type="button"
-                        class="btn btn-error btn-outline btn-sm"
-                        :disabled="deletingId === inspectedReplay.dbId"
-                        @click="handleDeleteReplay(inspectedReplay)"
-                    >
-                        {{ deletingId === inspectedReplay.dbId ? 'Deleting…' : 'Delete Replay' }}
-                    </button>
-                    <button type="button" class="btn btn-sm" @click="inspectedReplay = null">Close</button>
-                </div>
-            </div>
-            <form method="dialog" class="modal-backdrop" @click="inspectedReplay = null">
-                <button type="button">close</button>
-            </form>
-        </dialog>
+        <!-- Replay Detail / Build Order & Stats Modal -->
+        <ReplayInspectorModal
+            :replay="inspectedReplay"
+            :can-delete="authStore.isAuthenticated"
+            :deleting="!!inspectedReplay && deletingId === inspectedReplay.dbId"
+            @close="inspectedReplay = null"
+            @delete="handleDeleteReplay"
+        />
             </div>
         </div>
     </div>

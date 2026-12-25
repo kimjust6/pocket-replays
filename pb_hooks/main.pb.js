@@ -262,3 +262,37 @@ routerAdd("POST", "/api/auth/register", (e) => {
         return e.json(400, { message: err?.message || "Unable to create account." });
     }
 });
+
+// Check for duplicate replays (by hash or replayKey) before inserting into DB
+onRecordCreateRequest((e) => {
+    const userId = String(e.record.get("user") || "").trim();
+    const hash = String(e.record.get("hash") || "").trim();
+    const replayKey = String(e.record.get("replayKey") || "").trim();
+
+    if (userId && (hash || replayKey)) {
+        let existing = null;
+        if (hash) {
+            try {
+                existing = $app.findFirstRecordByFilter(
+                    "replays",
+                    "user = {:user} && hash = {:hash}",
+                    { user: userId, hash }
+                );
+            } catch (_) {}
+        }
+        if (!existing && replayKey) {
+            try {
+                existing = $app.findFirstRecordByFilter(
+                    "replays",
+                    "user = {:user} && replayKey = {:replayKey}",
+                    { user: userId, replayKey }
+                );
+            } catch (_) {}
+        }
+        if (existing) {
+            throw new BadRequestError("Duplicate replay already exists in your library.");
+        }
+    }
+
+    return e.next();
+}, "replays");

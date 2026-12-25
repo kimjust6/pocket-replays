@@ -193,3 +193,97 @@ export function buildGameLengthPerformance(replays, filters = {}, settings = {})
 
     return { overall, races };
 }
+
+function summarizeWithAverages(entries) {
+    const base = summarizeRecord(entries);
+    let apmSum = 0;
+    let sqSum = 0;
+    for (const { primary } of entries) {
+        apmSum += Number(primary.avgApm) || 0;
+        sqSum += Number(primary.spendingQuotient) || 0;
+    }
+    const n = entries.length;
+    return {
+        ...base,
+        avgApm: n > 0 ? Math.round(apmSum / n) : 0,
+        avgSq: n > 0 ? Math.round((sqSum / n) * 10) / 10 : 0,
+    };
+}
+
+export function buildActivityCalendar(replays, filters = {}, settings = {}) {
+    const entries = filterReplayEntries(replays, filters, settings);
+    const overall = summarizeWithAverages(entries);
+
+    const byDay = new Map();
+    const monthSet = new Set();
+    for (const entry of entries) {
+        const day = entry.day && /^\d{4}-\d{2}-\d{2}$/.test(entry.day) ? entry.day : null;
+        if (!day) continue;
+        if (!byDay.has(day)) byDay.set(day, []);
+        byDay.get(day).push(entry);
+        monthSet.add(day.slice(0, 7));
+    }
+
+    const days = {};
+    for (const [day, list] of byDay.entries()) {
+        days[day] = { day, ...summarizeWithAverages(list) };
+    }
+
+    const months = Array.from(monthSet).sort();
+    return { overall, days, months };
+}
+
+export function buildOpponentPerformance(replays, filters = {}, settings = {}) {
+    const entries = filterReplayEntries(replays, filters, settings);
+    const overall = summarizeWithAverages(entries);
+
+    const byOpp = new Map();
+    for (const entry of entries) {
+        const oppName = entry.opponent?.name || 'Unknown';
+        const key = oppName.toLowerCase();
+        if (!byOpp.has(key)) {
+            byOpp.set(key, { name: oppName, races: new Set(), entries: [], lastPlayed: '' });
+        }
+        const bucket = byOpp.get(key);
+        if (entry.opponent?.race) bucket.races.add(entry.opponent.race);
+        if (entry.day && entry.day > bucket.lastPlayed) bucket.lastPlayed = entry.day;
+        bucket.entries.push(entry);
+    }
+
+    const opponents = Array.from(byOpp.values())
+        .map((b) => ({
+            name: b.name,
+            races: Array.from(b.races).sort(),
+            lastPlayed: b.lastPlayed || '—',
+            ...summarizeWithAverages(b.entries),
+        }))
+        .sort((a, b) => b.games - a.games || b.winRate - a.winRate || a.name.localeCompare(b.name));
+
+    return { overall, opponents };
+}
+
+export function buildHourPerformance(replays, filters = {}, settings = {}) {
+    const entries = filterReplayEntries(replays, filters, settings);
+    const overall = summarizeWithAverages(entries);
+
+    const buckets = Array.from({ length: 24 }, (_, hour) => ({
+        hour,
+        label: `${String(hour).padStart(2, '0')}:00`,
+        entries: [],
+    }));
+
+    for (const entry of entries) {
+        const dt = entry.replay?.date ? new Date(entry.replay.date) : null;
+        if (!dt || Number.isNaN(dt.getTime())) continue;
+        const hour = dt.getHours();
+        if (buckets[hour]) buckets[hour].entries.push(entry);
+    }
+
+    const hours = buckets.map((b) => ({
+        hour: b.hour,
+        label: b.label,
+        ...summarizeWithAverages(b.entries),
+    }));
+
+    return { overall, hours };
+}

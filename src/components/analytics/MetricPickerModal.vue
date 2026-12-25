@@ -14,6 +14,7 @@ export const KPI_CATALOG = [
     { key: 'player_apm_avg', label: 'My APM Avg', group: 'My Stats' },
     { key: 'player_apm_min', label: 'My APM Min', group: 'My Stats' },
     { key: 'player_apm_max', label: 'My APM Max', group: 'My Stats' },
+    { key: 'player_spm_avg', label: 'My SPM Avg', group: 'My Stats' },
     { key: 'player_avg_unspent_resources_avg', label: 'My Avg Unspent', group: 'My Stats' },
     { key: 'player_workers_avg', label: 'My Workers Avg', group: 'My Stats' },
     { key: 'player_workers_killed_avg', label: 'My Workers Killed Avg', group: 'My Stats' },
@@ -24,6 +25,7 @@ export const KPI_CATALOG = [
     { key: 'player_mmr_max', label: 'My MMR Max', group: 'My Stats', dashZero: true },
 
     { key: 'opp_apm_avg', label: 'Opp APM Avg', group: 'Opponent Stats' },
+    { key: 'opp_spm_avg', label: 'Opp SPM Avg', group: 'Opponent Stats' },
     { key: 'opp_mmr_avg', label: 'Opp MMR Avg', group: 'Opponent Stats', dashZero: true },
     { key: 'opp_mmr_min', label: 'Opp MMR Min', group: 'Opponent Stats', dashZero: true },
     { key: 'opp_mmr_max', label: 'Opp MMR Max', group: 'Opponent Stats', dashZero: true },

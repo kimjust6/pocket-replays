@@ -132,7 +132,15 @@ describe('Division, Map, and Game Length Performance', () => {
 
         const viewWrapper = mount(Sc2AnalyticsView, { global: { plugins: [router] } });
         const buttons = viewWrapper.findAll('aside[aria-label="Statistics navigation"] button');
-        expect(buttons.map((b) => b.text())).toEqual(['Dashboard', 'Division', 'Maps', 'Game Length']);
+        expect(buttons.map((b) => b.text())).toEqual([
+            'Dashboard',
+            'Division',
+            'Maps',
+            'Game Length',
+            'Calendar',
+            'Opponents',
+            'Time of Day',
+        ]);
 
         await buttons[1].trigger('click');
         expect(viewWrapper.text()).toContain('Division performance');
@@ -204,5 +212,28 @@ describe('Division, Map, and Game Length Performance', () => {
         const search = picker.find('input[type="search"]');
         await search.setValue('Supply Blocked Time %');
         expect(picker.text()).toContain('My Supply Blocked Time %');
+    });
+
+    it('spaces date points proportionally by time on TrendLineChart x-axis', () => {
+        const wrapper = mount(TrendLineChart, {
+            props: {
+                points: [
+                    { label: '2026-12-01', value: 1 },
+                    { label: '2026-12-02', value: 2 },
+                    { label: '2026-12-11', value: 3 },
+                ],
+                chartType: 'line',
+            },
+        });
+        const circles = wrapper.findAll('circle');
+        expect(circles).toHaveLength(3);
+        const x0 = Number(circles[0].attributes('cx'));
+        const x1 = Number(circles[1].attributes('cx'));
+        const x2 = Number(circles[2].attributes('cx'));
+        // Dec 1 -> Dec 2 is 1 day; Dec 2 -> Dec 11 is 9 days (9x larger gap)
+        const gap1 = x1 - x0;
+        const gap2 = x2 - x1;
+        expect(gap1).toBeGreaterThan(0);
+        expect(gap2 / gap1).toBeCloseTo(9, 1);
     });
 });

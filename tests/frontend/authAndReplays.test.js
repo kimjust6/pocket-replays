@@ -11,6 +11,7 @@ const mockUsersCollection = {
 
 const mockReplaysCollection = {
     getFullList: vi.fn(),
+    getList: vi.fn(),
     create: vi.fn(),
     delete: vi.fn(),
 };
@@ -50,6 +51,7 @@ vi.mock('../../src/services/pbClient', () => {
 import { pb } from '../../src/services/pbClient';
 import { useAuthStore } from '../../src/stores/auth';
 import {
+    computeReplayHash,
     fetchUserReplays,
     saveReplayToDb,
     deleteReplayFromDb,
@@ -142,20 +144,35 @@ describe('Auth Store, AuthView, and Replay DB Storage', () => {
             parsedData: parsed,
         };
 
+        mockReplaysCollection.getList.mockResolvedValue({ items: [] });
         mockReplaysCollection.create.mockResolvedValue(fakeRecord);
         mockReplaysCollection.getFullList.mockResolvedValue([fakeRecord]);
         mockReplaysCollection.delete.mockResolvedValue(true);
 
-        const fakeFile = new File(['SC2'], 'test.SC2Replay', { type: 'application/octet-stream' });
-        const saved = await saveReplayToDb({ userId: 'usr_123', file: fakeFile, parsed });
+        const buf = new TextEncoder().encode('SC2');
+        const expectedHash = await computeReplayHash(buf);
+        expect(expectedHash).toMatch(/^[0-9a-f]{24,}$/);
 
+        const fakeFile = new File([buf], 'test.SC2Replay', { type: 'application/octet-stream' });
+        const result = await saveReplayToDb({ userId: 'usr_123', file: fakeFile, buffer: buf, parsed });
+
+        expect(mockReplaysCollection.getList).toHaveBeenCalledTimes(1);
         expect(mockReplaysCollection.create).toHaveBeenCalledTimes(1);
         const formDataArg = mockReplaysCollection.create.mock.calls[0][0];
         expect(formDataArg instanceof FormData).toBe(true);
         expect(formDataArg.get('user')).toBe('usr_123');
+        expect(formDataArg.get('hash')).toBe(expectedHash);
         expect(formDataArg.get('mapName')).toBe('Old Sun Temple LE');
-        expect(saved.dbId).toBe('rep_1');
-        expect(saved.downloadUrl).toBe('/api/files/replays/rep_1/test_abc123.SC2Replay');
+        expect(result.duplicate).toBe(false);
+        expect(result.replay.dbId).toBe('rep_1');
+        expect(result.replay.downloadUrl).toBe('/api/files/replays/rep_1/test_abc123.SC2Replay');
+
+        // Duplicate check skips create when existing record is found
+        mockReplaysCollection.getList.mockResolvedValueOnce({ items: [{ ...fakeRecord, hash: expectedHash }] });
+        const dupResult = await saveReplayToDb({ userId: 'usr_123', file: fakeFile, buffer: buf, parsed });
+        expect(dupResult.duplicate).toBe(true);
+        expect(dupResult.replay.hash).toBe(expectedHash);
+        expect(mockReplaysCollection.create).toHaveBeenCalledTimes(1);
 
         const fetched = await fetchUserReplays();
         expect(fetched).toHaveLength(1);

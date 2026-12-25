@@ -87,6 +87,7 @@ function computeAggregates(entries) {
     let sqSum = 0;
     let unspentSum = 0;
     let apmSum = 0;
+    let spmSum = 0;
     let workersSum = 0;
     let supplyBlockSum = 0;
     let durationSum = 0;
@@ -94,6 +95,7 @@ function computeAggregates(entries) {
     let unitsKilledSum = 0;
     let workersKilledSum = 0;
     let oppApmSum = 0;
+    let oppSpmSum = 0;
     const myApms = [];
     const mySupplyBlocks = [];
     const myMmrs = [];
@@ -110,6 +112,7 @@ function computeAggregates(entries) {
         sqSum += Number(primary.spendingQuotient) || 0;
         unspentSum += Number(primary.avgUnspentResources) || 0;
         apmSum += apm;
+        spmSum += Number(primary.avgSpm) || 0;
         workersSum += Number(primary.workers) || 0;
         supplyBlockSum += supplyBlock;
         durationSum += duration;
@@ -117,6 +120,7 @@ function computeAggregates(entries) {
         unitsKilledSum += Number(primary.unitsKilled) || 0;
         workersKilledSum += Number(primary.workersKilled) || 0;
         oppApmSum += Number(opponent?.avgApm) || 0;
+        oppSpmSum += Number(opponent?.avgSpm) || 0;
 
         myApms.push(apm);
         mySupplyBlocks.push(supplyBlock);
@@ -140,6 +144,7 @@ function computeAggregates(entries) {
         player_apm_avg: avg(apmSum),
         player_apm_min: myApms.length > 0 ? Math.min(...myApms) : 0,
         player_apm_max: myApms.length > 0 ? Math.max(...myApms) : 0,
+        player_spm_avg: avg(spmSum),
         player_workers_avg: avg(workersSum),
         player_supply_block_time_avg: avg(supplyBlockSum),
         player_supply_block_time_max: mySupplyBlocks.length > 0 ? Math.max(...mySupplyBlocks) : 0,
@@ -150,6 +155,7 @@ function computeAggregates(entries) {
         player_mmr_min: myMmrs.length > 0 ? Math.min(...myMmrs) : 0,
         player_mmr_max: myMmrs.length > 0 ? Math.max(...myMmrs) : 0,
         opp_apm_avg: avg(oppApmSum),
+        opp_spm_avg: avg(oppSpmSum),
         opp_mmr_avg: oppMmrs.length > 0 ? Math.round(oppMmrs.reduce((a, b) => a + b, 0) / oppMmrs.length) : 0,
         opp_mmr_min: oppMmrs.length > 0 ? Math.min(...oppMmrs) : 0,
         opp_mmr_max: oppMmrs.length > 0 ? Math.max(...oppMmrs) : 0,

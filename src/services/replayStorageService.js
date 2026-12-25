@@ -1,5 +1,25 @@
 import { pb } from './pbClient';
 
+export async function computeReplayHash(buffer) {
+    const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer || 0);
+    if (typeof globalThis !== 'undefined' && globalThis.crypto?.subtle?.digest) {
+        const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+        return Array.from(new Uint8Array(digest))
+            .map((b) => b.toString(16).padStart(2, '0'))
+            .join('');
+    }
+    // Deterministic fallback hash when WebCrypto subtle is unavailable
+    let h1 = 0x811c9dc5;
+    let h2 = 0x811c9dc5;
+    for (let i = 0; i < bytes.length; i++) {
+        h1 ^= bytes[i];
+        h1 = Math.imul(h1, 0x01000193) >>> 0;
+        h2 ^= bytes[bytes.length - 1 - i];
+        h2 = Math.imul(h2, 0x01000193) >>> 0;
+    }
+    return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}${bytes.length.toString(16).padStart(8, '0')}`;
+}
+
 export function mapRecordToReplay(record) {
     let parsed = record?.parsedData;
     if (typeof parsed === 'string') {
@@ -21,6 +41,7 @@ export function mapRecordToReplay(record) {
         ...base,
         id: base.id || record?.replayKey || record?.id,
         dbId: record?.id || null,
+        hash: record?.hash || base.hash || '',
         replayFile: record?.replayFile || null,
         downloadUrl,
         filename: base.filename || record?.filename || 'replay.SC2Replay',
@@ -48,14 +69,48 @@ export async function fetchUserReplays() {
     return records.map(mapRecordToReplay);
 }
 
-export async function saveReplayToDb({ userId, file, parsed }) {
+export async function findDuplicateReplay({ userId, hash, replayKey }) {
+    if (!userId || (!hash && !replayKey)) return null;
+
+    const escapeFilter = (val) => String(val || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const clauses = [];
+    if (hash) clauses.push(`hash = "${escapeFilter(hash)}"`);
+    if (replayKey) clauses.push(`replayKey = "${escapeFilter(replayKey)}"`);
+    const filter = `user = "${escapeFilter(userId)}" && (${clauses.join(' || ')})`;
+
+    const res = await pb.collection('replays').getList(1, 1, { filter });
+    const existing = res?.items?.[0] || null;
+    return existing ? mapRecordToReplay(existing) : null;
+}
+
+export async function saveReplayToDb({ userId, file, buffer = null, parsed, hash = '' }) {
     if (!userId) {
         throw new Error('You must be signed in to save replays.');
     }
 
+    let replayHash = hash;
+    if (!replayHash) {
+        if (buffer) {
+            replayHash = await computeReplayHash(buffer);
+        } else if (file && typeof file.arrayBuffer === 'function') {
+            replayHash = await computeReplayHash(await file.arrayBuffer());
+        }
+    }
+
+    const existing = await findDuplicateReplay({
+        userId,
+        hash: replayHash,
+        replayKey: parsed.id,
+    });
+    if (existing) {
+        return { duplicate: true, replay: existing };
+    }
+
+    const parsedWithHash = { ...parsed, hash: replayHash };
     const formData = new FormData();
     formData.append('user', userId);
     formData.append('replayKey', parsed.id);
+    formData.append('hash', replayHash);
     formData.append('filename', parsed.filename || file?.name || 'replay.SC2Replay');
     formData.append('mapName', parsed.mapName || 'Unknown Map');
     formData.append('expansion', parsed.expansion || 'LotV');
@@ -66,13 +121,13 @@ export async function saveReplayToDb({ userId, file, parsed }) {
     formData.append('region', parsed.region || 'GLOBAL');
     formData.append('durationSeconds', String(parsed.durationSeconds ?? 0));
     formData.append('replayDate', parsed.date || new Date().toISOString());
-    formData.append('parsedData', JSON.stringify(parsed));
+    formData.append('parsedData', JSON.stringify(parsedWithHash));
     if (file) {
         formData.append('replayFile', file);
     }
 
     const record = await pb.collection('replays').create(formData);
-    return mapRecordToReplay(record);
+    return { duplicate: false, replay: mapRecordToReplay(record) };
 }
 
 export async function deleteReplayFromDb(dbId) {
