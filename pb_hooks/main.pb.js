@@ -312,28 +312,16 @@ function validateServerMpqHeader(bytes, totalSize) {
     }
 }
 
-// Validate uploaded replay files (size, extension, MPQ structure, parsedData) and check duplicates
-onRecordCreateRequest((e) => {
-    const rawFilename = String(e.record.get("filename") || "");
-    const safeFilename = rawFilename
+function sanitizeReplayRecordFilename(rawFilename) {
+    const safeFilename = String(rawFilename || "")
         .split(/[\\/]/)
         .pop()
         .replace(/[\x00-\x1f\x7f]/g, "")
         .trim();
-    e.record.set("filename", safeFilename || "replay.SC2Replay");
+    return safeFilename || "replay.SC2Replay";
+}
 
-    const userId = String(e.record.get("user") || "").trim();
-    const hash = String(e.record.get("hash") || "").trim();
-    const replayKey = String(e.record.get("replayKey") || "").trim();
-
-    if (!replayKey) {
-        throw new BadRequestError("Replay record is missing replayKey.");
-    }
-    if (hash && !/^[0-9a-f]{16,128}$/i.test(hash)) {
-        throw new BadRequestError("Invalid replay hash format.");
-    }
-
-    const rawParsedData = e.record.get("parsedData");
+function validateParsedDataPayload(rawParsedData) {
     const parsedStr = typeof rawParsedData === "string" ? rawParsedData : JSON.stringify(rawParsedData || null);
     if (!parsedStr || parsedStr.length > MAX_PARSED_DATA_BYTES) {
         throw new BadRequestError("Replay parsedData is missing or exceeds 2 MB limit.");
@@ -354,6 +342,24 @@ onRecordCreateRequest((e) => {
     ) {
         throw new BadRequestError("Replay parsedData is missing required map or player fields.");
     }
+}
+
+// Validate uploaded replay files (size, extension, MPQ structure, parsedData) and check duplicates
+onRecordCreateRequest((e) => {
+    e.record.set("filename", sanitizeReplayRecordFilename(e.record.get("filename")));
+
+    const userId = String(e.record.get("user") || "").trim();
+    const hash = String(e.record.get("hash") || "").trim();
+    const replayKey = String(e.record.get("replayKey") || "").trim();
+
+    if (!replayKey) {
+        throw new BadRequestError("Replay record is missing replayKey.");
+    }
+    if (hash && !/^[0-9a-f]{16,128}$/i.test(hash)) {
+        throw new BadRequestError("Invalid replay hash format.");
+    }
+
+    validateParsedDataPayload(e.record.get("parsedData"));
 
     const uploaded = typeof e.findUploadedFiles === "function" ? e.findUploadedFiles("replayFile") : [];
     for (const file of uploaded) {
@@ -406,6 +412,25 @@ onRecordCreateRequest((e) => {
                 throw new BadRequestError("Duplicate replay already exists in your library.");
             }
         }
+    }
+
+    return e.next();
+}, "replays");
+
+// Validate updated replay metadata/parsedData on update
+onRecordUpdateRequest((e) => {
+    if (e.record.get("filename")) {
+        e.record.set("filename", sanitizeReplayRecordFilename(e.record.get("filename")));
+    }
+
+    const hash = String(e.record.get("hash") || "").trim();
+    if (hash && !/^[0-9a-f]{16,128}$/i.test(hash)) {
+        throw new BadRequestError("Invalid replay hash format.");
+    }
+
+    const rawParsedData = e.record.get("parsedData");
+    if (rawParsedData !== undefined && rawParsedData !== null && rawParsedData !== "") {
+        validateParsedDataPayload(rawParsedData);
     }
 
     return e.next();

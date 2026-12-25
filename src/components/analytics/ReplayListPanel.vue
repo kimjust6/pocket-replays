@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { filterReplayEntries } from '../../services/reportEngine';
 import { getFavoredStatus, getLeagueMatchupLabel } from '../../services/statsPerformance';
 
@@ -188,7 +188,10 @@ function sortIndicator(key) {
 }
 
 function escapeCsv(val) {
-    const str = String(val ?? '');
+    let str = String(val ?? '');
+    if (/^[=+\-@\t\r]/.test(str)) {
+        str = `'${str}`;
+    }
     if (/[",\n\r]/.test(str)) {
         return `"${str.replace(/"/g, '""')}"`;
     }
@@ -286,18 +289,26 @@ watch(
     }
 );
 
-onMounted(() => {
-    if (typeof IntersectionObserver === 'undefined' || !sentinelRef.value) return;
-    observer = new IntersectionObserver(
-        (items) => {
-            if (items.some((i) => i.isIntersecting)) {
-                loadMore();
-            }
-        },
-        { root: scrollContainer.value, rootMargin: '80px' }
-    );
-    observer.observe(sentinelRef.value);
-});
+watch(
+    sentinelRef,
+    (el) => {
+        if (observer) {
+            observer.disconnect();
+            observer = null;
+        }
+        if (typeof IntersectionObserver === 'undefined' || !el) return;
+        observer = new IntersectionObserver(
+            (items) => {
+                if (items.some((i) => i.isIntersecting)) {
+                    loadMore();
+                }
+            },
+            { root: scrollContainer.value, rootMargin: '80px' }
+        );
+        observer.observe(el);
+    },
+    { immediate: true, flush: 'post' }
+);
 
 onBeforeUnmount(() => {
     if (observer) {

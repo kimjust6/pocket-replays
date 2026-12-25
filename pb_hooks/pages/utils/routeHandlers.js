@@ -2,25 +2,47 @@ const { STATIC_PAGES } = require("./constants.js");
 const { getBaseUrl } = require("./format.js");
 const { buildJsonLdGraph } = require("./seo.js");
 
+const VITE_ASSETS_TTL_MS = 2000;
 let cachedViteAssets = null;
+let cachedViteAssetsTs = 0;
+
+function isViteDevServerReachable() {
+    try {
+        if (typeof $http !== "undefined" && typeof $http.send === "function") {
+            const res = $http.send({
+                url: "http://127.0.0.1:5173/assets/@vite/client",
+                method: "HEAD",
+                timeout: 1,
+            });
+            const status = res?.statusCode ?? res?.status ?? 0;
+            return status >= 200 && status < 400;
+        }
+    } catch (_) {}
+    return false;
+}
 
 /**
- * Resolve Vite dev server scripts or production manifest assets.
+ * Resolve Vite dev server scripts (when reachable) or production manifest assets.
  * @returns {{ scripts: string[], styles: string[] }}
  */
 function getViteAssets() {
+    const now = Date.now();
+    if (cachedViteAssets && now - cachedViteAssetsTs < VITE_ASSETS_TTL_MS) {
+        return cachedViteAssets;
+    }
+
     const isViteDev =
         (typeof process !== "undefined" && process?.env?.VITE_DEV === "true") ||
         (typeof $os !== "undefined" && typeof $os.getenv === "function" && $os.getenv("VITE_DEV") === "true");
 
-    if (isViteDev) {
-        return {
+    if (isViteDev && isViteDevServerReachable()) {
+        cachedViteAssets = {
             scripts: ["http://localhost:5173/assets/@vite/client", "http://localhost:5173/assets/src/main.js"],
             styles: [],
         };
+        cachedViteAssetsTs = now;
+        return cachedViteAssets;
     }
-
-    if (cachedViteAssets) return cachedViteAssets;
 
     try {
         let raw = "";
@@ -52,6 +74,7 @@ function getViteAssets() {
                     scripts: entry.file ? [`/assets/${entry.file}`] : [],
                     styles: Array.isArray(entry.css) ? entry.css.map((c) => `/assets/${c}`) : [],
                 };
+                cachedViteAssetsTs = now;
                 return cachedViteAssets;
             }
         }

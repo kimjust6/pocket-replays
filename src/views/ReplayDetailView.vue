@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useReplayStore } from '../stores/replays';
 import { DEFAULT_SITE_NAME, useConfigStore } from '../stores/config';
-import { SAMPLE_REPLAYS, formatDuration, loadSampleReplay } from '../services/sc2Service';
+import { SAMPLE_REPLAYS, formatDuration, loadSampleReplay } from '../services/sc2Formatters';
 import { parseReplayInBackground } from '../services/replayWorkerClient';
 import { deleteReplayFromDb, fetchUserReplays } from '../services/replayStorageService';
 import { getLeagueTierFromMmr } from '../services/statsPerformance';

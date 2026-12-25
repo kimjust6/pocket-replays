@@ -69,6 +69,18 @@ const FILTER_MATCHERS = {
         const cutoff = Date.now() - days * 86400 * 1000;
         return itemTime >= cutoff;
     },
+    date_range: (actual, expected) => {
+        if (!expected || typeof expected !== 'object') return true;
+        const start = String(expected.start || '').trim();
+        const end = String(expected.end || '').trim();
+        if (!start && !end) return true;
+        const day = String(actual || '').trim().slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+        const [minDay, maxDay] = start && end && start > end ? [end, start] : [start, end];
+        if (minDay && day < minDay) return false;
+        if (maxDay && day > maxDay) return false;
+        return true;
+    },
 };
 
 function matchesFilterValue(actual, filterSpec) {
@@ -103,6 +115,7 @@ export function filterReplayEntries(replays, filters = {}, settings = {}) {
         if (!matchesGameTypeFilter(replay.category, filters.game_type)) continue;
         if (!matchesFilterValue(primary.race, filters.race)) continue;
         if (!matchesFilterValue(replay.date, filters.replay_date || filters.replay_date_time)) continue;
+        if (!matchesFilterValue(replay.dateDay || replay.date, filters.date_range)) continue;
 
         results.push({
             replay,

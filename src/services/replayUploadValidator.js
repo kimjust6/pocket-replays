@@ -61,13 +61,14 @@ export function validateMpqStructure(input, filename = 'replay.SC2Replay') {
 
     const headerSize = view.getUint32(mpqOffset + 4, true);
     const archiveSize = view.getUint32(mpqOffset + 8, true);
+    const sectorSizeShift = view.getUint16(mpqOffset + 14, true);
     const hashTableOffset = view.getUint32(mpqOffset + 16, true);
     const blockTableOffset = view.getUint32(mpqOffset + 20, true);
     const hashTableEntries = view.getUint32(mpqOffset + 24, true);
     const blockTableEntries = view.getUint32(mpqOffset + 28, true);
 
-    if (headerSize < 32 || archiveSize < 32) {
-        return { ok: false, error: `"${safeName}" has an invalid MPQ header size.` };
+    if (headerSize < 32 || archiveSize < 32 || sectorSizeShift > 15) {
+        return { ok: false, error: `"${safeName}" has an invalid MPQ header.` };
     }
     if (hashTableEntries === 0 || blockTableEntries === 0) {
         return { ok: false, error: `"${safeName}" has empty MPQ archive tables.` };

@@ -8,8 +8,8 @@ const CGU_RADII = {
 
 function radiusToMapPositions(radius) {
     const coords = [];
-    for (let x = -radius; x < radius; x++) {
-        for (let y = -radius; y < radius; y++) {
+    for (let x = -radius; x <= radius; x++) {
+        for (let y = -radius; y <= radius; y++) {
             if (x * x + y * y <= radius * radius) {
                 coords.push([x, y]);
             }

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { normalizeHexColor } from '../../services/sc2Service';
+import { normalizeHexColor } from '../../services/sc2Formatters';
 
 const DEFAULT_COLORS = ['#4fd1c5', '#a3e635', '#60a5fa', '#f59e0b', '#f472b6'];
 

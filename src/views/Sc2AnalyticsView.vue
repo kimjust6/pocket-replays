@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { formatDuration } from '../services/sc2Service';
+import { formatDuration } from '../services/sc2Formatters';
 import { buildTrendSeries, filterReplayEntries, runReport } from '../services/reportEngine';
 import { DEFAULT_SITE_NAME, useConfigStore } from '../stores/config';
 import { useAuthStore } from '../stores/auth';
@@ -109,6 +109,8 @@ const {
     draftRace,
     draftFormat,
     draftGameType,
+    draftStartDate,
+    draftEndDate,
     appliedFilters,
     filterSummaryText,
     availableAccounts,
@@ -126,17 +128,22 @@ const unconfirmedAliases = computed(() => suggestedAliases.value.filter((a) => !
 const VALID_RACES = new Set(['ALL', 'Terran', 'Zerg', 'Protoss']);
 const VALID_FORMATS = new Set(['1v1', '2v2', '3v3', '4v4', 'ALL']);
 const VALID_GAME_TYPES = new Set(['ALL', 'Ladder', 'Custom']);
+const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function syncFiltersFromRoute(q = route.query) {
     const qAccount = typeof q?.account === 'string' && q.account.trim() ? q.account.trim() : null;
     const qRace = typeof q?.race === 'string' && VALID_RACES.has(q.race) ? q.race : 'ALL';
     const qFormat = typeof q?.format === 'string' && VALID_FORMATS.has(q.format) ? q.format : '1v1';
     const qGameType = typeof q?.gameType === 'string' && VALID_GAME_TYPES.has(q.gameType) ? q.gameType : 'ALL';
+    const qStart = typeof q?.start === 'string' && ISO_DAY_RE.test(q.start.trim()) ? q.start.trim() : '';
+    const qEnd = typeof q?.end === 'string' && ISO_DAY_RE.test(q.end.trim()) ? q.end.trim() : '';
 
     if (qAccount) draftAccount.value = resolveAccountId(qAccount);
     draftRace.value = qRace;
     draftFormat.value = qFormat;
     draftGameType.value = qGameType;
+    draftStartDate.value = qStart;
+    draftEndDate.value = qEnd;
     applyFilters();
 }
 
@@ -151,13 +158,22 @@ watch(
             race: f.race && f.race !== 'ALL' ? f.race : undefined,
             format: f.format && f.format !== '1v1' ? f.format : undefined,
             gameType: f.gameType && f.gameType !== 'ALL' ? f.gameType : undefined,
+            start: f.startDate || undefined,
+            end: f.endDate || undefined,
         });
     },
     { deep: true }
 );
 
 watch(
-    () => [route.query?.account, route.query?.race, route.query?.format, route.query?.gameType],
+    () => [
+        route.query?.account,
+        route.query?.race,
+        route.query?.format,
+        route.query?.gameType,
+        route.query?.start,
+        route.query?.end,
+    ],
     () => {
         syncFiltersFromRoute(route.query);
     }
@@ -207,12 +223,14 @@ const TAB_COMPONENTS = {
 const activeTabComponent = computed(() => TAB_COMPONENTS[activeStatsTab.value] || null);
 const summaryFilters = computed(() => buildBaseFilters(summaryRange.value));
 
-// Filtered replays for the top ActiveReplayCard (respects player/race/format/gameType filters)
+// Filtered replays for the top ActiveReplayCard (respects player/race/format/gameType/date filters, chronological)
 const filteredReplays = computed(() =>
     filterReplayEntries(replays.value, buildBaseFilters('all_time'), {
         account_name: appliedFilters.value.account,
         owned_accounts: availableAccounts.value,
-    }).map((e) => e.replay)
+    })
+        .map((e) => e.replay)
+        .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))
 );
 
 // Last replay / selected replay for the top table
@@ -431,6 +449,8 @@ onMounted(() => {
                     v-model:race="draftRace"
                     v-model:format="draftFormat"
                     v-model:game-type="draftGameType"
+                    v-model:start-date="draftStartDate"
+                    v-model:end-date="draftEndDate"
                     :available-accounts="availableAccounts"
                     :account-options="accountOptions"
                     @apply="applyFilters"
@@ -503,7 +523,7 @@ onMounted(() => {
                 <strong>{{ unconfirmedAliases.map((a) => a.name).join(', ') }}</strong>
                 — confirm which accounts belong to you.
             </span>
-            <router-link to="/account/settings/1430?tab=bnet" class="btn btn-xs btn-warning no-underline">
+            <router-link to="/account/settings?tab=bnet" class="btn btn-xs btn-warning no-underline">
                 Confirm in Settings
             </router-link>
         </div>

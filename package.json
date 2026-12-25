@@ -12,7 +12,7 @@
     "login": "pockethost login",
     "update": "pocketbase update",
     "typegen": "node scripts/typegen.mjs",
-    "check": "node -c pb_hooks/main.pb.js && node -c pb_hooks/pages/+middleware.js && for f in pb_hooks/pages/utils/*.js pb_public/sw.js; do node -c \"$f\" || exit 1; done",
+    "check": "node scripts/check.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "node --test tests/*.test.js && vitest run"

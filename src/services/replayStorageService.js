@@ -1,5 +1,5 @@
 import { pb } from './pbClient';
-import { normalizeHexColor } from './sc2Service';
+import { normalizeHexColor } from './sc2Formatters';
 import {
     sanitizeReplayFilename,
     validateParsedReplay,

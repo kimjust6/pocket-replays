@@ -152,6 +152,9 @@ export class MPQArchive {
         const archiveSize = this.view.getUint32(headerOffset + 8, true);
         const formatVersion = this.view.getUint16(headerOffset + 12, true);
         const sectorSizeShift = this.view.getUint16(headerOffset + 14, true);
+        if (sectorSizeShift > 15) {
+            throw new MPQError(`Invalid MPQ sectorSizeShift: ${sectorSizeShift}`);
+        }
         const hashTableOffset = this.view.getUint32(headerOffset + 16, true);
         const blockTableOffset = this.view.getUint32(headerOffset + 20, true);
         const hashTableEntries = this.view.getUint32(headerOffset + 24, true);

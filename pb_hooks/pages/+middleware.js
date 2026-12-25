@@ -31,8 +31,9 @@ module.exports = function (api) {
 
     let pathname = '/';
     try {
-        if (api.request?.url?.pathname) {
-            pathname = api.request.url.pathname;
+        const rawPath = api.request?.url?.pathname || api.request?.url?.path;
+        if (rawPath) {
+            pathname = String(rawPath);
         }
     } catch (_) {}
 

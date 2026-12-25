@@ -16,16 +16,10 @@ const router = useRouter();
 const authStore = useAuthStore();
 const isHidden = ref(false);
 
-const GENERAL_MENU_ITEMS = [
-    { href: '/account/display/1430', label: 'My Profile' },
-    { href: '/account/upload/1430', label: 'Upload Replays' },
-    { href: '/account/download', label: 'Download Application' },
-];
-
-const ELITE_MENU_ITEMS = [
-    { href: '/stats/eliteAnalytics', label: 'Account Reporting' },
-    { href: '/search', label: 'Search' },
-    { href: '/TrainingCenter/display/1430', label: 'Training Center' },
+const ACCOUNT_MENU_ITEMS = [
+    { to: '/', label: 'Dashboard' },
+    { to: '/?tab=replays', label: 'My Replays' },
+    { to: '/account/settings', label: 'Account Settings' },
 ];
 
 function handleLogout() {
@@ -134,23 +128,14 @@ onBeforeUnmount(() => {
                         tabindex="0"
                         class="dropdown-content menu bg-base-200 rounded-box z-50 mt-2 w-56 p-2 shadow-xl border border-base-content/15 text-xs"
                     >
-                        <li class="menu-title text-[11px] uppercase tracking-wider text-base-content/60 px-2 py-1">
-                            General Features
+                        <li class="menu-title text-[11px] uppercase tracking-wider text-base-content/60 px-2 py-1 truncate">
+                            {{ authStore.displayName || 'My Account' }}
                         </li>
-                        <li v-for="item in GENERAL_MENU_ITEMS" :key="item.href">
-                            <a :href="item.href" class="no-underline">{{ item.label }}</a>
+                        <li v-for="item in ACCOUNT_MENU_ITEMS" :key="item.to">
+                            <router-link :to="item.to" class="no-underline">{{ item.label }}</router-link>
                         </li>
-                        <li><router-link to="/account/settings/1430" class="no-underline">Settings</router-link></li>
-                        <li><button type="button" @click="handleLogout">Sign out</button></li>
                         <li class="my-1 border-t border-base-content/10" role="separator"></li>
-                        <li class="menu-title text-[11px] uppercase tracking-wider text-base-content/60 px-2 py-1">
-                            Elite Features
-                        </li>
-                        <li v-for="item in ELITE_MENU_ITEMS" :key="item.href">
-                            <a :href="item.href" target="_blank" rel="noopener noreferrer" class="no-underline">
-                                {{ item.label }}
-                            </a>
-                        </li>
+                        <li><button type="button" @click="handleLogout">Sign out</button></li>
                     </ul>
                 </div>
             </template>

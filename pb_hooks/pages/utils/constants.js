@@ -107,7 +107,7 @@ const STATIC_PAGES = {
             },
             {
                 title: "Are my replay files uploaded to a server?",
-                body: "No. Replay parsing runs locally in your browser using the built-in SC2 replay reader.",
+                body: "Guest replay parsing runs locally in your browser without uploading files. If you create an account and sign in, your uploaded .SC2Replay files and parsed match summaries are saved privately to your account library.",
             },
             {
                 title: "What replay formats are supported?",

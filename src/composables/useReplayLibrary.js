@@ -1,6 +1,6 @@
 import { ref } from 'vue';
 import { storeToRefs } from 'pinia';
-import { SAMPLE_REPLAYS, loadSampleReplay } from '../services/sc2Service';
+import { SAMPLE_REPLAYS, loadSampleReplay } from '../services/sc2Formatters';
 import { parseReplayInBackground } from '../services/replayWorkerClient';
 import {
     computeReplayHash,
@@ -140,53 +140,58 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
             const rejectedErrors = [];
             const batchHashes = new Set();
             try {
+                let nextIndex = 0;
+                const workerCount = Math.min(4, files.length);
                 await Promise.all(
-                    files.map(async (file) => {
-                        try {
-                            const preCheck = await validateReplayFile(file);
-                            if (!preCheck.ok) {
-                                rejectedErrors.push(preCheck.error);
-                                return;
-                            }
+                    Array.from({ length: workerCount }, async () => {
+                        while (nextIndex < files.length) {
+                            const file = files[nextIndex++];
+                            try {
+                                const preCheck = await validateReplayFile(file);
+                                if (!preCheck.ok) {
+                                    rejectedErrors.push(preCheck.error);
+                                    continue;
+                                }
 
-                            const buffer = await file.arrayBuffer();
-                            const bufCheck = validateReplayBuffer(buffer, preCheck.filename);
-                            if (!bufCheck.ok) {
-                                rejectedErrors.push(bufCheck.error);
-                                return;
-                            }
+                                const buffer = await file.arrayBuffer();
+                                const bufCheck = validateReplayBuffer(buffer, preCheck.filename);
+                                if (!bufCheck.ok) {
+                                    rejectedErrors.push(bufCheck.error);
+                                    continue;
+                                }
 
-                            const hash = await computeReplayHash(buffer);
-                            if (batchHashes.has(hash) || replays.value.some((r) => r.hash && r.hash === hash)) {
-                                skippedCount += 1;
-                                return;
-                            }
-                            batchHashes.add(hash);
+                                const hash = await computeReplayHash(buffer);
+                                if (batchHashes.has(hash) || replays.value.some((r) => r.hash && r.hash === hash)) {
+                                    skippedCount += 1;
+                                    continue;
+                                }
+                                batchHashes.add(hash);
 
-                            const parsed = await parseReplayInBackground(buffer, preCheck.filename);
-                            if (replays.value.some((r) => (r.hash && r.hash === hash) || r.id === parsed.id)) {
-                                skippedCount += 1;
-                                return;
-                            }
-                            const result = await saveReplayToDb({
-                                userId,
-                                file,
-                                buffer,
-                                parsed,
-                                hash,
-                            });
-                            if (result.duplicate) {
-                                skippedCount += 1;
+                                const parsed = await parseReplayInBackground(buffer, preCheck.filename);
+                                if (replays.value.some((r) => (r.hash && r.hash === hash) || r.id === parsed.id)) {
+                                    skippedCount += 1;
+                                    continue;
+                                }
+                                const result = await saveReplayToDb({
+                                    userId,
+                                    file,
+                                    buffer,
+                                    parsed,
+                                    hash,
+                                });
+                                if (result.duplicate) {
+                                    skippedCount += 1;
+                                    replayStore.addReplay(result.replay);
+                                    continue;
+                                }
                                 replayStore.addReplay(result.replay);
-                                return;
+                                savedCount += 1;
+                                trackReplayAnalyzed(parsed.mapName, parsed.gameType);
+                            } catch (fileErr) {
+                                rejectedErrors.push(fileErr?.message || `Failed to process "${file?.name || 'file'}".`);
+                            } finally {
+                                backgroundQueueCount.value = Math.max(0, backgroundQueueCount.value - 1);
                             }
-                            replayStore.addReplay(result.replay);
-                            savedCount += 1;
-                            trackReplayAnalyzed(parsed.mapName, parsed.gameType);
-                        } catch (fileErr) {
-                            rejectedErrors.push(fileErr?.message || `Failed to process "${file?.name || 'file'}".`);
-                        } finally {
-                            backgroundQueueCount.value = Math.max(0, backgroundQueueCount.value - 1);
                         }
                     })
                 );

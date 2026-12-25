@@ -10,8 +10,10 @@ let mpqTableUploaded = false;
 
 async function loadWasmBytes() {
     if (typeof process !== 'undefined' && process.versions?.node) {
-        const fs = await import('node:fs');
-        const path = await import('node:path');
+        const fsMod = 'node:fs';
+        const pathMod = 'node:path';
+        const fs = await import(/* @vite-ignore */ fsMod);
+        const path = await import(/* @vite-ignore */ pathMod);
         return fs.readFileSync(path.resolve(process.cwd(), 'src/wasm/sc2-kernel.wasm'));
     }
     const res = await fetch(wasmUrl);

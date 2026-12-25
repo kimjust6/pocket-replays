@@ -283,4 +283,80 @@ describe('SC2 Analytics UI, reportEngine & layout components', () => {
         });
         expect(customOnly.map((e) => e.replay.id)).toEqual(['1v1-private', '1v1-custom']);
     });
+
+    it('filters replays by start and end date via timeline controls and URL params', async () => {
+        const router = createRouter({
+            history: createMemoryHistory(),
+            routes: [
+                { path: '/', component: { template: '<div />' } },
+                { path: '/replay/:id', name: 'replay-detail', component: { template: '<div />' } },
+                { path: '/login', component: { template: '<div />' } },
+            ],
+        });
+        await router.push('/?demo=1');
+        await router.isReady();
+
+        const makeDatedReplay = (id, dateDay, mapName) => ({
+            id,
+            filename: `${id}.SC2Replay`,
+            mapName,
+            gameType: '1v1',
+            category: 'Ladder',
+            expansion: 'LotV',
+            releaseString: '5.0.17',
+            lengthText: '08:00',
+            date: `${dateDay}T12:00:00.000Z`,
+            dateDay,
+            players: [
+                { pid: 1, name: 'MLT', race: 'Terran', raceShort: 'T', result: 'Win', mmr: 3300, workers: 45, workersKilled: 4, unitsProduced: 70, unitsKilled: 40 },
+                { pid: 2, name: 'Opp', race: 'Zerg', raceShort: 'Z', result: 'Loss', mmr: 3250, workers: 50, workersKilled: 2, unitsProduced: 65, unitsKilled: 30 },
+            ],
+        });
+
+        const rOld = makeDatedReplay('rep-old', '2026-10-01', 'Abyssal Reef LE');
+        const rMid = makeDatedReplay('rep-mid', '2026-12-10', 'Taito Citadel LE');
+        const rNew = makeDatedReplay('rep-new', '2026-12-22', 'Old Sun Temple LE');
+
+        const { useReplayStore } = await import('../../src/stores/replays');
+        const replayStore = useReplayStore();
+        replayStore.setReplays([rOld, rMid, rNew]);
+
+        const wrapper = mount(Sc2AnalyticsView, {
+            global: { plugins: [router] },
+        });
+        await flushPromises();
+
+        // All 3 replays visible initially (+1 for "Last Replay" option)
+        expect(wrapper.find('select[aria-label="Select replay"]').findAll('option').length).toBe(4);
+
+        // Set custom start and end dates and apply
+        await wrapper.find('input[aria-label="Start date"]').setValue('2026-12-01');
+        await wrapper.find('input[aria-label="End date"]').setValue('2026-12-15');
+        const applyBtn = wrapper.findAll('button').find((b) => b.text().includes('Apply filters'));
+        await applyBtn.trigger('click');
+        await flushPromises();
+
+        expect(router.currentRoute.value.query.start).toBe('2026-12-01');
+        expect(router.currentRoute.value.query.end).toBe('2026-12-15');
+        expect(wrapper.find('select[aria-label="Select replay"]').findAll('option').length).toBe(2);
+        expect(wrapper.text()).toContain('Taito Citadel LE');
+        expect(wrapper.text()).toContain('Custom');
+
+        // Clicking Clear resets dates and restores all 3 replays
+        const clearBtn = wrapper.findAll('button').find((b) => b.text().trim() === 'Clear');
+        await clearBtn.trigger('click');
+        await flushPromises();
+
+        expect(router.currentRoute.value.query.start).toBeUndefined();
+        expect(router.currentRoute.value.query.end).toBeUndefined();
+        expect(wrapper.find('select[aria-label="Select replay"]').findAll('option').length).toBe(4);
+
+        // Clicking 7D preset populates start/end dates and applies immediately
+        const btn7d = wrapper.findAll('button').find((b) => b.text().trim() === '7D');
+        await btn7d.trigger('click');
+        await flushPromises();
+
+        expect(router.currentRoute.value.query.start).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(router.currentRoute.value.query.end).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    });
 });

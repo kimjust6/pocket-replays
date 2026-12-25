@@ -7,6 +7,8 @@ const props = defineProps({
     race: { type: String, default: 'ALL' },
     format: { type: String, default: '1v1' },
     gameType: { type: String, default: 'ALL' },
+    startDate: { type: String, default: '' },
+    endDate: { type: String, default: '' },
     availableAccounts: { type: Array, default: () => [] },
     accountOptions: { type: Array, default: () => [] },
 });
@@ -41,17 +43,66 @@ const GAME_TYPE_OPTIONS = [
     { value: 'Custom', label: 'Custom' },
 ];
 
+const TIMELINE_PRESETS = [
+    { key: '7d', label: '7D', days: 7, title: 'Last 7 days' },
+    { key: '30d', label: '30D', days: 30, title: 'Last 30 days' },
+    { key: '90d', label: '90D', days: 90, title: 'Last 90 days' },
+    { key: '1y', label: '1Y', days: 365, title: 'Last 1 year' },
+    { key: 'all', label: 'All', days: null, title: 'All dates' },
+];
+
+function formatIsoDate(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+function getPresetBounds(days) {
+    if (!days) return { start: '', end: '' };
+    const end = new Date();
+    const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - (days - 1));
+    return { start: formatIsoDate(start), end: formatIsoDate(end) };
+}
+
+const activeTimelinePreset = computed(() => {
+    if (!props.startDate && !props.endDate) return 'all';
+    for (const preset of TIMELINE_PRESETS) {
+        if (!preset.days) continue;
+        const { start, end } = getPresetBounds(preset.days);
+        if (props.startDate === start && props.endDate === end) {
+            return preset.key;
+        }
+    }
+    return 'custom';
+});
+
+function selectTimelinePreset(preset) {
+    const { start, end } = getPresetBounds(preset.days);
+    emit('update:startDate', start);
+    emit('update:endDate', end);
+    emit('apply');
+}
+
+function clearDateRange() {
+    emit('update:startDate', '');
+    emit('update:endDate', '');
+    emit('apply');
+}
+
 const emit = defineEmits([
     'update:account',
     'update:race',
     'update:format',
     'update:gameType',
+    'update:startDate',
+    'update:endDate',
     'apply',
 ]);
 </script>
 
 <template>
-    <section class="glass-surface rounded-lg border border-base-content/15 p-3">
+    <section class="glass-surface rounded-lg border border-base-content/15 p-3 space-y-2.5">
         <div class="flex flex-wrap items-center gap-2.5">
             <span class="text-info px-1" title="Filters" aria-hidden="true">
                 <AppIcon name="filter" />
@@ -97,6 +148,70 @@ const emit = defineEmits([
             <button type="button" class="btn btn-info btn-sm" @click="emit('apply')">
                 Apply filters
             </button>
+        </div>
+
+        <!-- Classic AWS / Azure Timeline Selector -->
+        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-base-content/10 text-xs">
+            <span class="text-base-content/60 font-medium px-1">Timeline</span>
+
+            <div class="join" role="group" aria-label="Quick date range presets">
+                <button
+                    v-for="preset in TIMELINE_PRESETS"
+                    :key="preset.key"
+                    type="button"
+                    :title="preset.title"
+                    class="btn btn-xs join-item"
+                    :class="
+                        activeTimelinePreset === preset.key
+                            ? 'btn-info font-semibold'
+                            : 'btn-ghost border border-base-content/15'
+                    "
+                    @click="selectTimelinePreset(preset)"
+                >
+                    {{ preset.label }}
+                </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5 ml-auto sm:ml-2">
+                <span
+                    v-if="activeTimelinePreset === 'custom'"
+                    class="badge badge-info badge-outline badge-xs font-medium"
+                >
+                    Custom
+                </span>
+                <label class="flex items-center gap-1 text-base-content/70">
+                    <span class="sr-only">Start date</span>
+                    <input
+                        type="date"
+                        aria-label="Start date"
+                        :value="startDate"
+                        :max="endDate || undefined"
+                        class="input input-bordered input-xs font-mono"
+                        @input="emit('update:startDate', $event.target.value)"
+                    />
+                </label>
+                <span class="text-base-content/45" aria-hidden="true">&rarr;</span>
+                <label class="flex items-center gap-1 text-base-content/70">
+                    <span class="sr-only">End date</span>
+                    <input
+                        type="date"
+                        aria-label="End date"
+                        :value="endDate"
+                        :min="startDate || undefined"
+                        class="input input-bordered input-xs font-mono"
+                        @input="emit('update:endDate', $event.target.value)"
+                    />
+                </label>
+                <button
+                    v-if="startDate || endDate"
+                    type="button"
+                    class="btn btn-ghost btn-xs text-base-content/60 hover:text-error"
+                    title="Clear date range"
+                    @click="clearDateRange"
+                >
+                    Clear
+                </button>
+            </div>
         </div>
     </section>
 </template>

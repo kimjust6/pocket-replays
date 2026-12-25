@@ -1,4 +1,7 @@
-import { parseReplayBuffer } from './sc2Service';
+async function defaultFallbackParse(buffer, filename) {
+    const { parseReplayBuffer } = await import('./sc2Service');
+    return parseReplayBuffer(buffer, filename);
+}
 
 function defaultConcurrency() {
     if (typeof Worker === 'undefined') return 1;
@@ -25,7 +28,7 @@ function defaultCreateWorker() {
 export function createReplayParseQueue(options = {}) {
     const maxConcurrency = Math.max(1, Number(options.concurrency) || defaultConcurrency());
     const createWorker = options.createWorker || defaultCreateWorker;
-    const fallbackParse = options.fallbackParse || parseReplayBuffer;
+    const fallbackParse = options.fallbackParse || defaultFallbackParse;
 
     let nextJobId = 1;
     let nextSeq = 0;

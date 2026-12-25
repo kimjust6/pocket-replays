@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, START_LOCATION } from 'vue-router';
 import { nextTick, ref } from 'vue';
 import { useConfigStore } from '../stores/config';
+import { useAuthStore } from '../stores/auth';
 import { trackPageView } from '../services/analyticsService';
 
 const Sc2AnalyticsView = () => import('../views/Sc2AnalyticsView.vue');
@@ -59,7 +60,7 @@ export function createAppRouter() {
             path: '/account/settings/:id?',
             name: 'account-settings',
             component: AccountSettingsView,
-            meta: { title: `Account Settings | ${configStore.siteName}` },
+            meta: { title: `Account Settings | ${configStore.siteName}`, requiresAuth: true },
         },
         ...staticRoutes,
         {
@@ -90,6 +91,16 @@ export function createAppRouter() {
             if (to.hash) return { el: to.hash, behavior: 'smooth' };
             return { top: 0, behavior: 'instant' };
         },
+    });
+
+    router.beforeEach((to) => {
+        if (to.meta?.requiresAuth) {
+            const authStore = useAuthStore();
+            if (!authStore.isAuthenticated) {
+                return { path: '/login', query: { redirect: to.fullPath } };
+            }
+        }
+        return true;
     });
 
     router.afterEach((to, from, failure) => {

@@ -6,12 +6,16 @@ export function useAnalyticsFilters(replays, authStore = null) {
     const draftRace = ref('ALL');
     const draftFormat = ref('1v1');
     const draftGameType = ref('ALL');
+    const draftStartDate = ref('');
+    const draftEndDate = ref('');
 
     const appliedFilters = ref({
         account: 'ALL',
         race: 'ALL',
         format: '1v1',
         gameType: 'ALL',
+        startDate: '',
+        endDate: '',
     });
 
     const accountAnalysis = computed(() => {
@@ -44,6 +48,13 @@ export function useAnalyticsFilters(replays, authStore = null) {
         if (appliedFilters.value.gameType && appliedFilters.value.gameType !== 'ALL') {
             parts.push(appliedFilters.value.gameType);
         }
+        if (appliedFilters.value.startDate && appliedFilters.value.endDate) {
+            parts.push(`${appliedFilters.value.startDate} → ${appliedFilters.value.endDate}`);
+        } else if (appliedFilters.value.startDate) {
+            parts.push(`From ${appliedFilters.value.startDate}`);
+        } else if (appliedFilters.value.endDate) {
+            parts.push(`Until ${appliedFilters.value.endDate}`);
+        }
         return parts.join(' · ') || 'All Replays';
     });
 
@@ -74,11 +85,19 @@ export function useAnalyticsFilters(replays, authStore = null) {
     }
 
     function applyFilters() {
+        const start = String(draftStartDate.value || '').trim();
+        const end = String(draftEndDate.value || '').trim();
+        const [startDate, endDate] = start && end && start > end ? [end, start] : [start, end];
+        draftStartDate.value = startDate;
+        draftEndDate.value = endDate;
+
         appliedFilters.value = {
             account: resolveAccountId(draftAccount.value),
             race: draftRace.value,
             format: draftFormat.value,
             gameType: draftGameType.value,
+            startDate,
+            endDate,
         };
     }
 
@@ -108,6 +127,15 @@ export function useAnalyticsFilters(replays, authStore = null) {
         };
         if (rangeValue && rangeValue !== 'all_time') {
             f.replay_date = { logic: 'relative', value: rangeValue };
+        }
+        if (appliedFilters.value.startDate || appliedFilters.value.endDate) {
+            f.date_range = {
+                logic: 'date_range',
+                value: {
+                    start: appliedFilters.value.startDate,
+                    end: appliedFilters.value.endDate,
+                },
+            };
         }
         return f;
     }
@@ -143,6 +171,8 @@ export function useAnalyticsFilters(replays, authStore = null) {
         draftRace,
         draftFormat,
         draftGameType,
+        draftStartDate,
+        draftEndDate,
         appliedFilters,
         filterSummaryText,
         availableAccounts,
