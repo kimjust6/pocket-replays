@@ -9,6 +9,7 @@ export const useConfigStore = defineStore('config', () => {
         siteName: DEFAULT_SITE_NAME,
         currentYear: new Date().getFullYear(),
         navigation: [
+            { title: 'Leaderboard', url: '/leaderboard' },
             { title: 'FAQ', url: '/faq' },
             { title: 'Privacy', url: '/privacy' },
         ],

@@ -370,6 +370,28 @@ routerAdd('POST', '/api/replays/prune-duplicates', (e) => {
     })
 })
 
+// Fetch top replay uploaders and replay type breakdowns (indexed SQL aggregation)
+routerAdd('GET', '/api/replays/leaderboard', (e) => {
+    try {
+        e.response.header().set('Cache-Control', 'private, max-age=30')
+    } catch (_) {}
+    const { handleLeaderboardRequest } = require(
+        `${__hooks}/pages/utils/replayLeaderboard.js`
+    )
+    return handleLeaderboardRequest(e)
+})
+
+// Public aggregated Wrapped profile stats for a shareable /profile/:userId link (no PII or raw files)
+routerAdd('GET', '/api/wrapped/{userId}', (e) => {
+    try {
+        e.response.header().set('Cache-Control', 'no-cache')
+    } catch (_) {}
+    const { handleWrappedProfileRequest } = require(
+        `${__hooks}/pages/utils/replayWrapped.js`
+    )
+    return handleWrappedProfileRequest(e)
+})
+
 // Fetch authenticated user's replays plus replays uploaded by other accounts that include the user
 routerAdd('GET', '/api/replays/library', (e) => {
     try {

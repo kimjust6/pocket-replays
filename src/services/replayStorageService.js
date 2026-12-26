@@ -49,8 +49,9 @@ export function mapRecordToReplay(record, fileToken = '') {
         Boolean(record?.id)
     let downloadUrl = null
     if (hasSharedFile) {
-        downloadUrl = `/api/replays/${encodeURIComponent(record.id)}/download${fileToken ? `?token=${encodeURIComponent(fileToken)}` : ''
-            }`
+        downloadUrl = `/api/replays/${encodeURIComponent(record.id)}/download${
+            fileToken ? `?token=${encodeURIComponent(fileToken)}` : ''
+        }`
     } else if (
         !isShared &&
         record?.replayFile &&
@@ -91,10 +92,10 @@ export function mapRecordToReplay(record, fileToken = '') {
         dateDay: base.dateDay || String(dateIso).slice(0, 10),
         players: Array.isArray(base.players)
             ? base.players.map((p) =>
-                p && typeof p === 'object'
-                    ? { ...p, color: normalizeHexColor(p.color) }
-                    : p
-            )
+                  p && typeof p === 'object'
+                      ? { ...p, color: normalizeHexColor(p.color) }
+                      : p
+              )
             : [],
         eventCounts: base.eventCounts || {
             total: 0,
@@ -220,6 +221,51 @@ export async function fetchServerStatsReport(
             },
             body: JSON.stringify({ metrics, group_bys, filters, order, limit }),
         })
+        if (!res.ok) return null
+        return await res.json().catch(() => null)
+    } catch (_) {
+        return null
+    }
+}
+
+export async function fetchWrappedProfile(
+    userId,
+    { year = 'all', fetchFn = typeof fetch === 'function' ? fetch : null } = {}
+) {
+    const cleanId = String(userId || '').trim()
+    if (!cleanId || typeof fetchFn !== 'function') return null
+    const cleanYear = year && year !== 'all' ? String(year).trim() : 'all'
+    try {
+        const res = await fetchFn(
+            `/api/wrapped/${encodeURIComponent(cleanId)}?year=${encodeURIComponent(cleanYear)}`
+        )
+        if (!res.ok) return null
+        return await res.json().catch(() => null)
+    } catch (_) {
+        return null
+    }
+}
+
+export async function fetchUploadLeaderboard({
+    limit = 50,
+    pbClient = pb,
+    fetchFn = typeof fetch === 'function' ? fetch : null,
+} = {}) {
+    if (typeof fetchFn !== 'function') return null
+    const cleanLimit = Math.min(
+        100,
+        Math.max(1, Math.floor(Number(limit) || 50))
+    )
+    const headers = {}
+    const token = pbClient?.authStore?.token || ''
+    if (token) {
+        headers.Authorization = `Bearer ${token}`
+    }
+    try {
+        const res = await fetchFn(
+            `/api/replays/leaderboard?limit=${cleanLimit}`,
+            { headers }
+        )
         if (!res.ok) return null
         return await res.json().catch(() => null)
     } catch (_) {

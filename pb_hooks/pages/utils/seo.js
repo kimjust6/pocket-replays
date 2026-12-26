@@ -161,6 +161,7 @@ function buildJsonLdGraph(data) {
     ]
 
     const staticRouteNames = {
+        '/leaderboard': 'Upload Leaderboard',
         '/faq': 'FAQ',
         '/privacy': 'Privacy Policy',
         '/terms': 'Terms of Service',

@@ -5,6 +5,8 @@ import { useAuthStore } from '../stores/auth'
 import { trackPageView } from '../services/analyticsService'
 
 const Sc2AnalyticsView = () => import('../views/Sc2AnalyticsView.vue')
+const LeaderboardView = () => import('../views/LeaderboardView.vue')
+const ProfileWrappedView = () => import('../views/ProfileWrappedView.vue')
 const ReplayDetailView = () => import('../views/ReplayDetailView.vue')
 const AuthView = () => import('../views/AuthView.vue')
 const AccountSettingsView = () => import('../views/AccountSettingsView.vue')
@@ -40,6 +42,14 @@ export function createAppRouter() {
             },
         },
         {
+            path: '/leaderboard',
+            name: 'leaderboard',
+            component: LeaderboardView,
+            meta: {
+                title: `Upload Leaderboard | ${configStore.siteName}`,
+            },
+        },
+        {
             path: '/replay/:id',
             name: 'replay-detail',
             component: ReplayDetailView,
@@ -67,6 +77,15 @@ export function createAppRouter() {
             meta: {
                 title: `Account Settings | ${configStore.siteName}`,
                 requiresAuth: true,
+            },
+        },
+        {
+            path: '/profile/:userId?',
+            name: 'profile',
+            component: ProfileWrappedView,
+            props: true,
+            meta: {
+                title: `Player Profile | ${configStore.siteName}`,
             },
         },
         ...staticRoutes,
@@ -101,6 +120,17 @@ export function createAppRouter() {
     })
 
     router.beforeEach((to) => {
+        if (to.name === 'profile' && !to.params.userId) {
+            const authStore = useAuthStore()
+            if (authStore.isAuthenticated && authStore.user?.id) {
+                return {
+                    name: 'profile',
+                    params: { userId: authStore.user.id },
+                    query: to.query,
+                }
+            }
+            return { path: '/login', query: { redirect: to.fullPath } }
+        }
         if (to.meta?.requiresAuth) {
             const authStore = useAuthStore()
             if (!authStore.isAuthenticated) {

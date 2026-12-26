@@ -17,6 +17,7 @@ const authStore = useAuthStore()
 const isHidden = ref(false)
 
 const ACCOUNT_MENU_ITEMS = [
+    { to: '/profile', label: 'Profile' },
     { to: '/', label: 'Dashboard' },
     { to: '/?tab=replays', label: 'My Replays' },
     { to: '/account/settings', label: 'Account Settings' },
@@ -108,13 +109,23 @@ onBeforeUnmount(() => {
                 <AppIcon name="hamburger" />
             </label>
         </div>
-        <div class="menu menu-horizontal mx-2 flex-1 px-2">
+        <div class="menu menu-horizontal mx-2 flex-1 px-2 items-center gap-2">
             <router-link
                 to="/"
                 class="font-semibold hover:text-secondary transition-colors duration-200 no-underline text-base-content"
                 :aria-current="$route.path === '/' ? 'page' : null"
             >
                 Pocket SC2 Stats
+            </router-link>
+            <router-link
+                to="/leaderboard"
+                class="hidden sm:inline-flex btn btn-ghost btn-xs sm:btn-sm no-underline font-medium"
+                :class="{
+                    'text-info bg-info/10': $route.path === '/leaderboard',
+                }"
+                :aria-current="$route.path === '/leaderboard' ? 'page' : null"
+            >
+                Leaderboard
             </router-link>
         </div>
         <div class="flex-none flex items-center gap-2 ml-2">

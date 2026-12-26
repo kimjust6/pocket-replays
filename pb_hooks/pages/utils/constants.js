@@ -33,6 +33,7 @@ const AUTHOR_URL = 'https://www.jkim.win'
 const TWITTER_HANDLE = '@MatchaLatteTea'
 
 const SITE_NAVIGATION = [
+    { title: 'Leaderboard', url: '/leaderboard' },
     { title: 'FAQ', url: '/faq' },
     { title: 'Privacy', url: '/privacy' },
 ]
