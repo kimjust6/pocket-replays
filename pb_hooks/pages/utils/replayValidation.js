@@ -247,12 +247,33 @@ function playerMatchesIdentifiers(player, identifierSet) {
         player.toonHandle,
         player.toonId,
         extractToonId(player.toonHandle),
-        player.name,
     ];
     return candidates.some((c) => {
         const clean = String(c || "").trim().toLowerCase();
         return clean && identifierSet.has(clean);
     });
+}
+
+function collectOwnBattleNetIdentifiers(ownRecords) {
+    const ownIds = new Set();
+    for (const rec of ownRecords || []) {
+        const parsed = parseJsonSafe(readRecordField(rec, "parsedData"));
+        const players = Array.isArray(parsed?.players) ? parsed.players : [];
+        for (const p of players) {
+            if (!p || typeof p !== "object") continue;
+            if (p.toonHandle) {
+                const handle = String(p.toonHandle).trim().toLowerCase();
+                if (handle) ownIds.add(handle);
+                const extracted = extractToonId(handle);
+                if (extracted) ownIds.add(extracted);
+            }
+            if (p.toonId) {
+                const tid = extractToonId(p.toonId);
+                if (tid) ownIds.add(tid);
+            }
+        }
+    }
+    return ownIds;
 }
 
 function inferPrimaryIdentifiersFromReplays(ownRecords) {
@@ -262,8 +283,8 @@ function inferPrimaryIdentifiersFromReplays(ownRecords) {
         const players = Array.isArray(parsed?.players) ? parsed.players : [];
         const seenInGame = new Set();
         for (const p of players) {
-            if (!p || !p.name) continue;
-            const id = String(p.toonHandle || p.toonId || p.name).trim();
+            if (!p) continue;
+            const id = String(p.toonHandle || extractToonId(p.toonId) || "").trim();
             const key = id.toLowerCase();
             if (!key || seenInGame.has(key)) continue;
             seenInGame.add(key);
@@ -272,9 +293,16 @@ function inferPrimaryIdentifiersFromReplays(ownRecords) {
             }
             const entry = counts.get(key);
             entry.count += 1;
-            if (p.toonHandle) entry.values.add(String(p.toonHandle).trim().toLowerCase());
-            if (p.toonId) entry.values.add(String(p.toonId).trim().toLowerCase());
-            if (p.name) entry.values.add(String(p.name).trim().toLowerCase());
+            if (p.toonHandle) {
+                const handle = String(p.toonHandle).trim().toLowerCase();
+                if (handle) entry.values.add(handle);
+                const extracted = extractToonId(handle);
+                if (extracted) entry.values.add(extracted);
+            }
+            if (p.toonId) {
+                const tid = extractToonId(p.toonId);
+                if (tid) entry.values.add(tid);
+            }
         }
     }
     let best = null;
@@ -285,6 +313,11 @@ function inferPrimaryIdentifiersFromReplays(ownRecords) {
 }
 
 function buildUserMatchIdentifiers(authRecord, ownRecords) {
+    const ownIds = collectOwnBattleNetIdentifiers(ownRecords);
+    if (ownIds.size === 0) {
+        return new Set();
+    }
+
     const prefs = parseJsonSafe(readRecordField(authRecord, "accountPreferences"));
     const confirmed = Array.isArray(prefs?.confirmed) ? prefs.confirmed : [];
     const set = new Set();
@@ -292,9 +325,12 @@ function buildUserMatchIdentifiers(authRecord, ownRecords) {
     for (const item of confirmed) {
         const clean = String(item || "").trim().toLowerCase();
         if (!clean) continue;
-        set.add(clean);
         const toonId = extractToonId(clean);
-        if (toonId) set.add(toonId);
+        if (!toonId) continue;
+        if (ownIds.has(clean) || ownIds.has(toonId)) {
+            set.add(clean);
+            set.add(toonId);
+        }
     }
 
     if (set.size === 0) {

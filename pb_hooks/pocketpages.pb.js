@@ -46,9 +46,12 @@ routerUse((e) => {
     customEvent.request = {
         method: e.request?.method || "GET",
         url: {
+            path: "/pagenotfound",
+            pathname: "/pagenotfound",
             string: () => "/pagenotfound",
         },
         header: e.request?.header,
+        cookies: typeof e.request?.cookies === "function" ? () => e.request.cookies() : () => ({}),
     };
 
     require("pocketpages").MiddlewareHandler(customEvent);

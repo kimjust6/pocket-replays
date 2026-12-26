@@ -25,6 +25,11 @@ function getAdminSetting(key) {
             .limit(1)
             .one(record)
     } catch (err) {
+        const msg = String(err?.message || err || '').toLowerCase()
+        if (msg.includes('no rows')) {
+            adminSettingCache.set(key, { value: null, ts: now })
+            return null
+        }
         $app.logger().error('Error querying admin settings:', 'error', err)
         return null
     }

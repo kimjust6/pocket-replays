@@ -303,11 +303,18 @@ function applyWidgetRange(widget, rangeVal) {
     widget.endDate = endDate;
 }
 
-function applyNamedChartRange(rangeRef, startRef, endRef, rangeVal) {
-    rangeRef.value = rangeVal;
+function applyNamedChartRange(chartKey, rangeVal) {
+    const targets = {
+        mmr: { range: mmrTrendRange, start: mmrTrendStartDate, end: mmrTrendEndDate },
+        sq: { range: sqUnspentRange, start: sqUnspentStartDate, end: sqUnspentEndDate },
+        supply: { range: supplyWorkersRange, start: supplyWorkersStartDate, end: supplyWorkersEndDate },
+    };
+    const target = targets[chartKey];
+    if (!target) return;
+    target.range.value = rangeVal;
     const { startDate, endDate } = getDateRangeBounds(rangeVal);
-    startRef.value = startDate;
-    endRef.value = endDate;
+    target.start.value = startDate;
+    target.end.value = endDate;
 }
 
 const mmrComparisonSeries = computed(() =>
@@ -747,7 +754,7 @@ onMounted(() => {
                         :value="mmrTrendRange"
                         aria-label="MMR trend range"
                         class="select select-bordered select-xs"
-                        @change="applyNamedChartRange(mmrTrendRange, mmrTrendStartDate, mmrTrendEndDate, $event.target.value)"
+                        @change="applyNamedChartRange('mmr', $event.target.value)"
                     >
                         <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
                     </select>
@@ -772,7 +779,7 @@ onMounted(() => {
                             :value="mmrTrendRange"
                             aria-label="Fullscreen MMR trend range"
                             class="select select-bordered select-xs"
-                            @change="applyNamedChartRange(mmrTrendRange, mmrTrendStartDate, mmrTrendEndDate, $event.target.value)"
+                            @change="applyNamedChartRange('mmr', $event.target.value)"
                         >
                             <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
                         </select>
@@ -854,7 +861,7 @@ onMounted(() => {
                         :value="sqUnspentRange"
                         aria-label="Spending range"
                         class="select select-bordered select-xs"
-                        @change="applyNamedChartRange(sqUnspentRange, sqUnspentStartDate, sqUnspentEndDate, $event.target.value)"
+                        @change="applyNamedChartRange('sq', $event.target.value)"
                     >
                         <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
                     </select>
@@ -884,7 +891,7 @@ onMounted(() => {
                                 :value="sqUnspentRange"
                                 aria-label="Fullscreen spending range"
                                 class="select select-bordered select-xs"
-                                @change="applyNamedChartRange(sqUnspentRange, sqUnspentStartDate, sqUnspentEndDate, $event.target.value)"
+                                @change="applyNamedChartRange('sq', $event.target.value)"
                             >
                                 <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
                             </select>
@@ -909,7 +916,7 @@ onMounted(() => {
                         :value="supplyWorkersRange"
                         aria-label="Supply workers range"
                         class="select select-bordered select-xs"
-                        @change="applyNamedChartRange(supplyWorkersRange, supplyWorkersStartDate, supplyWorkersEndDate, $event.target.value)"
+                        @change="applyNamedChartRange('supply', $event.target.value)"
                     >
                         <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
                     </select>
@@ -928,7 +935,7 @@ onMounted(() => {
                                 :value="supplyWorkersRange"
                                 aria-label="Fullscreen supply workers range"
                                 class="select select-bordered select-xs"
-                                @change="applyNamedChartRange(supplyWorkersRange, supplyWorkersStartDate, supplyWorkersEndDate, $event.target.value)"
+                                @change="applyNamedChartRange('supply', $event.target.value)"
                             >
                                 <option v-for="r in DATE_RANGE_OPTIONS" :key="r.value" :value="r.value">{{ r.label }}</option>
                             </select>

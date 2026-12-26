@@ -49,4 +49,16 @@ describe('BitPackedDecoder', () => {
         expect(res[0]).toBe(42);
         expect(new TextDecoder().decode(res[1])).toBe('hi');
     });
+
+    it('reads >32-bit vint without 32-bit signed overflow at bits=27 and >32-bit readBits/readBitsBigInt', () => {
+        // 0x80, 0x80, 0x80, 0x80, 0x10 -> 0x10 << 27 = 2147483648 (2^31)
+        const vintDec = new BitPackedDecoder(new Uint8Array([0x80, 0x80, 0x80, 0x80, 0x10]));
+        expect(vintDec.readVint()).toBe(2147483648);
+
+        const bitsDec = new BitPackedDecoder(new Uint8Array([0xaa, 0xbb, 0xcc, 0xdd, 0xee]));
+        expect(bitsDec.readBits(40)).toBe(0xaabbccddee);
+
+        const bigDec = new BitPackedDecoder(new Uint8Array([0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88]));
+        expect(bigDec.readBitsBigInt(64)).toBe(0x1122334455667788n);
+    });
 });

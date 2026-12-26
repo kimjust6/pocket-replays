@@ -50,9 +50,10 @@ async function handleDismissAlias(name) {
     statusMessage.value = `Dismissed "${name}" from suggestions.`;
 }
 
-async function handleRemoveConfirmed(name) {
-    await authStore.removeConfirmedAccount(name);
-    statusMessage.value = `Removed "${name}" from your confirmed accounts.`;
+async function handleRemoveConfirmed(identifiers, displayLabel = '') {
+    await authStore.removeConfirmedAccount(identifiers);
+    const label = displayLabel || (Array.isArray(identifiers) ? identifiers[0] : identifiers);
+    statusMessage.value = `Removed "${label}" from your confirmed accounts.`;
 }
 
 async function handleAddManualAlias() {
@@ -335,7 +336,7 @@ async function handleChangePassword() {
                                         v-if="alias.isConfirmed"
                                         type="button"
                                         class="btn btn-xs btn-error btn-outline"
-                                        @click="handleRemoveConfirmed([alias.id, ...(alias.names || [])])"
+                                        @click="handleRemoveConfirmed([alias.id, ...(alias.names || [])], alias.name)"
                                     >
                                         Remove as Mine
                                     </button>
@@ -392,7 +393,7 @@ async function handleChangePassword() {
                                             <button
                                                 type="button"
                                                 class="btn btn-xs btn-ghost text-error"
-                                                @click="handleRemoveConfirmed([acc.id, ...(acc.names || [])])"
+                                                @click="handleRemoveConfirmed([acc.id, ...(acc.names || [])], acc.name)"
                                             >
                                                 Remove
                                             </button>

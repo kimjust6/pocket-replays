@@ -273,14 +273,17 @@ onRecordCreateRequest((e) => {
     e.record.set("filename", sanitizeReplayRecordFilename(e.record.get("filename")));
 
     const userId = String(e.record.get("user") || "").trim();
-    const hash = String(e.record.get("hash") || "").trim();
+    const hash = String(e.record.get("hash") || "").trim().toLowerCase();
     const replayKey = String(e.record.get("replayKey") || "").trim();
 
     if (!replayKey) {
         throw new BadRequestError("Replay record is missing replayKey.");
     }
-    if (hash && !/^[0-9a-f]{16,128}$/i.test(hash)) {
-        throw new BadRequestError("Invalid replay hash format.");
+    if (hash) {
+        if (!/^[0-9a-f]{16,128}$/.test(hash)) {
+            throw new BadRequestError("Invalid replay hash format.");
+        }
+        e.record.set("hash", hash);
     }
 
     const rawParsedData =
@@ -324,9 +327,12 @@ onRecordUpdateRequest((e) => {
         e.record.set("filename", sanitizeReplayRecordFilename(e.record.get("filename")));
     }
 
-    const hash = String(e.record.get("hash") || "").trim();
-    if (hash && !/^[0-9a-f]{16,128}$/i.test(hash)) {
-        throw new BadRequestError("Invalid replay hash format.");
+    const hash = String(e.record.get("hash") || "").trim().toLowerCase();
+    if (hash) {
+        if (!/^[0-9a-f]{16,128}$/.test(hash)) {
+            throw new BadRequestError("Invalid replay hash format.");
+        }
+        e.record.set("hash", hash);
     }
 
     const rawParsedData =
@@ -447,6 +453,16 @@ routerAdd("GET", "/api/replays/library", (e) => {
 
     const items = collectUserLibraryReplays(authRecord, allRecords);
     return e.json(200, { items });
+});
+
+// Submit a suggestion or bug report (Turnstile-verified, persisted to feedback_submissions)
+routerAdd("POST", "/api/feedback", (e) => {
+    try {
+        e.response.header().set("Cache-Control", "no-store");
+    } catch (_) {}
+
+    const { handleFeedbackSubmission } = require(`${__hooks}/pages/utils/feedback.js`);
+    return handleFeedbackSubmission(e);
 });
 
 // Rate-limit password sign-in and verify Cloudflare Turnstile when configured

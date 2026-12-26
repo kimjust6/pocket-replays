@@ -66,11 +66,15 @@ export const useAuthStore = defineStore('auth', () => {
         };
         accountPreferences.value = merged;
         saveAccountPreferences(user.value?.id, merged);
-        if (pb.authStore.isValid && user.value?.id) {
+        const targetUserId = user.value?.id;
+        if (pb.authStore.isValid && targetUserId) {
             try {
-                const updated = await pb.collection('users').update(user.value.id, {
+                const updated = await pb.collection('users').update(targetUserId, {
                     accountPreferences: merged,
                 });
+                if (!pb.authStore.isValid || user.value?.id !== targetUserId) {
+                    return;
+                }
                 if (updated && typeof updated === 'object') {
                     user.value = { ...user.value, ...updated };
                     if (typeof pb.authStore.save === 'function' && pb.authStore.token) {

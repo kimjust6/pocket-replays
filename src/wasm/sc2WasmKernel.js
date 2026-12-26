@@ -33,7 +33,10 @@ export async function initWasmKernel() {
                 mpqTableUploaded = false;
                 return cachedExports;
             })
-            .catch(() => null);
+            .catch(() => {
+                wasmInstancePromise = null;
+                return null;
+            });
     }
     return wasmInstancePromise;
 }

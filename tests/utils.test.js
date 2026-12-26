@@ -677,6 +677,18 @@ describe("collection & zendesk helpers", () => {
         assert.equal(items[1].isShared, true);
         assert.equal(items[1].canDelete, false);
         assert.equal(items[1].replayFile, "");
+
+        // Attacker without own replays matching target toonHandle/name cannot claim other users' replays
+        const attacker = {
+            id: "attacker",
+            get: (k) =>
+                k === "id"
+                    ? "attacker"
+                    : k === "accountPreferences"
+                      ? JSON.stringify({ confirmed: ["1-S2-1-20439053", "Serral", "MLT"], rejected: [] })
+                      : "",
+        };
+        assert.equal(collectUserLibraryReplays(attacker, allRecords).length, 0);
     });
 
     it("includes Vite dev origin in Content-Security-Policy worker-src when VITE_DEV is true", () => {
@@ -699,5 +711,82 @@ describe("collection & zendesk helpers", () => {
             if (prevViteDev === undefined) delete process.env.VITE_DEV;
             else process.env.VITE_DEV = prevViteDev;
         }
+    });
+
+    it("validates and persists Turnstile-verified feedback submissions", () => {
+        const { validateFeedbackPayload, handleFeedbackSubmission } = require("../pb_hooks/pages/utils/feedback.js");
+
+        assert.equal(validateFeedbackPayload({ type: "invalid", subject: "a", message: "b" }).ok, false);
+        assert.equal(validateFeedbackPayload({ type: "bug", subject: "", message: "b" }).ok, false);
+        assert.equal(validateFeedbackPayload({ type: "bug", subject: "Crash", stepsToReproduce: "1. Open", actualBehavior: "" }).ok, false);
+        assert.equal(validateFeedbackPayload({ type: "suggestion", subject: "UI", message: "Add dark mode", contactEmail: "bad" }).ok, false);
+        assert.equal(
+            validateFeedbackPayload({
+                type: "bug",
+                subject: "Crash",
+                stepsToReproduce: "1. Upload replay",
+                actualBehavior: "Throws TypeError",
+                expectedBehavior: "Parses cleanly",
+                environment: "Chrome / Windows",
+            }).ok,
+            true
+        );
+
+        const savedRecords = [];
+        class MockRecord {
+            constructor(col) {
+                this.col = col;
+                this.id = "fb_123";
+                this.fields = {};
+            }
+            set(k, v) {
+                this.fields[k] = v;
+            }
+            get(k) {
+                return this.fields[k];
+            }
+        }
+        const mockApp = {
+            findCollectionByNameOrId: (name) => (name === "feedback_submissions" ? { name } : null),
+            save: (rec) => savedRecords.push(rec),
+            logger: () => ({ error: () => {} }),
+        };
+        const makeEvent = (body, token = "") => ({
+            auth: { id: "u_42" },
+            request: { header: { get: () => token } },
+            requestInfo: () => ({ body }),
+            json: (status, data) => ({ status, data }),
+        });
+
+        // Turnstile failure blocks submission
+        const blocked = handleFeedbackSubmission(
+            makeEvent({ type: "bug", subject: "Broken chart", message: "Details" }),
+            {
+                isAuthRateLimited: () => false,
+                verifyTurnstileToken: () => ({ enabled: true, ok: false, error: "Turnstile failed" }),
+                app: mockApp,
+                RecordCtor: MockRecord,
+            }
+        );
+        assert.equal(blocked.status, 400);
+        assert.equal(savedRecords.length, 0);
+
+        // Turnstile success saves record
+        const created = handleFeedbackSubmission(
+            makeEvent({ type: "suggestion", subject: "Export CSV", message: "Please add CSV export", contactEmail: "u@example.com" }, "tok_ok"),
+            {
+                isAuthRateLimited: () => false,
+                verifyTurnstileToken: (tok) => ({ enabled: true, ok: tok === "tok_ok" }),
+                app: mockApp,
+                RecordCtor: MockRecord,
+            }
+        );
+        assert.equal(created.status, 201);
+        assert.equal(created.data.ok, true);
+        assert.equal(savedRecords.length, 1);
+        assert.equal(savedRecords[0].get("type"), "suggestion");
+        assert.equal(savedRecords[0].get("subject"), "Export CSV");
+        assert.equal(savedRecords[0].get("user"), "u_42");
+        assert.equal(savedRecords[0].get("status"), "new");
     });
 });

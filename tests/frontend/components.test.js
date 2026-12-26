@@ -133,6 +133,40 @@ describe('SC2 Analytics UI, reportEngine & layout components', () => {
         expect(wrapper.text()).not.toContain('RSS');
     });
 
+    it('opens feedback modal from SiteFooter and requires Turnstile before submitting when configured', async () => {
+        const router = makeTestRouter();
+        const pinia = createPinia();
+        setActivePinia(pinia);
+        const wrapper = mount(SiteFooter, {
+            props: {
+                navigation: [{ title: 'FAQ', url: '/faq' }],
+                socials: [],
+                currentYear: 2026,
+                turnstileSiteKey: '1x00000000000000000000AA',
+            },
+            global: {
+                plugins: [pinia, router],
+            },
+        });
+
+        await wrapper.find('[data-testid="open-feedback-btn"]').trigger('click');
+        expect(wrapper.text()).toContain('Suggestion or Bug Report');
+
+        // Switch to Bug Report mode and verify structured reproduction questions appear
+        await wrapper.find('[data-testid="feedback-type-bug"]').trigger('click');
+        expect(wrapper.text()).toContain('Steps to Reproduce');
+        expect(wrapper.text()).toContain('What happened? (Actual Behavior)');
+        expect(wrapper.text()).toContain('What did you expect to happen? (Optional)');
+        expect(wrapper.text()).toContain('Browser / Replay / Context (Optional)');
+
+        await wrapper.find('#feedback-subject').setValue('Replay parser bug');
+        await wrapper.find('#feedback-steps').setValue('1. Upload 4v4 replay\n2. Click Analyze');
+        await wrapper.find('#feedback-actual').setValue('Fails on 4v4 replay');
+        await wrapper.find('form').trigger('submit.prevent');
+
+        expect(wrapper.text()).toContain('Please complete the Turnstile security check.');
+    });
+
     it('enlarges TrendLineChart in a modal when clicked and closes cleanly', async () => {
         const wrapper = mount(TrendLineChart, {
             props: {

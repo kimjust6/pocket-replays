@@ -292,7 +292,7 @@ export class MPQArchive {
         }
 
         const sectorSize = this.header.sectorSize;
-        const sectors = Math.floor(block.size / sectorSize) + 1;
+        const sectors = Math.ceil(block.size / sectorSize);
         const hasCrc = (block.flags & MPQ_FILE_SECTOR_CRC) !== 0;
         const positionCount = sectors + 1 + (hasCrc ? 1 : 0);
 

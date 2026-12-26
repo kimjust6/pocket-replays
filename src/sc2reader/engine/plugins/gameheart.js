@@ -83,7 +83,8 @@ export class GameHeartNormalizer {
         for (const p of toConvert) {
             p.slot_data.observe = 1;
             p.slot_data.team_id = null;
-            const obs = new Observer(p.sid, p.slot_data, p.uid, p.init_data, p.pid);
+            const fallbackInitData = p.init_data || { name: p.name || 'Computer' };
+            const obs = new Observer(p.sid, p.slot_data, p.uid ?? null, fallbackInitData, p.pid);
             obs.units = p.units;
 
             delete replay.player[p.pid];

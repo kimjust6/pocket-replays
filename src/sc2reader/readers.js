@@ -461,7 +461,7 @@ class GameEventsReaderBase {
     readSelectionBitmask(data, maskLength) {
         if (maskLength === 0) return [];
         let bitsLeft = maskLength;
-        let bits = BigInt(data.readBits(maskLength));
+        let bits = data.readBitsBigInt(maskLength);
         const mask = [];
         const shiftDiff = ((maskLength + data._bitShift) % 8) - data._bitShift;
 

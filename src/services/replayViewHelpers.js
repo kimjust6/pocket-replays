@@ -66,7 +66,13 @@ export function buildPlayerTimelineSeries(players = [], metricKey, colors = DEFA
             activePlayers.map((o) => [o, new Map(o.statsTimeline.map((pt) => [pt.time, Number(pt.income) || 0]))])
         );
         return activePlayers.map((p, idx) => {
-            const others = activePlayers.filter((o) => o !== p);
+            const others = activePlayers.filter((o) => {
+                if (o === p) return false;
+                if (p.teamId != null && o.teamId != null) {
+                    return o.teamId !== p.teamId;
+                }
+                return true;
+            });
             return {
                 key: `p-${p.pid ?? idx}`,
                 label: `${p.name} (${p.raceShort || p.race || '?'})`,

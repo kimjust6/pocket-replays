@@ -118,6 +118,8 @@ export function analyzeUserAccounts(replays, prefs = { confirmed: [], rejected: 
 
     function isInPrefSet(c, prefSet) {
         if (prefSet.has(c.key)) return true;
+        const toonId = extractBattleNetId(c);
+        if (toonId && prefSet.has(normalizeKey(toonId))) return true;
         return c.names.some((n) => prefSet.has(normalizeKey(n)));
     }
 

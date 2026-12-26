@@ -251,7 +251,7 @@ export class BitPackedDecoder {
         let bits = 6;
         while ((byte & 0x80) !== 0) {
             byte = this.readUint8();
-            if (bits < 30) {
+            if (bits < 25) {
                 result |= (byte & 0x7f) << bits;
             } else {
                 result += (byte & 0x7f) * 2 ** bits;
@@ -293,6 +293,9 @@ export class BitPackedDecoder {
         if (count === 0) {
             return 0;
         }
+        if (count > 32) {
+            return Number(this.readBitsBigInt(count));
+        }
         let result = 0;
         let bits = count;
 
@@ -301,7 +304,7 @@ export class BitPackedDecoder {
             if (bitsLeft < bits) {
                 bits -= bitsLeft;
                 const val = this._nextByte >> this._bitShift;
-                result = bits < 32 ? (val << bits) >>> 0 : val * 2 ** bits;
+                result = (val << bits) >>> 0;
             } else if (bitsLeft > bits) {
                 const out = (this._nextByte >> this._bitShift) & LO_MASKS[bits];
                 this._bitShift += bits;
@@ -318,24 +321,20 @@ export class BitPackedDecoder {
             if (byteCount === 1) {
                 bits -= 8;
                 const val = this._buffer.readUint8();
-                result = bits < 32 ? (result | (val << bits)) >>> 0 : result + val * 2 ** bits;
+                result = (result | (val << bits)) >>> 0;
             } else if (byteCount === 2) {
                 bits -= 16;
                 const val = this._buffer.readUint16();
-                result = bits < 32 ? (result | (val << bits)) >>> 0 : result + val * 2 ** bits;
+                result = (result | (val << bits)) >>> 0;
             } else if (byteCount === 4) {
                 bits -= 32;
                 const val = this._buffer.readUint32();
-                result = bits < 32 ? (result | (val << bits)) >>> 0 : result + val * 2 ** bits;
+                result = (result | (val << bits)) >>> 0;
             } else {
                 const raw = this._buffer.read(byteCount);
                 for (let i = 0; i < byteCount; i++) {
                     bits -= 8;
-                    if (bits < 31) {
-                        result = (result | (raw[i] << bits)) >>> 0;
-                    } else {
-                        result += raw[i] * 2 ** bits;
-                    }
+                    result = (result | (raw[i] << bits)) >>> 0;
                 }
             }
         }
@@ -343,6 +342,48 @@ export class BitPackedDecoder {
         if (bits !== 0) {
             this._nextByte = this._buffer.readUint8();
             result = (result | (this._nextByte & LO_MASKS[bits])) >>> 0;
+        }
+
+        this._bitShift = bits;
+        return result;
+    }
+
+    readBitsBigInt(count) {
+        if (count === 0) {
+            return 0n;
+        }
+        let result = 0n;
+        let bits = count;
+
+        if (this._bitShift !== 0) {
+            const bitsLeft = 8 - this._bitShift;
+            if (bitsLeft < bits) {
+                bits -= bitsLeft;
+                const val = BigInt(this._nextByte >> this._bitShift);
+                result |= val << BigInt(bits);
+            } else if (bitsLeft > bits) {
+                const out = (this._nextByte >> this._bitShift) & LO_MASKS[bits];
+                this._bitShift += bits;
+                return BigInt(out);
+            } else {
+                const out = this._nextByte >> this._bitShift;
+                this._bitShift = 0;
+                return BigInt(out);
+            }
+        }
+
+        if (bits >= 8) {
+            const byteCount = Math.floor(bits / 8);
+            const raw = this._buffer.read(byteCount);
+            for (let i = 0; i < byteCount; i++) {
+                bits -= 8;
+                result |= BigInt(raw[i]) << BigInt(bits);
+            }
+        }
+
+        if (bits !== 0) {
+            this._nextByte = this._buffer.readUint8();
+            result |= BigInt(this._nextByte & LO_MASKS[bits]);
         }
 
         this._bitShift = bits;

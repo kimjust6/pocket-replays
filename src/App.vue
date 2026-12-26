@@ -49,5 +49,10 @@ onBeforeUnmount(() => {
         </div>
         <SiteSidebar :navigation="configStore.navigation" @close="drawerOpen = false" />
     </div>
-    <SiteFooter :navigation="configStore.navigation" :socials="configStore.socials" :current-year="configStore.currentYear" />
+    <SiteFooter
+        :navigation="configStore.navigation"
+        :socials="configStore.socials"
+        :current-year="configStore.currentYear"
+        :turnstile-site-key="configStore.turnstileSiteKey"
+    />
 </template>

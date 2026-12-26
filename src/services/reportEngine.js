@@ -65,7 +65,7 @@ const FILTER_MATCHERS = {
         const days = RELATIVE_DAYS[expected];
         if (!days) return true;
         const itemTime = new Date(actual).getTime();
-        if (Number.isNaN(itemTime)) return true;
+        if (Number.isNaN(itemTime)) return false;
         const cutoff = Date.now() - days * 86400 * 1000;
         return itemTime >= cutoff;
     },

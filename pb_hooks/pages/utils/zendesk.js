@@ -187,9 +187,9 @@ function findRecentTicketsByTicketNumber2(data, timeInSeconds = 10, actorId = nu
 
     let filter = "ticketId = {:ticketId} && created >= {:dateStart}";
     const filterParams = { ticketId, dateStart };
-    if (actorId) {
+    if (actorId != null && actorId !== "") {
         filter += " && zendeskActorId = {:actorId}";
-        filterParams.actorId = String(actorId);
+        filterParams.actorId = parseInt(actorId, 10) || 0;
     }
 
     const records = $app.findRecordsByFilter(
@@ -368,7 +368,12 @@ function processZendeskTicketEvent(data, createdDate = new Date(), deps = {}) {
         const assigneeId = getAssigneeId(data);
         const recentTickets = findRecent(data, timeInSeconds, actorId);
 
-        if (actorId === assigneeId || isTicketClosed(data)) {
+        const isSelfUpdate =
+            actorId != null &&
+            assigneeId != null &&
+            String(actorId).trim() !== "" &&
+            String(actorId).trim() === String(assigneeId).trim();
+        if (isSelfUpdate || isTicketClosed(data)) {
             return;
         }
 
