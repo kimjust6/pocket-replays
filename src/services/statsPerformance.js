@@ -228,6 +228,28 @@ export function buildActivityCalendar(replays, filters = {}, settings = {}) {
     return { overall, days, months };
 }
 
+function summarizePeerStats(players) {
+    let apmSum = 0;
+    let sqSum = 0;
+    let mmrSum = 0;
+    let mmrCount = 0;
+    for (const p of players) {
+        apmSum += Number(p?.avgApm) || 0;
+        sqSum += Number(p?.spendingQuotient) || 0;
+        const mmr = Number(p?.mmr);
+        if (Number.isFinite(mmr) && mmr > 0) {
+            mmrSum += mmr;
+            mmrCount += 1;
+        }
+    }
+    const n = players.length;
+    return {
+        peerAvgApm: n > 0 ? Math.round(apmSum / n) : 0,
+        peerAvgSq: n > 0 ? Math.round((sqSum / n) * 10) / 10 : 0,
+        peerAvgMmr: mmrCount > 0 ? Math.round(mmrSum / mmrCount) : null,
+    };
+}
+
 export function buildOpponentPerformance(replays, filters = {}, settings = {}) {
     const entries = filterReplayEntries(replays, filters, settings);
     const overall = summarizeWithAverages(entries);
@@ -237,12 +259,13 @@ export function buildOpponentPerformance(replays, filters = {}, settings = {}) {
         const oppName = entry.opponent?.name || 'Unknown';
         const key = oppName.toLowerCase();
         if (!byOpp.has(key)) {
-            byOpp.set(key, { name: oppName, races: new Set(), entries: [], lastPlayed: '' });
+            byOpp.set(key, { name: oppName, races: new Set(), entries: [], peerPlayers: [], lastPlayed: '' });
         }
         const bucket = byOpp.get(key);
         if (entry.opponent?.race) bucket.races.add(entry.opponent.race);
         if (entry.day && entry.day > bucket.lastPlayed) bucket.lastPlayed = entry.day;
         bucket.entries.push(entry);
+        if (entry.opponent) bucket.peerPlayers.push(entry.opponent);
     }
 
     const opponents = Array.from(byOpp.values())
@@ -251,6 +274,7 @@ export function buildOpponentPerformance(replays, filters = {}, settings = {}) {
             races: Array.from(b.races).sort(),
             lastPlayed: b.lastPlayed || '—',
             ...summarizeWithAverages(b.entries),
+            ...summarizePeerStats(b.peerPlayers),
         }))
         .sort((a, b) => b.games - a.games || b.winRate - a.winRate || a.name.localeCompare(b.name));
 
@@ -323,12 +347,13 @@ export function buildPlaymatePerformance(replays, filters = {}, settings = {}) {
             const name = ally.name || 'Unknown';
             const key = name.toLowerCase();
             if (!byAlly.has(key)) {
-                byAlly.set(key, { name, races: new Set(), entries: [], lastPlayed: '' });
+                byAlly.set(key, { name, races: new Set(), entries: [], peerPlayers: [], lastPlayed: '' });
             }
             const bucket = byAlly.get(key);
             if (ally.race) bucket.races.add(ally.race);
             if (entry.day && entry.day > bucket.lastPlayed) bucket.lastPlayed = entry.day;
             bucket.entries.push(entry);
+            bucket.peerPlayers.push(ally);
         }
     }
 
@@ -338,6 +363,7 @@ export function buildPlaymatePerformance(replays, filters = {}, settings = {}) {
             races: Array.from(b.races).sort(),
             lastPlayed: b.lastPlayed || '—',
             ...summarizeWithAverages(b.entries),
+            ...summarizePeerStats(b.peerPlayers),
         }))
         .sort((a, b) => b.games - a.games || b.winRate - a.winRate || a.name.localeCompare(b.name));
 

@@ -104,6 +104,9 @@ const filteredRows = computed(() => {
                             <th>Win %</th>
                             <th>My Avg APM</th>
                             <th>My Avg SQ</th>
+                            <th>{{ mode === 'playmates' ? 'Ally Avg MMR' : 'Opp Avg MMR' }}</th>
+                            <th>{{ mode === 'playmates' ? 'Ally Avg APM' : 'Opp Avg APM' }}</th>
+                            <th>{{ mode === 'playmates' ? 'Ally Avg SQ' : 'Opp Avg SQ' }}</th>
                             <th>Last Played</th>
                         </tr>
                     </thead>
@@ -123,6 +126,9 @@ const filteredRows = computed(() => {
                             </td>
                             <td class="font-mono">{{ row.avgApm }}</td>
                             <td class="font-mono">{{ row.avgSq }}</td>
+                            <td class="font-mono">{{ row.peerAvgMmr ?? '—' }}</td>
+                            <td class="font-mono">{{ row.peerAvgApm }}</td>
+                            <td class="font-mono">{{ row.peerAvgSq }}</td>
                             <td class="font-mono text-xs text-base-content/70">{{ row.lastPlayed }}</td>
                         </tr>
                     </tbody>

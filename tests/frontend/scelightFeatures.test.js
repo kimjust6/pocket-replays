@@ -92,7 +92,16 @@ describe('Scelight-inspired SPM, Calendar, Opponent, and Time-of-Day features', 
 
         const opps = buildOpponentPerformance(sampleReplays, {}, { account_name: 'MLT' });
         expect(opps.opponents.length).toBe(2);
-        expect(opps.opponents[0]).toMatchObject({ name: 'Hero', games: 2, wins: 2, losses: 0, winRate: 100 });
+        expect(opps.opponents[0]).toMatchObject({
+            name: 'Hero',
+            games: 2,
+            wins: 2,
+            losses: 0,
+            winRate: 100,
+            peerAvgApm: 148,
+            peerAvgSq: 83.5,
+            peerAvgMmr: null,
+        });
 
         const hrs = buildHourPerformance(sampleReplays, {}, { account_name: 'MLT' });
         expect(hrs.hours.length).toBe(24);
@@ -138,6 +147,9 @@ describe('Scelight-inspired SPM, Calendar, Opponent, and Time-of-Day features', 
 
         const oppWrapper = mount(OpponentPerformancePanel, { props: { replays: sampleReplays, accountName: 'MLT' } });
         expect(oppWrapper.text()).toContain('Opponent Head-to-Head');
+        expect(oppWrapper.text()).toContain('Opp Avg MMR');
+        expect(oppWrapper.text()).toContain('Opp Avg APM');
+        expect(oppWrapper.text()).toContain('Opp Avg SQ');
         expect(oppWrapper.text()).toContain('Hero');
         expect(oppWrapper.text()).toContain('Zaxlach');
 

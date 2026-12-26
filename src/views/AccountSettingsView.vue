@@ -39,6 +39,9 @@ onMounted(async () => {
 const analysis = computed(() =>
     analyzeUserAccounts(replays.value || [], authStore.accountPreferences)
 );
+const unconfirmedSuggestions = computed(() =>
+    (analysis.value.suggestedAliases || []).filter((alias) => !alias.isConfirmed)
+);
 
 async function handleConfirmAlias(name) {
     await authStore.confirmAccountAlias(name);
@@ -158,10 +161,10 @@ async function handleChangePassword() {
                         >
                             <span>Battle.net accounts</span>
                             <span
-                                v-if="analysis.suggestedAliases.length > 0"
+                                v-if="unconfirmedSuggestions.length > 0"
                                 class="badge badge-xs badge-warning ml-auto"
                             >
-                                {{ analysis.suggestedAliases.length }}
+                                {{ unconfirmedSuggestions.length }}
                             </span>
                         </button>
                     </li>
@@ -305,26 +308,22 @@ async function handleChangePassword() {
                     <!-- Potential Aliases Detected -->
                     <div class="space-y-2">
                         <h3 class="text-xs font-semibold uppercase tracking-wider text-base-content/70">
-                            Suggested Accounts / Potential Aliases ({{ analysis.suggestedAliases.length }})
+                            Suggested Accounts / Potential Aliases ({{ unconfirmedSuggestions.length }})
                         </h3>
-                        <p v-if="analysis.suggestedAliases.length === 0" class="text-xs text-base-content/50">
+                        <p v-if="unconfirmedSuggestions.length === 0" class="text-xs text-base-content/50">
                             No unconfirmed alias suggestions right now.
                         </p>
                         <div v-else class="space-y-2">
                             <div
-                                v-for="alias in analysis.suggestedAliases"
+                                v-for="alias in unconfirmedSuggestions"
                                 :key="alias.key"
-                                class="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-2.5"
-                                :class="alias.isConfirmed ? 'border-success/40 bg-success/5' : 'border-warning/30 bg-warning/5'"
+                                class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning/5 px-4 py-2.5"
                             >
                                 <div>
                                     <div class="font-semibold text-sm text-base-content flex items-center gap-2">
                                         <span>{{ alias.name }}</span>
                                         <span v-if="alias.toonHandle" class="font-mono text-[11px] text-base-content/50">
                                             {{ alias.toonHandle }}
-                                        </span>
-                                        <span v-if="alias.isConfirmed" class="badge badge-success badge-xs">
-                                            Confirmed
                                         </span>
                                     </div>
                                     <div class="text-xs text-base-content/65">
@@ -333,29 +332,19 @@ async function handleChangePassword() {
                                 </div>
                                 <div class="flex items-center gap-2">
                                     <button
-                                        v-if="alias.isConfirmed"
                                         type="button"
-                                        class="btn btn-xs btn-error btn-outline"
-                                        @click="handleRemoveConfirmed([alias.id, ...(alias.names || [])], alias.name)"
+                                        class="btn btn-xs btn-info"
+                                        @click="handleConfirmAlias(alias.id || alias.name)"
                                     >
-                                        Remove as Mine
+                                        Confirm as Mine
                                     </button>
-                                    <template v-else>
-                                        <button
-                                            type="button"
-                                            class="btn btn-xs btn-info"
-                                            @click="handleConfirmAlias(alias.id || alias.name)"
-                                        >
-                                            Confirm as Mine
-                                        </button>
-                                        <button
-                                            type="button"
-                                            class="btn btn-xs btn-ghost"
-                                            @click="handleDismissAlias(alias.id || alias.name)"
-                                        >
-                                            Dismiss
-                                        </button>
-                                    </template>
+                                    <button
+                                        type="button"
+                                        class="btn btn-xs btn-ghost"
+                                        @click="handleDismissAlias(alias.id || alias.name)"
+                                    >
+                                        Dismiss
+                                    </button>
                                 </div>
                             </div>
                         </div>

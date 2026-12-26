@@ -103,6 +103,27 @@ export function createAppRouter() {
         return true;
     });
 
+    // Recover gracefully when a stale tab requests a hashed Vite chunk deleted by a newer build
+    router.onError((err, to) => {
+        const msg = String(err?.message || err || '');
+        const isChunkError =
+            /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS|ChunkLoadError/i.test(
+                msg
+            );
+        if (!isChunkError || typeof window === 'undefined') return;
+
+        const targetUrl = to?.fullPath || window.location.pathname + window.location.search;
+        try {
+            const lastReload = sessionStorage.getItem('sc2_chunk_reload');
+            if (lastReload === targetUrl) {
+                sessionStorage.removeItem('sc2_chunk_reload');
+                return;
+            }
+            sessionStorage.setItem('sc2_chunk_reload', targetUrl);
+        } catch (_) {}
+        window.location.assign(targetUrl);
+    });
+
     router.afterEach((to, from, failure) => {
         drawerOpen.value = false;
         if (failure) return;

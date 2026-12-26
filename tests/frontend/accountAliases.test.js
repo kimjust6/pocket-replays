@@ -150,7 +150,7 @@ describe('Account Inference, Alias Confirmation & Settings', () => {
         await flushPromises();
         expect(router.currentRoute.value.query.tab).toBe('bnet');
 
-        // Confirming an account from suggestions keeps it visible with Remove as Mine
+        // Confirming an account from suggestions moves it out of Suggestions into Confirmed Accounts
         const { useReplayStore } = await import('../../src/stores/replays');
         useReplayStore().setReplays(SAMPLE_REPLAYS);
         await flushPromises();
@@ -160,9 +160,12 @@ describe('Account Inference, Alias Confirmation & Settings', () => {
         await confirmBtn.trigger('click');
         await flushPromises();
 
-        expect(wrapper.text()).toContain('Confirmed');
-        const removeButtons = wrapper.findAll('button').filter((b) => b.text().includes('Remove as Mine'));
-        expect(removeButtons.length).toBe(2);
+        expect(wrapper.text()).toContain('Suggested Accounts / Potential Aliases (0)');
+        expect(wrapper.text()).toContain('Confirmed Accounts (3)');
+        expect(authStore.accountPreferences.confirmed).toContain('1-S2-1-2004');
+
+        const removeButtons = wrapper.findAll('tbody button').filter((b) => b.text().trim() === 'Remove');
+        expect(removeButtons.length).toBe(3);
 
         await removeButtons[1].trigger('click');
         await flushPromises();
