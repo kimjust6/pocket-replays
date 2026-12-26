@@ -1,4 +1,4 @@
-import { parseReplayBuffer, slugifyMapName } from '../services/sc2Service.js'
+import { parseReplayBuffer } from '../services/sc2Service.js'
 import { hashReplayBytesWasm, initWasmKernel } from '../wasm/sc2WasmKernel.js'
 
 // Warm up Wasm kernel on worker startup
@@ -10,15 +10,10 @@ self.onmessage = async (event) => {
         await initWasmKernel()
         const bytes =
             buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer || 0)
-        const [{ hash: wasmHash, wasm }, parsed] = await Promise.all([
-            hashReplayBytesWasm(bytes),
-            Promise.resolve().then(() => parseReplayBuffer(bytes, filename)),
-        ])
-
-        // Ensure canonical ID uses Wasm-computed content hash
-        if (wasmHash && parsed?.mapName) {
-            parsed.id = `${slugifyMapName(parsed.mapName)}-${parsed.build || 0}-${wasmHash}`
-        }
+        const { hash: wasmHash, wasm } = await hashReplayBytesWasm(bytes)
+        const parsed = parseReplayBuffer(bytes, filename, {
+            precomputedHash: wasmHash,
+        })
         parsed.wasmAccelerated = wasm
 
         self.postMessage({ id, ok: true, parsed })

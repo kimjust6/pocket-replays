@@ -3,7 +3,7 @@ import wasmUrl from './sc2-kernel.wasm?url'
 const MPQ_TABLE_PTR = 0 // 0x500 * 4 = 5120 bytes
 const CREEP_GRID_PTR = 5120 // 256 * 256 / 8 = 8192 bytes
 const SCRATCH_PTR = 13312 // 5120 + 8192
-const MAX_WASM_HASH_BYTES = 512 * 1024 // Cap linear memory growth per worker (~640 KiB max)
+const MAX_WASM_HASH_BYTES = 4 * 1024 * 1024 // Cap linear memory growth per worker (~4 MiB max)
 
 let wasmInstancePromise = null
 let cachedExports = null

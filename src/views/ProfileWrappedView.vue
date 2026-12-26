@@ -50,8 +50,8 @@ const wrapped = computed(() => {
         replays.value.length > 0
     ) {
         const stats = buildWrappedProfile(replays.value, {
-            confirmedAccounts: authStore.confirmedAccounts || [],
-            timezone: authStore.userTimezone || 'UTC',
+            confirmedAccounts: authStore.accountPreferences?.confirmed || [],
+            timezone: authStore.accountPreferences?.timezone || 'UTC',
             yearFilter: selectedYear.value || 'all',
         })
         return {

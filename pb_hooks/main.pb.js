@@ -213,16 +213,23 @@ onRecordCreateRequest((e) => {
 }, 'replays')
 
 // Keep normalized replay_players and replay_details synchronized on replay create/update
+function clearLeaderboardAndWrappedCaches() {
+    if (globalThis.__sc2WrappedCache instanceof Map) {
+        globalThis.__sc2WrappedCache.clear()
+    }
+    globalThis.__sc2LeaderboardCache = null
+    if (globalThis.__sc2LeaderboardUserCache instanceof Map) {
+        globalThis.__sc2LeaderboardUserCache.clear()
+    }
+}
+
 onRecordAfterCreateSuccess((e) => {
     const { syncReplayPlayersIndex, syncReplayDetailsRecord } = require(
         `${__hooks}/pages/utils/replayValidation.js`
     )
     syncReplayPlayersIndex($app, e.record)
     syncReplayDetailsRecord($app, e.record)
-    if (globalThis.__sc2WrappedCache instanceof Map) {
-        globalThis.__sc2WrappedCache.clear()
-    }
-    globalThis.__sc2LeaderboardCache = null
+    clearLeaderboardAndWrappedCaches()
 }, 'replays')
 
 onRecordAfterUpdateSuccess((e) => {
@@ -231,26 +238,17 @@ onRecordAfterUpdateSuccess((e) => {
     )
     syncReplayPlayersIndex($app, e.record)
     syncReplayDetailsRecord($app, e.record)
-    if (globalThis.__sc2WrappedCache instanceof Map) {
-        globalThis.__sc2WrappedCache.clear()
-    }
-    globalThis.__sc2LeaderboardCache = null
+    clearLeaderboardAndWrappedCaches()
 }, 'replays')
 
 if (typeof onRecordAfterDeleteSuccess === 'function') {
     onRecordAfterDeleteSuccess((e) => {
-        if (globalThis.__sc2WrappedCache instanceof Map) {
-            globalThis.__sc2WrappedCache.clear()
-        }
-        globalThis.__sc2LeaderboardCache = null
+        clearLeaderboardAndWrappedCaches()
     }, 'replays')
 }
 
 onRecordAfterUpdateSuccess((e) => {
-    if (globalThis.__sc2WrappedCache instanceof Map) {
-        globalThis.__sc2WrappedCache.clear()
-    }
-    globalThis.__sc2LeaderboardCache = null
+    clearLeaderboardAndWrappedCaches()
 }, 'users')
 
 // Validate updated replay metadata/parsedData on update

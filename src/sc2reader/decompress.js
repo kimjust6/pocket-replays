@@ -28,6 +28,18 @@ const CL_ORDER = [
     16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
 ]
 
+const FAST_BITS = 9
+const FAST_MASK = (1 << FAST_BITS) - 1
+
+function reverseBits(val, len) {
+    let rev = 0
+    for (let i = 0; i < len; i++) {
+        rev = (rev << 1) | (val & 1)
+        val >>>= 1
+    }
+    return rev
+}
+
 function buildHuffmanTable(lengths, numSyms) {
     const maxBits = 15
     const count = new Int32Array(maxBits + 1)
@@ -43,15 +55,25 @@ function buildHuffmanTable(lengths, numSyms) {
         nextCode[bits] = code
     }
 
-    const table = new Map()
+    const fast = new Int32Array(1 << FAST_BITS)
+    let slow = null
     for (let sym = 0; sym < numSyms; sym++) {
         const len = lengths[sym]
-        if (len !== 0) {
-            const c = nextCode[len]++
-            table.set((len << 16) | c, sym)
+        if (len === 0) continue
+        const c = nextCode[len]++
+        if (len <= FAST_BITS) {
+            const rev = reverseBits(c, len)
+            const entry = (len << 16) | sym
+            const step = 1 << len
+            for (let idx = rev; idx <= FAST_MASK; idx += step) {
+                fast[idx] = entry
+            }
+        } else {
+            if (!slow) slow = new Map()
+            slow.set((len << 16) | c, sym)
         }
     }
-    return { table, maxBits }
+    return { fast, slow, maxBits }
 }
 
 class LsbBitReader {
@@ -88,12 +110,34 @@ class LsbBitReader {
     }
 
     readSymbol(huff) {
+        while (this.bitCnt < FAST_BITS && this.pos < this.data.length) {
+            this.bitBuf |= this.data[this.pos++] << this.bitCnt
+            this.bitCnt += 8
+        }
+        if (this.bitCnt > 0) {
+            const entry = huff.fast[this.bitBuf & FAST_MASK]
+            if (entry !== 0) {
+                const len = entry >>> 16
+                if (len <= this.bitCnt) {
+                    this.bitBuf >>>= len
+                    this.bitCnt -= len
+                    return entry & 0xffff
+                }
+            }
+        }
         let code = 0
         for (let len = 1; len <= huff.maxBits; len++) {
             code = (code << 1) | this.readBits(1)
-            const sym = huff.table.get((len << 16) | code)
-            if (sym !== undefined) {
-                return sym
+            if (len <= FAST_BITS) {
+                const entry = huff.fast[reverseBits(code, len)]
+                if (entry !== 0 && entry >>> 16 === len) {
+                    return entry & 0xffff
+                }
+            } else if (huff.slow) {
+                const sym = huff.slow.get((len << 16) | code)
+                if (sym !== undefined) {
+                    return sym
+                }
             }
         }
         throw new Error('Invalid Huffman symbol in deflate stream')
@@ -468,7 +512,7 @@ export function decompressBzip2(input) {
 
         const nblock = tt.length
         const wasmDecoded =
-            nblock >= 4096
+            nblock >= 512
                 ? bwtInverseWasm(
                       tt,
                       nblock,

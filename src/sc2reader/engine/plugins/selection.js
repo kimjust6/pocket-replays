@@ -71,7 +71,14 @@ export class SelectionTracker {
     }
 
     _select(selection, units) {
-        const merged = new Set([...selection, ...units])
+        if (!units || units.length === 0) return selection
+        if (!selection || selection.length === 0) {
+            return [...units].sort((a, b) => a.id - b.id)
+        }
+        const merged = new Set(selection)
+        for (let i = 0; i < units.length; i++) {
+            merged.add(units[i])
+        }
         return Array.from(merged).sort((a, b) => a.id - b.id)
     }
 

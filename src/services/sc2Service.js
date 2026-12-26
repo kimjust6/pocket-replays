@@ -648,7 +648,11 @@ function extractPlayerTrackerStats(
     }
 }
 
-export function parseReplayBuffer(buffer, filename = 'replay.SC2Replay') {
+export function parseReplayBuffer(
+    buffer,
+    filename = 'replay.SC2Replay',
+    options = {}
+) {
     const factory = new SC2Factory()
     factory.registerPlugin(new APMTracker())
     factory.registerPlugin(new SupplyTracker())
@@ -704,7 +708,7 @@ export function parseReplayBuffer(buffer, filename = 'replay.SC2Replay') {
         : replayDate.toISOString()
 
     const mapSlug = slugifyMapName(replay.map_name)
-    const contentHash = shortBufferHash(bytes)
+    const contentHash = options?.precomputedHash || shortBufferHash(bytes)
 
     return {
         id: `${mapSlug}-${replay.build || 0}-${contentHash}`,

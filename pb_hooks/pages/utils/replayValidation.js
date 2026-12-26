@@ -176,25 +176,28 @@ function validateUploadedReplayFiles(e) {
         if (file?.reader && typeof file.reader.open === 'function') {
             const reader = file.reader.open()
             try {
-                const chunks = []
+                const hasher = !computedHash ? new Sha256() : null
+                let headerChunk = null
                 let totalRead = 0
                 while (totalRead < size) {
                     const remaining = size - totalRead
                     const buf = new Uint8Array(Math.min(65536, remaining))
                     const n = reader.read(buf)
                     if (!n || n <= 0) break
-                    chunks.push(buf.subarray(0, n))
+                    const slice = n === buf.length ? buf : buf.subarray(0, n)
+                    if (!headerChunk) {
+                        headerChunk = new Uint8Array(slice.subarray(0, 64))
+                    }
+                    if (hasher) {
+                        hasher.update(slice)
+                    }
                     totalRead += n
                 }
-                const fullBytes = new Uint8Array(totalRead)
-                let offset = 0
-                for (const chunk of chunks) {
-                    fullBytes.set(chunk, offset)
-                    offset += chunk.length
+                if (headerChunk) {
+                    validateServerMpqHeader(headerChunk, size)
                 }
-                validateServerMpqHeader(fullBytes, size)
-                if (!computedHash && totalRead > 0) {
-                    computedHash = sha256Hex(fullBytes)
+                if (hasher && totalRead > 0) {
+                    computedHash = hasher.digestHex()
                 }
             } finally {
                 if (typeof reader.close === 'function') {
@@ -278,35 +281,34 @@ const SHA256_K = [
     0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]
 
-function sha256Hex(input) {
-    const bytes =
-        input instanceof Uint8Array ? input : new Uint8Array(input || 0)
-    const len = bytes.length
-    const bitLenHi = Math.floor((len * 8) / 0x100000000)
-    const bitLenLo = (len * 8) >>> 0
+class Sha256 {
+    constructor() {
+        this.h0 = 0x6a09e667
+        this.h1 = 0xbb67ae85
+        this.h2 = 0x3c6ef372
+        this.h3 = 0xa54ff53a
+        this.h4 = 0x510e527f
+        this.h5 = 0x9b05688c
+        this.h6 = 0x1f83d9ab
+        this.h7 = 0x5be0cd19
+        this.block = new Uint8Array(64)
+        this.blockLen = 0
+        this.totalBytes = 0
+        this.w = new Uint32Array(64)
+    }
 
-    const paddedLen = Math.ceil((len + 9) / 64) * 64
-    const padded = new Uint8Array(paddedLen)
-    padded.set(bytes)
-    padded[len] = 0x80
-    const dv = new DataView(padded.buffer)
-    dv.setUint32(paddedLen - 8, bitLenHi, false)
-    dv.setUint32(paddedLen - 4, bitLenLo, false)
-
-    let h0 = 0x6a09e667,
-        h1 = 0xbb67ae85,
-        h2 = 0x3c6ef372,
-        h3 = 0xa54ff53a
-    let h4 = 0x510e527f,
-        h5 = 0x9b05688c,
-        h6 = 0x1f83d9ab,
-        h7 = 0x5be0cd19
-    const w = new Uint32Array(64)
-
-    const rotr = (x, n) => (x >>> n) | (x << (32 - n))
-
-    for (let offset = 0; offset < paddedLen; offset += 64) {
-        for (let i = 0; i < 16; i++) w[i] = dv.getUint32(offset + i * 4, false)
+    _processBlock(buf, offset) {
+        const w = this.w
+        const rotr = (x, n) => (x >>> n) | (x << (32 - n))
+        for (let i = 0; i < 16; i++) {
+            const j = offset + i * 4
+            w[i] =
+                ((buf[j] << 24) |
+                    (buf[j + 1] << 16) |
+                    (buf[j + 2] << 8) |
+                    buf[j + 3]) >>>
+                0
+        }
         for (let i = 16; i < 64; i++) {
             const s0 =
                 rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3)
@@ -315,14 +317,14 @@ function sha256Hex(input) {
             w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0
         }
 
-        let a = h0,
-            b = h1,
-            c = h2,
-            d = h3,
-            e = h4,
-            f = h5,
-            g = h6,
-            h = h7
+        let a = this.h0,
+            b = this.h1,
+            c = this.h2,
+            d = this.h3,
+            e = this.h4,
+            f = this.h5,
+            g = this.h6,
+            h = this.h7
         for (let i = 0; i < 64; i++) {
             const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)
             const ch = (e & f) ^ (~e & g)
@@ -340,19 +342,82 @@ function sha256Hex(input) {
             a = (temp1 + temp2) >>> 0
         }
 
-        h0 = (h0 + a) >>> 0
-        h1 = (h1 + b) >>> 0
-        h2 = (h2 + c) >>> 0
-        h3 = (h3 + d) >>> 0
-        h4 = (h4 + e) >>> 0
-        h5 = (h5 + f) >>> 0
-        h6 = (h6 + g) >>> 0
-        h7 = (h7 + h) >>> 0
+        this.h0 = (this.h0 + a) >>> 0
+        this.h1 = (this.h1 + b) >>> 0
+        this.h2 = (this.h2 + c) >>> 0
+        this.h3 = (this.h3 + d) >>> 0
+        this.h4 = (this.h4 + e) >>> 0
+        this.h5 = (this.h5 + f) >>> 0
+        this.h6 = (this.h6 + g) >>> 0
+        this.h7 = (this.h7 + h) >>> 0
     }
 
-    return [h0, h1, h2, h3, h4, h5, h6, h7]
-        .map((v) => v.toString(16).padStart(8, '0'))
-        .join('')
+    update(input) {
+        const bytes =
+            input instanceof Uint8Array ? input : new Uint8Array(input || 0)
+        const len = bytes.length
+        this.totalBytes += len
+        let offset = 0
+
+        if (this.blockLen > 0) {
+            const need = 64 - this.blockLen
+            if (len < need) {
+                this.block.set(bytes, this.blockLen)
+                this.blockLen += len
+                return this
+            }
+            this.block.set(bytes.subarray(0, need), this.blockLen)
+            this._processBlock(this.block, 0)
+            this.blockLen = 0
+            offset = need
+        }
+
+        while (offset + 64 <= len) {
+            this._processBlock(bytes, offset)
+            offset += 64
+        }
+
+        if (offset < len) {
+            this.block.set(bytes.subarray(offset), 0)
+            this.blockLen = len - offset
+        }
+        return this
+    }
+
+    digestHex() {
+        const len = this.totalBytes
+        const bitLenHi = Math.floor((len * 8) / 0x100000000)
+        const bitLenLo = (len * 8) >>> 0
+
+        this.block[this.blockLen++] = 0x80
+        if (this.blockLen > 56) {
+            this.block.fill(0, this.blockLen, 64)
+            this._processBlock(this.block, 0)
+            this.blockLen = 0
+        }
+        this.block.fill(0, this.blockLen, 56)
+        const dv = new DataView(this.block.buffer)
+        dv.setUint32(56, bitLenHi, false)
+        dv.setUint32(60, bitLenLo, false)
+        this._processBlock(this.block, 0)
+
+        return [
+            this.h0,
+            this.h1,
+            this.h2,
+            this.h3,
+            this.h4,
+            this.h5,
+            this.h6,
+            this.h7,
+        ]
+            .map((v) => v.toString(16).padStart(8, '0'))
+            .join('')
+    }
+}
+
+function sha256Hex(input) {
+    return new Sha256().update(input).digestHex()
 }
 
 function readStoredReplayBytes(rec, fsys) {

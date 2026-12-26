@@ -406,38 +406,48 @@ function authorizeReplayAccess(app, authRecord, rec) {
     let identifiers = new Set()
     let usedIndex = false
     try {
-        if (app.findCollectionByNameOrId('replay_players')) {
-            usedIndex = true
-            const callerPlayers =
-                app.findRecordsByFilter(
-                    'replay_players',
-                    'owner = {:owner}',
-                    '-created',
-                    500,
-                    0,
-                    { owner: callerId }
-                ) || []
-            const prefs = parseJsonSafe(
-                readRecordField(authRecord, 'accountPreferences')
-            )
-            const confirmedAccounts = Array.isArray(prefs?.confirmedAccounts)
-                ? prefs.confirmedAccounts
-                : []
-            for (const acc of confirmedAccounts) {
-                const handle = String(acc?.toonHandle || '')
+        const prefs = parseJsonSafe(
+            readRecordField(authRecord, 'accountPreferences')
+        )
+        const confirmed = Array.isArray(prefs?.confirmed) ? prefs.confirmed : []
+        if (confirmed.length > 0 && app.findCollectionByNameOrId('replay_players')) {
+            const candidateIds = []
+            for (const item of confirmed) {
+                const clean = String(item || '')
                     .trim()
                     .toLowerCase()
-                if (handle) identifiers.add(handle)
-                const tid = extractToonId(handle || acc?.id)
-                if (tid) identifiers.add(tid)
+                if (!clean) continue
+                const tid = extractToonId(clean)
+                if (!tid) continue
+                candidateIds.push({ clean, tid })
             }
-            for (const pm of callerPlayers) {
-                const handle = String(readRecordField(pm, 'toonHandle'))
-                    .trim()
-                    .toLowerCase()
-                const tid = String(readRecordField(pm, 'toonId')).trim()
-                if (handle) identifiers.add(handle)
-                if (tid) identifiers.add(tid)
+            if (candidateIds.length > 0) {
+                usedIndex = true
+                const params = { owner: callerId }
+                const clauses = candidateIds.slice(0, 10).map((c, idx) => {
+                    const kClean = `cid_${idx}`
+                    const kTid = `tid_${idx}`
+                    params[kClean] = c.clean
+                    params[kTid] = c.tid
+                    return `toonHandle = {:${kClean}} || toonId = {:${kTid}}`
+                })
+                const matchedOwn =
+                    app.findRecordsByFilter(
+                        'replay_players',
+                        `owner = {:owner} && (${clauses.join(' || ')})`,
+                        '-created',
+                        50,
+                        0,
+                        params
+                    ) || []
+                for (const pm of matchedOwn) {
+                    const handle = String(readRecordField(pm, 'toonHandle'))
+                        .trim()
+                        .toLowerCase()
+                    const tid = String(readRecordField(pm, 'toonId')).trim()
+                    if (handle) identifiers.add(handle)
+                    if (tid) identifiers.add(tid)
+                }
             }
         }
     } catch (_) {
@@ -494,8 +504,9 @@ function syncReplayPlayersIndex(app, rec, RecordCtor) {
     const ownerId = String(readRecordField(rec, 'user')).trim()
     if (!replayId || !ownerId) return
 
+    let existing = []
     try {
-        const existing =
+        existing =
             app.findRecordsByFilter(
                 'replay_players',
                 'replay = {:replay}',
@@ -506,9 +517,6 @@ function syncReplayPlayersIndex(app, rec, RecordCtor) {
                     replay: replayId,
                 }
             ) || []
-        for (const oldRow of existing) {
-            app.delete(oldRow)
-        }
     } catch (_) {}
 
     const parsed = parseJsonSafe(readRecordField(rec, 'parsedData'))
@@ -516,6 +524,7 @@ function syncReplayPlayersIndex(app, rec, RecordCtor) {
     const Ctor = RecordCtor || (typeof Record !== 'undefined' ? Record : null)
     if (!Ctor) return
 
+    const desired = []
     const seen = new Set()
     for (const p of players) {
         if (!p || typeof p !== 'object') continue
@@ -527,12 +536,54 @@ function syncReplayPlayersIndex(app, rec, RecordCtor) {
         const dedupKey = `${handle}|${tid}`
         if (seen.has(dedupKey)) continue
         seen.add(dedupKey)
+        desired.push({
+            handle,
+            tid,
+            playerName: String(p.name || '').slice(0, 100),
+            dedupKey,
+        })
+    }
+
+    const existingByKey = new Map()
+    for (const row of existing) {
+        const h = String(readRecordField(row, 'toonHandle'))
+            .trim()
+            .toLowerCase()
+        const t = String(readRecordField(row, 'toonId')).trim()
+        const k = `${h}|${t}`
+        if (!existingByKey.has(k)) {
+            existingByKey.set(k, row)
+        } else {
+            app.delete(row)
+        }
+    }
+
+    const desiredKeys = new Set(desired.map((d) => d.dedupKey))
+    for (const [k, row] of existingByKey.entries()) {
+        if (!desiredKeys.has(k)) {
+            app.delete(row)
+        }
+    }
+
+    for (const d of desired) {
+        const prev = existingByKey.get(d.dedupKey)
+        if (prev) {
+            const prevName = String(readRecordField(prev, 'playerName'))
+            const prevOwner = String(readRecordField(prev, 'owner')).trim()
+            if (prevName === d.playerName && prevOwner === ownerId) {
+                continue
+            }
+            prev.set('owner', ownerId)
+            prev.set('playerName', d.playerName)
+            app.save(prev)
+            continue
+        }
         const row = new Ctor(col)
         row.set('replay', replayId)
         row.set('owner', ownerId)
-        row.set('toonHandle', handle)
-        row.set('toonId', tid)
-        row.set('playerName', String(p.name || '').slice(0, 100))
+        row.set('toonHandle', d.handle)
+        row.set('toonId', d.tid)
+        row.set('playerName', d.playerName)
         app.save(row)
     }
 }
@@ -668,12 +719,26 @@ function handleReplayLibraryRequest(e, deps = {}) {
         return e.json(500, { message: 'Failed to load replay library.' })
     }
 
-    const hasMore = limit > 0 && ownRecords.length > limit
-    if (hasMore) {
+    const hasMoreOwn = limit > 0 && ownRecords.length > limit
+    if (hasMoreOwn) {
         ownRecords = ownRecords.slice(0, limit)
     }
 
-    const identifiers = buildUserMatchIdentifiers(authRecord, ownRecords)
+    let idSourceRecords = ownRecords
+    if (before && ownRecords.length === 0) {
+        try {
+            idSourceRecords =
+                app.findRecordsByFilter(
+                    'replays',
+                    'user = {:user}',
+                    '-replayDate,-created',
+                    50,
+                    0,
+                    { user: userId }
+                ) || []
+        } catch (_) {}
+    }
+    const identifiers = buildUserMatchIdentifiers(authRecord, idSourceRecords)
     let candidateShared = []
     if (identifiers.size > 0) {
         const idList = Array.from(identifiers).slice(0, 10)
@@ -765,6 +830,46 @@ function handleReplayLibraryRequest(e, deps = {}) {
     }
 
     const ownerPublicCache = new Map()
+    if (candidateShared.length > 0) {
+        const sharedOwners = []
+        const seenOwners = new Set()
+        for (const rec of candidateShared) {
+            const oid = String(readRecordField(rec, 'user')).trim()
+            if (oid && !seenOwners.has(oid)) {
+                seenOwners.add(oid)
+                sharedOwners.push(oid)
+            }
+        }
+        if (sharedOwners.length > 0) {
+            try {
+                const uParams = {}
+                const uClauses = sharedOwners.slice(0, 100).map((oid, idx) => {
+                    const k = `uid_${idx}`
+                    uParams[k] = oid
+                    return `id = {:${k}}`
+                })
+                const ownerRecords =
+                    app.findRecordsByFilter(
+                        'users',
+                        uClauses.join(' || '),
+                        '',
+                        100,
+                        0,
+                        uParams
+                    ) || []
+                for (const uRec of ownerRecords) {
+                    const oid = String(readRecordField(uRec, 'id')).trim()
+                    const prefs = parseJsonSafe(
+                        readRecordField(uRec, 'accountPreferences')
+                    )
+                    ownerPublicCache.set(
+                        oid,
+                        !(prefs && prefs.publicAccount === 'No')
+                    )
+                }
+            } catch (_) {}
+        }
+    }
     const isOwnerPublic = (ownerId) =>
         isReplayOwnerPublic(app, ownerId, ownerPublicCache)
 
@@ -784,6 +889,7 @@ function handleReplayLibraryRequest(e, deps = {}) {
             )
         })
         const sliced = items.slice(0, limit)
+        const hasMore = hasMoreOwn || items.length > limit
         const nextBefore =
             sliced.length > 0
                 ? sliced[sliced.length - 1].replayDate || ''

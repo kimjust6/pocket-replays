@@ -141,7 +141,26 @@ function rankBadgeClass(rank) {
 }
 
 const summary = computed(() => leaderboard.value.summary || {})
-const entries = computed(() => leaderboard.value.entries || [])
+const entries = computed(() =>
+    (leaderboard.value.entries || []).map((entry) => ({
+        ...entry,
+        gameTypeSegments: buildSegments(
+            entry.byGameType,
+            entry.totalReplays,
+            GAME_TYPE_META
+        ),
+        categorySegments: buildSegments(
+            entry.byCategory,
+            entry.totalReplays,
+            CATEGORY_META
+        ),
+        expansionSegments: buildSegments(
+            entry.byExpansion,
+            entry.totalReplays,
+            EXPANSION_META
+        ),
+    }))
+)
 const currentUser = computed(
     () =>
         leaderboard.value.currentUser ||
@@ -657,11 +676,7 @@ onMounted(() => {
                                         class="w-full h-2 rounded-full overflow-hidden bg-base-content/10 flex"
                                     >
                                         <div
-                                            v-for="seg in buildSegments(
-                                                entry.byGameType,
-                                                entry.totalReplays,
-                                                GAME_TYPE_META
-                                            )"
+                                            v-for="seg in entry.gameTypeSegments"
                                             :key="seg.key"
                                             :class="seg.colorClass"
                                             :style="{
@@ -674,11 +689,7 @@ onMounted(() => {
                                         class="flex flex-wrap gap-1.5 text-[11px]"
                                     >
                                         <span
-                                            v-for="seg in buildSegments(
-                                                entry.byGameType,
-                                                entry.totalReplays,
-                                                GAME_TYPE_META
-                                            )"
+                                            v-for="seg in entry.gameTypeSegments"
                                             :key="seg.key"
                                             class="badge badge-xs badge-ghost font-mono"
                                         >
@@ -690,11 +701,7 @@ onMounted(() => {
                             <td>
                                 <div class="flex flex-wrap gap-1 text-[11px]">
                                     <span
-                                        v-for="seg in buildSegments(
-                                            entry.byCategory,
-                                            entry.totalReplays,
-                                            CATEGORY_META
-                                        )"
+                                        v-for="seg in entry.categorySegments"
                                         :key="seg.key"
                                         class="badge badge-xs badge-outline font-mono"
                                     >
@@ -705,11 +712,7 @@ onMounted(() => {
                             <td>
                                 <div class="flex flex-wrap gap-1 text-[11px]">
                                     <span
-                                        v-for="seg in buildSegments(
-                                            entry.byExpansion,
-                                            entry.totalReplays,
-                                            EXPANSION_META
-                                        )"
+                                        v-for="seg in entry.expansionSegments"
                                         :key="seg.key"
                                         class="badge badge-xs badge-ghost font-mono"
                                     >

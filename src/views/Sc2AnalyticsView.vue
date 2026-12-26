@@ -178,7 +178,7 @@ function syncFiltersFromRoute(q = route.query) {
             ? q.end.trim()
             : ''
 
-    if (qAccount) draftAccount.value = resolveAccountId(qAccount)
+    draftAccount.value = qAccount ? resolveAccountId(qAccount) : 'ALL'
     draftRace.value = qRace
     draftFormat.value = qFormat
     draftGameType.value = qGameType

@@ -55,48 +55,48 @@ class CreepCalculator {
         this.creep_spread_by_minute[pid] = {}
         this.creep_gen_units[pid] = []
         this.creep_gen_units_times[pid] = []
+        if (!this._activeByPid) this._activeByPid = {}
+        if (!this._unitToPid) this._unitToPid = new Map()
+        if (!this._minuteBestByPid) this._minuteBestByPid = {}
+        this._activeByPid[pid] = new Map()
+        this._minuteBestByPid[pid] = new Map()
     }
 
     addToList(pid, unitId, location, unitType, eventTime) {
-        if (!this.creep_gen_units[pid]) return
-        const list = this.creep_gen_units[pid]
-        const prev = list.length === 0 ? [] : [...list[list.length - 1]]
-        prev.push([unitId, location, unitType])
-        list.push(prev)
-        this.creep_gen_units_times[pid].push(eventTime)
+        const active = this._activeByPid?.[pid]
+        if (!active) return
+        active.set(unitId, [unitId, location, unitType])
+        this._unitToPid.set(unitId, pid)
+        const minute = Math.floor(eventTime / 60)
+        const bestMap = this._minuteBestByPid[pid]
+        const prevBest = bestMap.get(minute)
+        if (!prevBest || active.size > prevBest.length) {
+            bestMap.set(minute, Array.from(active.values()))
+        }
     }
 
     removeFromList(unitId, eventTime) {
-        for (const pidKey of Object.keys(this.creep_gen_units)) {
-            const list = this.creep_gen_units[pidKey]
-            if (list.length === 0) continue
-            const current = list[list.length - 1]
-            if (current.some((x) => x[0] === unitId)) {
-                list.push(current.filter((x) => x[0] !== unitId))
-                this.creep_gen_units_times[pidKey].push(eventTime)
-            }
+        const pid = this._unitToPid?.get(unitId)
+        if (pid === undefined) return
+        this._unitToPid.delete(unitId)
+        const active = this._activeByPid?.[pid]
+        if (!active) return
+        active.delete(unitId)
+        const minute = Math.floor(eventTime / 60)
+        const bestMap = this._minuteBestByPid[pid]
+        if (!bestMap.has(minute)) {
+            bestMap.set(minute, Array.from(active.values()))
         }
     }
 
     reducePerMinute(pid) {
-        const times = this.creep_gen_units_times[pid] || []
-        const units = this.creep_gen_units[pid] || []
-        if (times.length === 0) return
-
-        const maxTime = Math.max(...times)
-        const maxMin = Math.floor(maxTime / 60)
+        const bestMap = this._minuteBestByPid?.[pid]
+        if (!bestMap || bestMap.size === 0) return
+        const minutes = Array.from(bestMap.keys()).sort((a, b) => a - b)
         const reducedUnits = []
         const reducedTimes = []
-
-        for (let m = 0; m <= maxMin; m++) {
-            let best = null
-            for (let i = 0; i < times.length; i++) {
-                if (Math.floor(times[i] / 60) === m) {
-                    if (!best || units[i].length > best.length) {
-                        best = units[i]
-                    }
-                }
-            }
+        for (const m of minutes) {
+            const best = bestMap.get(m)
             if (best) {
                 reducedUnits.push(best)
                 reducedTimes.push(m * 60)
@@ -125,7 +125,7 @@ class CreepCalculator {
                 const points = new Set()
                 for (const [imgX, imgY, radius] of unitCoords) {
                     for (const [dx, dy] of this.radius_to_coordinates[radius]) {
-                        points.add(`${imgX + dx},${imgY + dy}`)
+                        points.add((imgX + dx) * 1024 + (imgY + dy))
                     }
                 }
                 count = points.size

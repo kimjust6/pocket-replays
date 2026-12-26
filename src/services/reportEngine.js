@@ -9,10 +9,16 @@ const RELATIVE_DAYS = {
     current_season: 90,
 }
 
-function matchesAccountIdentifier(player, target) {
-    if (!player || !target) return false
+function compileAccountTarget(target) {
+    if (!target) return null
     const t = String(target).trim().toLowerCase()
-    if (!t) return false
+    if (!t) return null
+    return { t, isNumeric: /^[1-9]\d*$/.test(t) }
+}
+
+function matchesCompiledAccount(player, compiled) {
+    if (!player || !compiled) return false
+    const { t, isNumeric } = compiled
     if (
         player.toonHandle &&
         String(player.toonHandle).trim().toLowerCase() === t
@@ -22,7 +28,7 @@ function matchesAccountIdentifier(player, target) {
     if (player.toonId && String(player.toonId).trim().toLowerCase() === t) {
         return true
     }
-    if (/^[1-9]\d*$/.test(t) && player.toonHandle) {
+    if (isNumeric && player.toonHandle) {
         const parts = String(player.toonHandle).trim().split('-')
         if (parts[3] && parts[3].toLowerCase() === t) return true
     }
@@ -33,14 +39,18 @@ function matchesAccountIdentifier(player, target) {
     )
 }
 
-function resolvePerspectivePlayers(replay, accountName, ownedAccounts = []) {
+function resolvePerspectivePlayers(
+    replay,
+    compiledAccount,
+    compiledOwnedAccounts = []
+) {
     const players = replay.players || []
-    if (!accountName || accountName === 'ALL') {
-        if (Array.isArray(ownedAccounts) && ownedAccounts.length > 0) {
+    if (!compiledAccount) {
+        if (compiledOwnedAccounts.length > 0) {
             const primary =
                 players.find((p) =>
-                    ownedAccounts.some((acc) =>
-                        matchesAccountIdentifier(p, acc)
+                    compiledOwnedAccounts.some((acc) =>
+                        matchesCompiledAccount(p, acc)
                     )
                 ) || null
             if (!primary) return { primary: null, opponent: null }
@@ -57,7 +67,7 @@ function resolvePerspectivePlayers(replay, accountName, ownedAccounts = []) {
         return { primary, opponent }
     }
     const primary =
-        players.find((p) => matchesAccountIdentifier(p, accountName)) || null
+        players.find((p) => matchesCompiledAccount(p, compiledAccount)) || null
     if (!primary) return { primary: null, opponent: null }
     const opponent =
         players.find((p) => p !== primary && p.teamId !== primary.teamId) ||
@@ -73,43 +83,7 @@ function getMatchupLabel(primary, opponent) {
     return `${pShort}v${oShort}`
 }
 
-const FILTER_MATCHERS = {
-    equal: (actual, expected) =>
-        String(actual ?? '').toLowerCase() === String(expected).toLowerCase(),
-    in: (actual, expected) => {
-        const list = Array.isArray(expected)
-            ? expected
-            : String(expected)
-                  .split(',')
-                  .map((s) => s.trim().toLowerCase())
-        return list.includes(String(actual ?? '').toLowerCase())
-    },
-    relative: (actual, expected) => {
-        const days = RELATIVE_DAYS[expected]
-        if (!days) return true
-        const itemTime = new Date(actual).getTime()
-        if (Number.isNaN(itemTime)) return false
-        const cutoff = Date.now() - days * 86400 * 1000
-        return itemTime >= cutoff
-    },
-    date_range: (actual, expected) => {
-        if (!expected || typeof expected !== 'object') return true
-        const start = String(expected.start || '').trim()
-        const end = String(expected.end || '').trim()
-        if (!start && !end) return true
-        const day = String(actual || '')
-            .trim()
-            .slice(0, 10)
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false
-        const [minDay, maxDay] =
-            start && end && start > end ? [end, start] : [start, end]
-        if (minDay && day < minDay) return false
-        if (maxDay && day > maxDay) return false
-        return true
-    },
-}
-
-function matchesFilterValue(actual, filterSpec) {
+function compileFilterMatcher(filterSpec) {
     if (
         !filterSpec ||
         filterSpec.value === undefined ||
@@ -117,53 +91,99 @@ function matchesFilterValue(actual, filterSpec) {
         filterSpec.value === '' ||
         filterSpec.value === 'ALL'
     ) {
-        return true
+        return null
     }
-    const matcher = FILTER_MATCHERS[filterSpec.logic || 'equal']
-    return matcher ? matcher(actual, filterSpec.value) : true
+    const logic = filterSpec.logic || 'equal'
+    const expected = filterSpec.value
+    if (logic === 'equal') {
+        const expLower = String(expected).toLowerCase()
+        return (actual) => String(actual ?? '').toLowerCase() === expLower
+    }
+    if (logic === 'in') {
+        const set = new Set(
+            Array.isArray(expected)
+                ? expected.map((s) => String(s).trim().toLowerCase())
+                : String(expected)
+                      .split(',')
+                      .map((s) => s.trim().toLowerCase())
+        )
+        return (actual) => set.has(String(actual ?? '').toLowerCase())
+    }
+    if (logic === 'relative') {
+        const days = RELATIVE_DAYS[expected]
+        if (!days) return null
+        const cutoff = Date.now() - days * 86400 * 1000
+        return (actual) => {
+            const itemTime = new Date(actual).getTime()
+            return !Number.isNaN(itemTime) && itemTime >= cutoff
+        }
+    }
+    if (logic === 'date_range') {
+        if (!expected || typeof expected !== 'object') return null
+        const start = String(expected.start || '').trim()
+        const end = String(expected.end || '').trim()
+        if (!start && !end) return null
+        const [minDay, maxDay] =
+            start && end && start > end ? [end, start] : [start, end]
+        return (actual) => {
+            const day = String(actual || '')
+                .trim()
+                .slice(0, 10)
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false
+            if (minDay && day < minDay) return false
+            if (maxDay && day > maxDay) return false
+            return true
+        }
+    }
+    return null
 }
 
 const CUSTOM_CATEGORIES = new Set(['custom', 'private', 'public'])
 
-function matchesGameTypeFilter(category, gameTypeSpec) {
+function compileGameTypeMatcher(gameTypeSpec) {
     const val = gameTypeSpec?.value
-    if (!val || val === 'ALL') return true
+    if (!val || val === 'ALL') return null
     if (String(val).toLowerCase() === 'custom') {
-        return CUSTOM_CATEGORIES.has(String(category ?? '').toLowerCase())
+        return (category) =>
+            CUSTOM_CATEGORIES.has(String(category ?? '').toLowerCase())
     }
-    return matchesFilterValue(category, gameTypeSpec)
+    return compileFilterMatcher(gameTypeSpec)
 }
 
 export function filterReplayEntries(replays, filters = {}, settings = {}) {
     const accountName =
         settings.account_name || filters.player_name?.value || 'ALL'
-    const ownedAccounts = settings.owned_accounts || []
+    const compiledAccount =
+        accountName && accountName !== 'ALL'
+            ? compileAccountTarget(accountName)
+            : null
+    const compiledOwned = Array.isArray(settings.owned_accounts)
+        ? settings.owned_accounts.map(compileAccountTarget).filter(Boolean)
+        : []
+
+    const matchFormat = compileFilterMatcher(filters.format)
+    const matchGameType = compileGameTypeMatcher(filters.game_type)
+    const matchRace = compileFilterMatcher(filters.race)
+    const matchReplayDate = compileFilterMatcher(
+        filters.replay_date || filters.replay_date_time
+    )
+    const matchDateRange = compileFilterMatcher(filters.date_range)
+
     const results = []
 
     for (const replay of replays || []) {
         const { primary, opponent } = resolvePerspectivePlayers(
             replay,
-            accountName,
-            ownedAccounts
+            compiledAccount,
+            compiledOwned
         )
         if (!primary) continue
 
-        if (!matchesFilterValue(replay.gameType, filters.format)) continue
-        if (!matchesGameTypeFilter(replay.category, filters.game_type)) continue
-        if (!matchesFilterValue(primary.race, filters.race)) continue
-        if (
-            !matchesFilterValue(
-                replay.date,
-                filters.replay_date || filters.replay_date_time
-            )
-        )
-            continue
-        if (
-            !matchesFilterValue(
-                replay.dateDay || replay.date,
-                filters.date_range
-            )
-        )
+        if (matchFormat && !matchFormat(replay.gameType)) continue
+        if (matchGameType && !matchGameType(replay.category)) continue
+        if (matchRace && !matchRace(primary.race)) continue
+        if (matchReplayDate && !matchReplayDate(replay.date)) continue
+        if (matchDateRange && !matchDateRange(replay.dateDay || replay.date))
             continue
 
         results.push({
