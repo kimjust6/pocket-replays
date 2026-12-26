@@ -167,6 +167,19 @@ describe('SC2 Analytics UI, reportEngine & layout components', () => {
         expect(wrapper.text()).toContain('Please complete the Turnstile security check.');
     });
 
+    it('collectClientMetadata gathers viewport, route, theme, and navigator info', async () => {
+        const { collectClientMetadata } = await import('../../src/services/feedbackService.js');
+        document.documentElement.setAttribute('data-theme', 'nord');
+        const meta = collectClientMetadata();
+        expect(meta.theme).toBe('nord');
+        expect(typeof meta.submittedAtClient).toBe('string');
+        expect(meta.viewport).toEqual({
+            width: window.innerWidth,
+            height: window.innerHeight,
+        });
+        expect(typeof meta.route).toBe('string');
+    });
+
     it('enlarges TrendLineChart in a modal when clicked and closes cleanly', async () => {
         const wrapper = mount(TrendLineChart, {
             props: {

@@ -677,6 +677,7 @@ describe("collection & zendesk helpers", () => {
         assert.equal(items[1].isShared, true);
         assert.equal(items[1].canDelete, false);
         assert.equal(items[1].replayFile, "");
+        assert.equal(items[1].hasReplayFile, true);
 
         // Attacker without own replays matching target toonHandle/name cannot claim other users' replays
         const attacker = {
@@ -771,9 +772,22 @@ describe("collection & zendesk helpers", () => {
         assert.equal(blocked.status, 400);
         assert.equal(savedRecords.length, 0);
 
-        // Turnstile success saves record
+        // Turnstile success saves record with sanitized client + server metadata
         const created = handleFeedbackSubmission(
-            makeEvent({ type: "suggestion", subject: "Export CSV", message: "Please add CSV export", contactEmail: "u@example.com" }, "tok_ok"),
+            makeEvent(
+                {
+                    type: "suggestion",
+                    subject: "Export CSV",
+                    message: "Please add CSV export",
+                    contactEmail: "u@example.com",
+                    metadata: {
+                        theme: "nord",
+                        viewport: { width: 1440, height: 900 },
+                        secretToken: "should-be-stripped",
+                    },
+                },
+                "tok_ok"
+            ),
             {
                 isAuthRateLimited: () => false,
                 verifyTurnstileToken: (tok) => ({ enabled: true, ok: tok === "tok_ok" }),
@@ -788,5 +802,79 @@ describe("collection & zendesk helpers", () => {
         assert.equal(savedRecords[0].get("subject"), "Export CSV");
         assert.equal(savedRecords[0].get("user"), "u_42");
         assert.equal(savedRecords[0].get("status"), "new");
+        const savedMeta = savedRecords[0].get("metadata");
+        assert.equal(savedMeta.theme, "nord");
+        assert.equal(savedMeta.viewport.width, 1440);
+        assert.equal(savedMeta.secretToken, undefined);
+        assert.equal(savedMeta.authenticated, true);
+        assert.ok(savedMeta.submittedAtServer);
+    });
+
+    it("rejects unsafe pageUrl schemes in feedback and enforces verified/public replay sharing", () => {
+        const { validateFeedbackPayload } = require("../pb_hooks/pages/utils/feedback.js");
+        const { collectUserLibraryReplays } = require("../pb_hooks/pages/utils/replayValidation.js");
+
+        assert.equal(
+            validateFeedbackPayload({ type: "bug", subject: "XSS", message: "test", pageUrl: "javascript:alert(1)" }).ok,
+            false
+        );
+        assert.equal(
+            validateFeedbackPayload({ type: "bug", subject: "Open", message: "test", pageUrl: "//evil.example" }).ok,
+            false
+        );
+        assert.equal(
+            validateFeedbackPayload({ type: "bug", subject: "Ok", message: "test", pageUrl: "/replay/abc" }).ok,
+            true
+        );
+
+        const makeRec = ({ id, user, hash = "", replayFile = "", players = [] }) => ({
+            id,
+            getString: (k) => (k === "parsedData" ? JSON.stringify({ mapName: "Old Sun Temple LE", players }) : ""),
+            get: (k) =>
+                ({
+                    id,
+                    user,
+                    hash,
+                    replayKey: `k_${id}`,
+                    replayFile,
+                    replayDate: "2026-01-01",
+                    created: "2026-01-01",
+                    parsedData: JSON.stringify({ mapName: "Old Sun Temple LE", players }),
+                })[k] ?? "",
+        });
+
+        const spoofedUser = { id: "u_spoof", get: (k) => (k === "id" ? "u_spoof" : "") };
+        const victimRec = makeRec({
+            id: "v1",
+            user: "u_victim",
+            hash: "h_v1",
+            replayFile: "v1.SC2Replay",
+            players: [{ name: "Victim", toonHandle: "1-S2-1-999999" }],
+        });
+        const unverifiedOwn = makeRec({
+            id: "s1",
+            user: "u_spoof",
+            hash: "",
+            replayFile: "",
+            players: [{ name: "Victim", toonHandle: "1-S2-1-999999" }],
+        });
+        // Unverified own record (no replayFile/hash) must not grant access to victimRec
+        const spoofItems = collectUserLibraryReplays(spoofedUser, [unverifiedOwn, victimRec]);
+        assert.equal(spoofItems.length, 1);
+        assert.equal(spoofItems[0].id, "s1");
+
+        // Verified own record still cannot read victimRec if owner opted out via isOwnerPublic
+        const verifiedOwn = makeRec({
+            id: "s2",
+            user: "u_spoof",
+            hash: "h_s2",
+            replayFile: "s2.SC2Replay",
+            players: [{ name: "Victim", toonHandle: "1-S2-1-999999" }],
+        });
+        const optedOutItems = collectUserLibraryReplays(spoofedUser, [verifiedOwn, victimRec], {
+            isOwnerPublic: (ownerId) => ownerId !== "u_victim",
+        });
+        assert.equal(optedOutItems.length, 1);
+        assert.equal(optedOutItems[0].id, "s2");
     });
 });

@@ -120,10 +120,11 @@ function validateUploadedReplayFiles(e) {
         uploaded = e.findUploadedFiles("replayFile") || [];
     } catch (err) {
         if (/multipart\/form-data/i.test(String(err?.message || err || ""))) {
-            return;
+            return { uploadedCount: 0, hash: "" };
         }
         throw err;
     }
+    let computedHash = "";
     for (const file of uploaded) {
         const size = Number(file?.size || 0);
         const origName = String(file?.originalName || file?.name || "");
@@ -136,17 +137,26 @@ function validateUploadedReplayFiles(e) {
         if (file?.reader && typeof file.reader.open === "function") {
             const reader = file.reader.open();
             try {
-                const probeLen = Math.min(size, 65536);
-                const probe = new Uint8Array(probeLen);
+                const chunks = [];
                 let totalRead = 0;
-                while (totalRead < probeLen) {
-                    const chunk = new Uint8Array(probeLen - totalRead);
-                    const n = reader.read(chunk);
+                while (totalRead < size) {
+                    const remaining = size - totalRead;
+                    const buf = new Uint8Array(Math.min(65536, remaining));
+                    const n = reader.read(buf);
                     if (!n || n <= 0) break;
-                    probe.set(chunk.subarray(0, n), totalRead);
+                    chunks.push(buf.subarray(0, n));
                     totalRead += n;
                 }
-                validateServerMpqHeader(probe.subarray(0, totalRead), size);
+                const fullBytes = new Uint8Array(totalRead);
+                let offset = 0;
+                for (const chunk of chunks) {
+                    fullBytes.set(chunk, offset);
+                    offset += chunk.length;
+                }
+                validateServerMpqHeader(fullBytes, size);
+                if (!computedHash && totalRead > 0) {
+                    computedHash = sha256Hex(fullBytes);
+                }
             } finally {
                 if (typeof reader.close === "function") {
                     reader.close();
@@ -154,6 +164,7 @@ function validateUploadedReplayFiles(e) {
             }
         }
     }
+    return { uploadedCount: uploaded.length, hash: computedHash };
 }
 
 function findDuplicateReplayRecords(records) {
@@ -254,9 +265,17 @@ function playerMatchesIdentifiers(player, identifierSet) {
     });
 }
 
+function isVerifiedReplayRecord(rec) {
+    return Boolean(
+        String(readRecordField(rec, "replayFile") || "").trim() ||
+        /^[0-9a-f]{16,128}$/i.test(String(readRecordField(rec, "hash") || "").trim())
+    );
+}
+
 function collectOwnBattleNetIdentifiers(ownRecords) {
     const ownIds = new Set();
     for (const rec of ownRecords || []) {
+        if (!isVerifiedReplayRecord(rec)) continue;
         const parsed = parseJsonSafe(readRecordField(rec, "parsedData"));
         const players = Array.isArray(parsed?.players) ? parsed.players : [];
         for (const p of players) {
@@ -279,6 +298,7 @@ function collectOwnBattleNetIdentifiers(ownRecords) {
 function inferPrimaryIdentifiersFromReplays(ownRecords) {
     const counts = new Map();
     for (const rec of ownRecords || []) {
+        if (!isVerifiedReplayRecord(rec)) continue;
         const parsed = parseJsonSafe(readRecordField(rec, "parsedData"));
         const players = Array.isArray(parsed?.players) ? parsed.players : [];
         const seenInGame = new Set();
@@ -309,7 +329,7 @@ function inferPrimaryIdentifiersFromReplays(ownRecords) {
     for (const entry of counts.values()) {
         if (!best || entry.count > best.count) best = entry;
     }
-    return best ? Array.from(best.values()) : [];
+    return best ? Array.from(best.values) : [];
 }
 
 function buildUserMatchIdentifiers(authRecord, ownRecords) {
@@ -345,6 +365,7 @@ function buildUserMatchIdentifiers(authRecord, ownRecords) {
 function serializeReplaySummary(rec, { isShared = false } = {}) {
     const parsed = parseJsonSafe(readRecordField(rec, "parsedData"));
     const col = typeof rec?.collection === "function" ? rec.collection() : null;
+    const replayFile = String(readRecordField(rec, "replayFile") || "").trim();
     return {
         id: String(readRecordField(rec, "id")),
         collectionId: String(col?.id || rec?.collectionId || "replays"),
@@ -352,7 +373,8 @@ function serializeReplaySummary(rec, { isShared = false } = {}) {
         replayKey: String(readRecordField(rec, "replayKey")),
         hash: String(readRecordField(rec, "hash")),
         filename: String(readRecordField(rec, "filename")),
-        replayFile: isShared ? "" : String(readRecordField(rec, "replayFile")),
+        replayFile: isShared ? "" : replayFile,
+        hasReplayFile: Boolean(replayFile),
         mapName: String(readRecordField(rec, "mapName")),
         expansion: String(readRecordField(rec, "expansion")),
         releaseString: String(readRecordField(rec, "releaseString")),
@@ -369,10 +391,11 @@ function serializeReplaySummary(rec, { isShared = false } = {}) {
     };
 }
 
-function collectUserLibraryReplays(authRecord, allRecords) {
+function collectUserLibraryReplays(authRecord, allRecords, deps = {}) {
     const userId = String(readRecordField(authRecord, "id")).trim();
     const ownRecords = [];
     const otherRecords = [];
+    const isOwnerPublic = typeof deps.isOwnerPublic === "function" ? deps.isOwnerPublic : () => true;
 
     for (const rec of allRecords || []) {
         if (!rec) continue;
@@ -396,6 +419,10 @@ function collectUserLibraryReplays(authRecord, allRecords) {
 
     if (identifiers.size > 0) {
         for (const rec of otherRecords) {
+            const ownerId = String(readRecordField(rec, "user")).trim();
+            if (ownerId && !isOwnerPublic(ownerId)) {
+                continue;
+            }
             const hash = String(readRecordField(rec, "hash")).trim().toLowerCase();
             const replayKey = String(readRecordField(rec, "replayKey")).trim().toLowerCase();
             if ((hash && seenHashes.has(hash)) || (replayKey && seenKeys.has(replayKey))) {
@@ -551,7 +578,10 @@ module.exports = {
     validateParsedDataPayload,
     validateUploadedReplayFiles,
     findDuplicateReplayRecords,
+    buildUserMatchIdentifiers,
+    playerMatchesIdentifiers,
     collectUserLibraryReplays,
+    readStoredReplayBytes,
     sha256Hex,
     computeMissingReplayHashes,
 };

@@ -35,8 +35,9 @@ export function normalizeHexColor(raw) {
     if (!raw) return null;
     const str = String(raw).trim();
     if (!str) return null;
-    if (/^[0-9a-fA-F]{3,8}$/.test(str)) return `#${str}`;
-    return str;
+    const hex = str.startsWith('#') ? str.slice(1) : str;
+    if (/^[0-9a-fA-F]{3,8}$/.test(hex)) return `#${hex}`;
+    return null;
 }
 
 export function raceShort(race) {

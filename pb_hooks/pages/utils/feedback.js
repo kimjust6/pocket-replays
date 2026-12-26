@@ -7,6 +7,57 @@ const {
 
 const VALID_FEEDBACK_TYPES = new Set(["suggestion", "bug"]);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SENSITIVE_META_KEY_RE = /(password|secret|token|cookie|auth|credential|session)/i;
+
+function sanitizeMetadataValue(val, depth = 0) {
+    if (val === null || val === undefined) return null;
+    if (typeof val === "boolean") return val;
+    if (typeof val === "number") return Number.isFinite(val) ? val : null;
+    if (typeof val === "string") return val.slice(0, 500);
+    if (depth >= 2) return null;
+    if (Array.isArray(val)) {
+        return val
+            .slice(0, 10)
+            .map((item) => sanitizeMetadataValue(item, depth + 1))
+            .filter((item) => item !== null);
+    }
+    if (typeof val === "object") {
+        const out = {};
+        for (const [k, v] of Object.entries(val).slice(0, 20)) {
+            if (!k || SENSITIVE_META_KEY_RE.test(k)) continue;
+            const clean = sanitizeMetadataValue(v, depth + 1);
+            if (clean !== null) out[k.slice(0, 64)] = clean;
+        }
+        return out;
+    }
+    return null;
+}
+
+function sanitizeFeedbackMetadata(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    return sanitizeMetadataValue(raw, 0) || {};
+}
+
+function collectServerMetadata(e) {
+    const readHeader = (name) => {
+        try {
+            return String(e?.request?.header?.get?.(name) || "").trim().slice(0, 500);
+        } catch (_) {
+            return "";
+        }
+    };
+    const meta = {
+        authenticated: Boolean(e?.auth?.id),
+        submittedAtServer: new Date().toISOString(),
+    };
+    const ua = readHeader("User-Agent");
+    if (ua) meta.serverUserAgent = ua;
+    const lang = readHeader("Accept-Language");
+    if (lang) meta.acceptLanguage = lang;
+    const referer = readHeader("Referer");
+    if (referer) meta.referer = referer;
+    return meta;
+}
 
 /**
  * Validate and normalize an incoming suggestion/bug report payload.
@@ -54,6 +105,14 @@ function validateFeedbackPayload(raw) {
         return { ok: false, error: "Please provide a valid contact email address." };
     }
 
+    if (pageUrl) {
+        const isSafeRelative = pageUrl.startsWith("/") && !pageUrl.startsWith("//") && !pageUrl.startsWith("/\\");
+        const isSafeHttp = /^https?:\/\//i.test(pageUrl);
+        if (!isSafeRelative && !isSafeHttp) {
+            return { ok: false, error: "Invalid page URL." };
+        }
+    }
+
     const summaryMessage =
         type === "bug"
             ? message ||
@@ -80,6 +139,7 @@ function validateFeedbackPayload(raw) {
             environment: type === "bug" ? environment : "",
             contactEmail,
             pageUrl,
+            metadata: sanitizeFeedbackMetadata(body.metadata),
         },
     };
 }
@@ -155,6 +215,11 @@ function handleFeedbackSubmission(e, deps = {}) {
         if (e.auth?.id) {
             record.set("user", String(e.auth.id));
         }
+        const combinedMetadata = {
+            ...validated.data.metadata,
+            ...collectServerMetadata(e),
+        };
+        record.set("metadata", combinedMetadata);
         record.set("status", "new");
         app.save(record);
 
@@ -173,6 +238,7 @@ function handleFeedbackSubmission(e, deps = {}) {
 
 module.exports = {
     VALID_FEEDBACK_TYPES,
+    sanitizeFeedbackMetadata,
     validateFeedbackPayload,
     handleFeedbackSubmission,
 };

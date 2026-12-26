@@ -7,8 +7,12 @@ routerUse((e) => {
         header.set("X-Content-Type-Options", "nosniff");
         header.set("X-Frame-Options", "SAMEORIGIN");
         header.set("Referrer-Policy", "strict-origin-when-cross-origin");
+        header.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
 
         const path = String(e?.request?.url?.path || e?.request?.url || "");
+        if (path.startsWith("/api/")) {
+            header.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+        }
         const rawQuery = String(e?.request?.url?.rawQuery || "");
         const isProtectedFile =
             path.startsWith("/api/files/") &&
@@ -289,7 +293,11 @@ onRecordCreateRequest((e) => {
     const rawParsedData =
         typeof e.record.getString === "function" ? e.record.getString("parsedData") : e.record.get("parsedData");
     validateParsedDataPayload(rawParsedData);
-    validateUploadedReplayFiles(e);
+    const uploadResult = validateUploadedReplayFiles(e);
+    const effectiveHash = uploadResult?.hash ? uploadResult.hash : hash;
+    if (effectiveHash) {
+        e.record.set("hash", effectiveHash);
+    }
 
     if (userId && (hash || replayKey)) {
         const lookupKeys = [
@@ -340,7 +348,10 @@ onRecordUpdateRequest((e) => {
     if (rawParsedData !== undefined && rawParsedData !== null && rawParsedData !== "") {
         validateParsedDataPayload(rawParsedData);
     }
-    validateUploadedReplayFiles(e);
+    const uploadResult = validateUploadedReplayFiles(e);
+    if (uploadResult?.hash) {
+        e.record.set("hash", uploadResult.hash);
+    }
 
     return e.next();
 }, "replays");
@@ -441,18 +452,181 @@ routerAdd("GET", "/api/replays/library", (e) => {
         return e.json(401, { message: "Authentication required." });
     }
 
-    const { collectUserLibraryReplays } = require(`${__hooks}/pages/utils/replayValidation.js`);
+    const {
+        buildUserMatchIdentifiers,
+        collectUserLibraryReplays,
+    } = require(`${__hooks}/pages/utils/replayValidation.js`);
 
-    let allRecords = [];
+    const userId = String(authRecord.id).trim();
+    let ownRecords = [];
     try {
-        allRecords = $app.findAllRecords("replays") || [];
+        ownRecords = $app.findRecordsByFilter("replays", "user = {:user}", "replayDate,created", 0, 0, {
+            user: userId,
+        }) || [];
     } catch (err) {
-        $app.logger().error("Failed to load replay library", "error", err);
+        $app.logger().error("Failed to load user replay library", "error", err);
         return e.json(500, { message: "Failed to load replay library." });
     }
 
-    const items = collectUserLibraryReplays(authRecord, allRecords);
+    const identifiers = buildUserMatchIdentifiers(authRecord, ownRecords);
+    let candidateShared = [];
+    if (identifiers.size > 0) {
+        try {
+            const idList = Array.from(identifiers).slice(0, 10);
+            const params = { user: userId };
+            const clauses = idList.map((idVal, idx) => {
+                const key = `id_${idx}`;
+                params[key] = idVal;
+                return `parsedData ~ {:${key}}`;
+            });
+            candidateShared = $app.findRecordsByFilter(
+                "replays",
+                `user != {:user} && (${clauses.join(" || ")})`,
+                "-replayDate,-created",
+                500,
+                0,
+                params
+            ) || [];
+        } catch (err) {
+            $app.logger().warn("Failed to query shared replays", "error", err);
+        }
+    }
+
+    const ownerPublicCache = new Map();
+    const isOwnerPublic = (ownerId) => {
+        if (!ownerId) return false;
+        if (ownerPublicCache.has(ownerId)) return ownerPublicCache.get(ownerId);
+        let allowed = true;
+        try {
+            const ownerRec = $app.findRecordById("_pb_users_auth_", ownerId) || $app.findRecordById("users", ownerId);
+            const rawPrefs = ownerRec ? ownerRec.get("accountPreferences") : null;
+            const prefs = typeof rawPrefs === "string" ? JSON.parse(rawPrefs || "{}") : rawPrefs;
+            if (prefs && prefs.publicAccount === "No") {
+                allowed = false;
+            }
+        } catch (_) {}
+        ownerPublicCache.set(ownerId, allowed);
+        return allowed;
+    };
+
+    const items = collectUserLibraryReplays(authRecord, ownRecords.concat(candidateShared), { isOwnerPublic });
     return e.json(200, { items });
+});
+
+// Download a replay file if the authenticated user owns it or is a verified participant
+routerAdd("GET", "/api/replays/{id}/download", (e) => {
+    try {
+        e.response.header().set("Cache-Control", "private, no-store");
+    } catch (_) {}
+
+    let authRecord = e.auth;
+    if (!authRecord || !authRecord.id) {
+        let token = "";
+        try {
+            token = String(e.requestInfo()?.query?.token || "").trim();
+        } catch (_) {}
+        if (token) {
+            try {
+                authRecord = $app.findAuthRecordByToken(token, "file");
+            } catch (_) {
+                authRecord = null;
+            }
+        }
+    }
+    if (!authRecord || !authRecord.id) {
+        return e.json(401, { message: "Authentication required." });
+    }
+
+    const replayId = String(e.request?.pathValue?.("id") || "").trim();
+    if (!replayId) {
+        return e.json(400, { message: "Replay ID is required." });
+    }
+
+    let rec = null;
+    try {
+        rec = $app.findRecordById("replays", replayId);
+    } catch (_) {
+        rec = null;
+    }
+    if (!rec) {
+        return e.json(404, { message: "Replay not found." });
+    }
+
+    const {
+        sanitizeReplayRecordFilename,
+        buildUserMatchIdentifiers,
+        playerMatchesIdentifiers,
+        readStoredReplayBytes,
+    } = require(`${__hooks}/pages/utils/replayValidation.js`);
+
+    const callerId = String(authRecord.id).trim();
+    const ownerId = String(rec.get("user") || "").trim();
+    let authorized = ownerId === callerId;
+
+    if (!authorized) {
+        let ownerPublic = true;
+        if (ownerId) {
+            try {
+                const ownerRec = $app.findRecordById("_pb_users_auth_", ownerId) || $app.findRecordById("users", ownerId);
+                const rawPrefs = ownerRec ? ownerRec.get("accountPreferences") : null;
+                const prefs = typeof rawPrefs === "string" ? JSON.parse(rawPrefs || "{}") : rawPrefs;
+                if (prefs && prefs.publicAccount === "No") {
+                    ownerPublic = false;
+                }
+            } catch (_) {}
+        }
+
+        if (ownerPublic) {
+            let ownRecords = [];
+            try {
+                ownRecords = $app.findRecordsByFilter("replays", "user = {:user}", "created", 0, 0, {
+                    user: callerId,
+                }) || [];
+            } catch (_) {}
+            const identifiers = buildUserMatchIdentifiers(authRecord, ownRecords);
+            if (identifiers.size > 0) {
+                const rawParsed =
+                    typeof rec.getString === "function" ? rec.getString("parsedData") : rec.get("parsedData");
+                let parsed = null;
+                try {
+                    parsed = typeof rawParsed === "string" ? JSON.parse(rawParsed) : rawParsed;
+                } catch (_) {}
+                const players = Array.isArray(parsed?.players) ? parsed.players : [];
+                if (players.some((p) => playerMatchesIdentifiers(p, identifiers))) {
+                    authorized = true;
+                }
+            }
+        }
+    }
+
+    if (!authorized) {
+        return e.json(403, { message: "You do not have permission to download this replay." });
+    }
+
+    const replayFile = String(rec.get("replayFile") || "").trim();
+    if (!replayFile) {
+        return e.json(404, { message: "Replay file not found." });
+    }
+
+    const fsys = $app.newFilesystem();
+    try {
+        const bytes = readStoredReplayBytes(rec, fsys);
+        if (!bytes || bytes.length === 0) {
+            return e.json(404, { message: "Replay file is empty or missing." });
+        }
+        const safeName = sanitizeReplayRecordFilename(rec.get("filename") || replayFile).replace(/"/g, "");
+        try {
+            e.response.header().set("Content-Disposition", `attachment; filename="${safeName}"`);
+        } catch (_) {}
+        return e.blob(200, "application/octet-stream", bytes);
+    } catch (err) {
+        $app.logger().error("Failed to read replay file for download", "error", err);
+        return e.json(500, { message: "Failed to read replay file." });
+    } finally {
+        if (fsys && typeof fsys.close === "function") {
+            fsys.close();
+        }
+    }
 });
 
 // Submit a suggestion or bug report (Turnstile-verified, persisted to feedback_submissions)
@@ -478,6 +652,14 @@ onRecordAuthWithPasswordRequest((e) => {
     if (isAuthRateLimited("login", clientIp, 20)) {
         throw new TooManyRequestsError("Too many sign-in attempts. Please try again later.");
     }
+    try {
+        const identity = String(e?.requestInfo?.()?.body?.identity || "").trim().toLowerCase();
+        if (identity && isAuthRateLimited("login_identity", identity, 10)) {
+            throw new TooManyRequestsError("Too many sign-in attempts for this account. Please try again later.");
+        }
+    } catch (err) {
+        if (err instanceof TooManyRequestsError) throw err;
+    }
 
     const token = extractTurnstileToken(e);
     const check = verifyTurnstileToken(token, clientIp);
@@ -500,6 +682,14 @@ onRecordRequestPasswordResetRequest((e) => {
     const clientIp = getClientIp(e);
     if (isAuthRateLimited("password_reset", clientIp, 10)) {
         throw new TooManyRequestsError("Too many password reset requests. Please try again later.");
+    }
+    try {
+        const email = String(e?.requestInfo?.()?.body?.email || "").trim().toLowerCase();
+        if (email && isAuthRateLimited("password_reset_email", email, 5)) {
+            throw new TooManyRequestsError("Too many password reset requests for this email. Please try again later.");
+        }
+    } catch (err) {
+        if (err instanceof TooManyRequestsError) throw err;
     }
 
     const token = extractTurnstileToken(e);

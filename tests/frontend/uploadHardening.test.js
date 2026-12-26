@@ -14,7 +14,8 @@ import {
     validateReplayFile,
     validateReplayFileMeta,
 } from '../../src/services/replayUploadValidator';
-import { saveReplayToDb } from '../../src/services/replayStorageService';
+import { mapRecordToReplay, saveReplayToDb } from '../../src/services/replayStorageService';
+import { normalizeHexColor } from '../../src/services/sc2Formatters';
 
 function makeValidReplayHeader(size = 64) {
     const bytes = new Uint8Array(size);
@@ -151,5 +152,31 @@ describe('Replay Upload Hardening', () => {
         // Truncated copy (missing tail of MPQ tables) must be rejected
         const truncated = bytes.subarray(0, bytes.byteLength - 64);
         expect(validateReplayBuffer(truncated, file.name).ok).toBe(false);
+    });
+
+    it('rejects non-hex CSS strings in normalizeHexColor', () => {
+        expect(normalizeHexColor('AABBCC')).toBe('#AABBCC');
+        expect(normalizeHexColor('#1a2b3c')).toBe('#1a2b3c');
+        expect(normalizeHexColor('url(https://evil.test/x)')).toBeNull();
+        expect(normalizeHexColor('red; background: url(x)')).toBeNull();
+    });
+
+    it('builds shared replay downloadUrl when hasReplayFile is true', () => {
+        const shared = mapRecordToReplay(
+            {
+                id: 'rec_shared_1',
+                replayKey: 'key_1',
+                filename: 'match.SC2Replay',
+                replayFile: '',
+                hasReplayFile: true,
+                isShared: true,
+                canDelete: false,
+                parsedData: { mapName: 'Old Sun Temple LE', players: [{ name: 'MLT', color: 'AABBCC' }] },
+            },
+            'ftok_123'
+        );
+        expect(shared.downloadUrl).toBe('/api/replays/rec_shared_1/download?token=ftok_123');
+        expect(shared.isShared).toBe(true);
+        expect(shared.canDelete).toBe(false);
     });
 });

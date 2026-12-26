@@ -34,18 +34,23 @@ export function mapRecordToReplay(record, fileToken = '') {
     const dateIso = base.date || record?.replayDate || record?.created || new Date().toISOString();
     const isShared = Boolean(record?.isShared);
     const canDelete = record?.canDelete !== undefined ? Boolean(record.canDelete) : !isShared;
-    const downloadUrl =
-        !isShared && record?.replayFile && typeof pb.files?.getURL === 'function'
-            ? pb.files.getURL(
-                  {
-                      collectionId: record.collectionId || 'replays',
-                      collectionName: record.collectionName || 'replays',
-                      ...record,
-                  },
-                  record.replayFile,
-                  fileToken ? { token: fileToken } : undefined
-              )
-            : null;
+    const hasSharedFile = isShared && Boolean(record?.hasReplayFile || record?.replayFile) && Boolean(record?.id);
+    let downloadUrl = null;
+    if (hasSharedFile) {
+        downloadUrl = `/api/replays/${encodeURIComponent(record.id)}/download${
+            fileToken ? `?token=${encodeURIComponent(fileToken)}` : ''
+        }`;
+    } else if (!isShared && record?.replayFile && typeof pb.files?.getURL === 'function') {
+        downloadUrl = pb.files.getURL(
+            {
+                collectionId: record.collectionId || 'replays',
+                collectionName: record.collectionName || 'replays',
+                ...record,
+            },
+            record.replayFile,
+            fileToken ? { token: fileToken } : undefined
+        );
+    }
 
     return {
         ...base,

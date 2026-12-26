@@ -24,7 +24,7 @@ function getRateBucket(bucketName) {
             const key = `auth_rate_${bucketName}`;
             let bucket = store.get(key);
             if (!bucket || typeof bucket !== "object") {
-                bucket = {};
+                bucket = Object.create(null);
                 store.set(key, bucket);
             }
             return { type: "obj", data: bucket };
@@ -45,7 +45,8 @@ function isAuthRateLimited(bucketName, ip, maxAttempts, windowMs = AUTH_RATE_WIN
     const bucket = getRateBucket(bucketName);
 
     if (bucket.type === "obj") {
-        const recent = (Array.isArray(bucket.data[ip]) ? bucket.data[ip] : []).filter((ts) => ts > cutoff);
+        const existing = Object.prototype.hasOwnProperty.call(bucket.data, ip) ? bucket.data[ip] : null;
+        const recent = (Array.isArray(existing) ? existing : []).filter((ts) => ts > cutoff);
         if (recent.length >= maxAttempts) {
             bucket.data[ip] = recent;
             return true;
