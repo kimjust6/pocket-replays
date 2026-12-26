@@ -216,7 +216,7 @@ async function hydrateTimelineIfMissing() {
             eventCounts: reparsed.eventCounts,
         };
         replayStore.updateReplay(merged);
-        if (current.dbId && authStore.isAuthenticated) {
+        if (current.dbId && authStore.isAuthenticated && current.canDelete !== false) {
             updateReplayParsedData(current.dbId, merged).catch(() => {});
         }
     } catch (_) {
@@ -309,9 +309,36 @@ onMounted(() => {
             </router-link>
         </div>
 
-        <div v-if="loading" class="glass-surface rounded-xl border border-base-content/15 p-10 text-center">
-            <span class="loading loading-spinner loading-md text-info"></span>
-            <p class="mt-3 text-sm text-base-content/70">Loading replay telemetry…</p>
+        <div v-if="loading" class="space-y-4" aria-busy="true" aria-label="Loading replay telemetry">
+            <section class="glass-surface rounded-xl border border-base-content/15 p-5 sm:p-6 space-y-4">
+                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                    <div class="space-y-2">
+                        <div class="skeleton h-3 w-24"></div>
+                        <div class="skeleton h-8 w-56"></div>
+                        <div class="skeleton h-3 w-44"></div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <div class="skeleton h-9 w-36 rounded-lg"></div>
+                        <div class="skeleton h-9 w-36 rounded-lg"></div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <div class="skeleton h-8 w-28"></div>
+                        <div class="skeleton h-8 w-24"></div>
+                    </div>
+                </div>
+            </section>
+            <section class="glass-surface rounded-lg border border-base-content/15 p-4 space-y-3">
+                <div class="skeleton h-5 w-40"></div>
+                <div class="skeleton h-56 w-full"></div>
+            </section>
+            <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div v-for="n in 2" :key="'player-sk-' + n" class="glass-surface rounded-lg border border-base-content/15 p-4 space-y-3">
+                    <div class="skeleton h-5 w-36"></div>
+                    <div class="grid grid-cols-3 gap-3">
+                        <div v-for="m in 6" :key="m" class="skeleton h-10 w-full"></div>
+                    </div>
+                </div>
+            </section>
         </div>
 
         <div v-else-if="errorMessage" role="alert" class="alert alert-error">
@@ -398,7 +425,7 @@ onMounted(() => {
                             Download
                         </a>
                         <button
-                            v-if="replay.dbId && authStore.isAuthenticated"
+                            v-if="replay.dbId && authStore.isAuthenticated && replay.canDelete !== false"
                             type="button"
                             class="btn btn-error btn-outline btn-sm"
                             :disabled="deleting"
@@ -462,9 +489,8 @@ onMounted(() => {
                         </div>
                     </div>
 
-                    <div v-if="hydratingTimeline && !hasTimelineData" class="py-8 flex items-center justify-center gap-2 text-sm text-base-content/60">
-                        <span class="loading loading-spinner loading-sm text-info"></span>
-                        <span>Hydrating match timeline…</span>
+                    <div v-if="hydratingTimeline && !hasTimelineData" class="py-2 space-y-2" aria-busy="true" aria-label="Loading match timeline">
+                        <div class="skeleton h-56 w-full"></div>
                     </div>
                     <div v-else-if="!hasTimelineData" class="py-8 text-center text-sm text-base-content/60">
                         No timeline telemetry available for this replay.

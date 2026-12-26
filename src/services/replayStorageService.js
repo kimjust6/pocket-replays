@@ -32,9 +32,19 @@ export function mapRecordToReplay(record, fileToken = '') {
 
     const base = parsed && typeof parsed === 'object' ? parsed : {};
     const dateIso = base.date || record?.replayDate || record?.created || new Date().toISOString();
+    const isShared = Boolean(record?.isShared);
+    const canDelete = record?.canDelete !== undefined ? Boolean(record.canDelete) : !isShared;
     const downloadUrl =
-        record?.replayFile && typeof pb.files?.getURL === 'function'
-            ? pb.files.getURL(record, record.replayFile, fileToken ? { token: fileToken } : undefined)
+        !isShared && record?.replayFile && typeof pb.files?.getURL === 'function'
+            ? pb.files.getURL(
+                  {
+                      collectionId: record.collectionId || 'replays',
+                      collectionName: record.collectionName || 'replays',
+                      ...record,
+                  },
+                  record.replayFile,
+                  fileToken ? { token: fileToken } : undefined
+              )
             : null;
 
     return {
@@ -45,6 +55,8 @@ export function mapRecordToReplay(record, fileToken = '') {
         hash: record?.hash || base.hash || '',
         replayFile: record?.replayFile || null,
         downloadUrl,
+        isShared,
+        canDelete,
         filename: base.filename || record?.filename || 'replay.SC2Replay',
         mapName: base.mapName || record?.mapName || 'Unknown Map',
         expansion: base.expansion || record?.expansion || 'LotV',
@@ -77,6 +89,26 @@ export async function getProtectedFileToken() {
 }
 
 export async function fetchUserReplays() {
+    const token = pb.authStore?.token || '';
+    if (typeof fetch === 'function' && token) {
+        try {
+            const [res, fileToken] = await Promise.all([
+                fetch('/api/replays/library', {
+                    headers: { Authorization: `Bearer ${token}` },
+                }),
+                getProtectedFileToken(),
+            ]);
+            if (res.ok) {
+                const body = await res.json().catch(() => null);
+                if (Array.isArray(body?.items)) {
+                    return body.items.map((record) => mapRecordToReplay(record, fileToken));
+                }
+            }
+        } catch (_) {
+            // Fall back to direct collection query if custom route is unavailable
+        }
+    }
+
     const [records, fileToken] = await Promise.all([
         pb.collection('replays').getFullList({
             sort: 'replayDate,created',

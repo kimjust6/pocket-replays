@@ -80,7 +80,7 @@ const FEATURES = [
                     <h2 class="text-sm font-bold text-base-content">Recent Games</h2>
                     <p class="text-xs text-base-content/60">Click any match to inspect timelines, build orders, and hero units</p>
                 </div>
-                <span v-if="loading" class="loading loading-spinner loading-xs text-info"></span>
+                <div v-if="loading" class="skeleton h-3 w-20"></div>
             </div>
 
             <div class="overflow-x-auto">
@@ -96,9 +96,19 @@ const FEATURES = [
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-if="replays.length === 0">
+                        <template v-if="loading && replays.length === 0">
+                            <tr v-for="n in 3" :key="'sk-' + n">
+                                <td><div class="skeleton h-4 w-32"></div></td>
+                                <td><div class="skeleton h-4 w-48"></div></td>
+                                <td><div class="skeleton h-4 w-24"></div></td>
+                                <td><div class="skeleton h-4 w-12"></div></td>
+                                <td><div class="skeleton h-4 w-16"></div></td>
+                                <td><div class="skeleton h-6 w-20 ml-auto"></div></td>
+                            </tr>
+                        </template>
+                        <tr v-else-if="replays.length === 0">
                             <td colspan="6" class="text-center text-base-content/55 py-6">
-                                {{ loading ? 'Loading recent games…' : 'No recent games available.' }}
+                                No recent games available.
                             </td>
                         </tr>
                         <tr v-for="r in replays" :key="r.id" class="hover:bg-base-content/5">

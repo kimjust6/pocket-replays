@@ -55,6 +55,9 @@
             <div class="form-control">
                 <label class="label py-1" for="auth-password">
                     <span class="label-text text-xs font-medium">Password</span>
+                    <% if (!isRegister) { %>
+                        <a href="/login?reset=1" class="label-text-alt link link-info text-xs">Forgot password?</a>
+                    <% } %>
                 </label>
                 <input
                     id="auth-password"

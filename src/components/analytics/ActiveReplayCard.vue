@@ -39,7 +39,7 @@ const emit = defineEmits(['update:selectedReplayId', 'inspect']);
                         <th>Workers Killed</th>
                         <th>Units Produced</th>
                         <th>Units Killed</th>
-                        <th>Replay Link</th>
+                        <th>Links</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -48,7 +48,7 @@ const emit = defineEmits(['update:selectedReplayId', 'inspect']);
                             No replays loaded. Drop a .SC2Replay file to begin.
                         </td>
                     </tr>
-                    <tr v-for="p in activeReplay?.players || []" :key="p.pid" class="hover:bg-base-content/5">
+                    <tr v-for="(p, idx) in activeReplay?.players || []" :key="p.pid ?? idx" class="hover:bg-base-content/5">
                         <td class="font-medium">
                             <div class="flex items-center gap-2">
                                 <span
@@ -73,12 +73,23 @@ const emit = defineEmits(['update:selectedReplayId', 'inspect']);
                         <td class="tabular-nums">{{ p.unitsProduced }}</td>
                         <td class="tabular-nums">{{ p.unitsKilled }}</td>
                         <td>
-                            <router-link
-                                :to="{ name: 'replay-detail', params: { id: activeReplay.id } }"
-                                class="btn btn-ghost btn-xs text-info no-underline hover:bg-info/15"
-                            >
-                                Replay Link &rarr;
-                            </router-link>
+                            <div class="flex flex-wrap items-center gap-1">
+                                <router-link
+                                    v-if="idx === 0"
+                                    :to="{ name: 'replay-detail', params: { id: activeReplay.id } }"
+                                    class="btn btn-ghost btn-xs text-info no-underline hover:bg-info/15"
+                                >
+                                    Replay Stats &rarr;
+                                </router-link>
+                                <a
+                                    v-if="(idx === 1 || (activeReplay?.players || []).length === 1) && activeReplay.downloadUrl"
+                                    :href="activeReplay.downloadUrl"
+                                    :download="activeReplay.filename"
+                                    class="btn btn-ghost btn-xs no-underline hover:bg-base-content/10"
+                                >
+                                    Download Replay
+                                </a>
+                            </div>
                         </td>
                     </tr>
                 </tbody>

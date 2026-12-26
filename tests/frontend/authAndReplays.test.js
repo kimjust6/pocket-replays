@@ -452,4 +452,50 @@ describe('Auth Store, AuthView, and Replay DB Storage', () => {
         );
         expect(wrapper.text()).toContain('Saved display preferences.');
     });
+
+    it('fetches shared cross-account replays from /api/replays/library and marks them non-deletable', async () => {
+        const { fetchUserReplays } = await import('../../src/services/replayStorageService');
+        pb.authStore.token = 'jwt_user_1';
+        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                items: [
+                    {
+                        id: 'rep_own',
+                        replayKey: 'k1',
+                        replayFile: 'own.SC2Replay',
+                        isShared: false,
+                        canDelete: true,
+                        parsedData: { mapName: 'Old Sun Temple LE', players: [{ name: 'MLT', toonHandle: '1-S2-1-20439053' }] },
+                    },
+                    {
+                        id: 'rep_shared',
+                        replayKey: 'k2',
+                        replayFile: '',
+                        isShared: true,
+                        canDelete: false,
+                        parsedData: { mapName: 'Fear and Faith LE', players: [{ name: 'MLT', toonHandle: '1-S2-1-20439053' }] },
+                    },
+                ],
+            }),
+        });
+
+        const list = await fetchUserReplays();
+        expect(fetchSpy).toHaveBeenCalledWith(
+            '/api/replays/library',
+            expect.objectContaining({
+                headers: { Authorization: 'Bearer jwt_user_1' },
+            })
+        );
+        expect(list).toHaveLength(2);
+        expect(list[0].isShared).toBe(false);
+        expect(list[0].canDelete).toBe(true);
+        expect(list[1].isShared).toBe(true);
+        expect(list[1].canDelete).toBe(false);
+        expect(list[1].downloadUrl).toBeNull();
+
+        fetchSpy.mockRestore();
+        delete pb.authStore.token;
+    });
 });

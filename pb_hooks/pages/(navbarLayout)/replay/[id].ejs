@@ -1,11 +1,12 @@
 <script server>
-    const { setMetaFields } = require(`${__hooks}/pages/utils/seo.js`)
+    const { setMetaFields, setOrUpdateMeta } = require(`${__hooks}/pages/utils/seo.js`)
     const { SITE_NAME, SITE_DESCRIPTION } = require(`${__hooks}/pages/utils/constants.js`)
     const replayId = params?.id ? String(params.id) : ''
     const pageTitle = `Replay Details | ${SITE_NAME}`
     if (data?.metadata) {
         setMetaFields(data.metadata, ['title', 'og:title', 'twitter:title'], pageTitle)
         setMetaFields(data.metadata, ['description', 'og:description', 'twitter:description'], SITE_DESCRIPTION)
+        setOrUpdateMeta(data.metadata, 'robots', 'noindex, nofollow')
     }
     data.initialRouteData = {
         type: 'replay-detail',
@@ -14,9 +15,15 @@
     }
 </script>
 
-<div class="mx-auto max-w-6xl px-4 py-10 text-center">
-    <h1 class="text-3xl font-bold tracking-tight text-base-content">
-        Replay <span class="text-accent">Overview</span>
-    </h1>
-    <p class="mt-3 text-base-content/75">Loading match telemetry and build orders…</p>
+<div class="mx-auto max-w-7xl px-4 py-6 space-y-4">
+    <div class="glass-surface rounded-xl border border-base-content/15 p-6 space-y-3">
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-base-content">
+            Replay <span class="text-accent">Overview</span>
+        </h1>
+        <div class="skeleton h-4 w-48"></div>
+    </div>
+    <div class="glass-surface rounded-lg border border-base-content/15 p-4 space-y-3">
+        <div class="skeleton h-5 w-40"></div>
+        <div class="skeleton h-56 w-full"></div>
+    </div>
 </div>

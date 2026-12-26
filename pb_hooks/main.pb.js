@@ -339,6 +339,116 @@ onRecordUpdateRequest((e) => {
     return e.next();
 }, "replays");
 
+// Prune duplicate replay records (scoped to authenticated user, or all users for superuser)
+routerAdd("POST", "/api/replays/prune-duplicates", (e) => {
+    try {
+        e.response.header().set("Cache-Control", "no-store");
+    } catch (_) {}
+
+    const authRecord = e.auth;
+    if (!authRecord || !authRecord.id) {
+        return e.json(401, { message: "Authentication required." });
+    }
+
+    const {
+        findDuplicateReplayRecords,
+        computeMissingReplayHashes,
+    } = require(`${__hooks}/pages/utils/replayValidation.js`);
+
+    let reqInfo = null;
+    try {
+        reqInfo = typeof e.requestInfo === "function" ? e.requestInfo() : null;
+    } catch (_) {}
+
+    const dryRunRaw = reqInfo?.query?.dryRun ?? reqInfo?.body?.dryRun;
+    const dryRun = dryRunRaw === true || String(dryRunRaw || "").toLowerCase() === "true" || dryRunRaw === "1";
+    const isSuperuser = typeof authRecord.isSuperuser === "function" && authRecord.isSuperuser();
+    const targetUserId = isSuperuser ? String(reqInfo?.query?.userId || reqInfo?.body?.userId || "").trim() : String(authRecord.id);
+
+    let records = [];
+    try {
+        if (targetUserId) {
+            records = $app.findRecordsByFilter("replays", "user = {:user}", "created,id", 0, 0, {
+                user: targetUserId,
+            }) || [];
+        } else {
+            records = $app.findAllRecords("replays") || [];
+        }
+    } catch (err) {
+        $app.logger().error("Failed to query replays for duplicate pruning", "error", err);
+        return e.json(500, { message: "Failed to query replays." });
+    }
+
+    // Populate missing hashes in-memory first so duplicates are detected accurately
+    const hashedRecords = computeMissingReplayHashes(records);
+    const duplicates = findDuplicateReplayRecords(records);
+    const dupSet = new Set(duplicates);
+    const deletedIds = [];
+    let hashedCount = 0;
+
+    if (!dryRun) {
+        for (const dup of duplicates) {
+            try {
+                const dupId = String(typeof dup.get === "function" ? dup.get("id") : dup.id || "");
+                $app.delete(dup);
+                if (dupId) deletedIds.push(dupId);
+            } catch (err) {
+                $app.logger().warn("Failed to delete duplicate replay", "error", err);
+            }
+        }
+        for (const rec of hashedRecords) {
+            if (dupSet.has(rec)) continue;
+            try {
+                $app.save(rec);
+                hashedCount += 1;
+            } catch (err) {
+                $app.logger().warn("Failed to save recalculated replay hash", "error", err);
+            }
+        }
+    } else {
+        for (const dup of duplicates) {
+            const dupId = String(typeof dup.get === "function" ? dup.get("id") : dup.id || "");
+            if (dupId) deletedIds.push(dupId);
+        }
+        hashedCount = hashedRecords.filter((rec) => !dupSet.has(rec)).length;
+    }
+
+    return e.json(200, {
+        ok: true,
+        dryRun,
+        scanned: records.length,
+        hashedCount,
+        duplicateCount: duplicates.length,
+        deletedCount: dryRun ? 0 : deletedIds.length,
+        deletedIds,
+    });
+});
+
+// Fetch authenticated user's replays plus replays uploaded by other accounts that include the user
+routerAdd("GET", "/api/replays/library", (e) => {
+    try {
+        e.response.header().set("Cache-Control", "no-store");
+    } catch (_) {}
+
+    const authRecord = e.auth;
+    if (!authRecord || !authRecord.id) {
+        return e.json(401, { message: "Authentication required." });
+    }
+
+    const { collectUserLibraryReplays } = require(`${__hooks}/pages/utils/replayValidation.js`);
+
+    let allRecords = [];
+    try {
+        allRecords = $app.findAllRecords("replays") || [];
+    } catch (err) {
+        $app.logger().error("Failed to load replay library", "error", err);
+        return e.json(500, { message: "Failed to load replay library." });
+    }
+
+    const items = collectUserLibraryReplays(authRecord, allRecords);
+    return e.json(200, { items });
+});
+
 // Rate-limit password sign-in and verify Cloudflare Turnstile when configured
 onRecordAuthWithPasswordRequest((e) => {
     const {

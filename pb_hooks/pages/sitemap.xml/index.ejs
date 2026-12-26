@@ -1,5 +1,5 @@
 <script server>
-    const { getBaseUrl } = require(`${__hooks}/pages/utils/format.js`);
+    const { getBaseUrl, escapeXml } = require(`${__hooks}/pages/utils/format.js`);
     const { STATIC_PAGES } = require(`${__hooks}/pages/utils/constants.js`);
     const baseUrl = getBaseUrl();
 
@@ -18,7 +18,7 @@
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
         ...urls.map(
-            (u) => `  <url>\n    <loc>${u.loc}</loc>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`
+            (u) => `  <url>\n    <loc>${escapeXml(u.loc)}</loc>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`
         ),
         '</urlset>',
     ].join('\n');

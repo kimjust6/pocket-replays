@@ -228,7 +228,7 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
     }
 
     async function removeReplay(replay) {
-        if (!replay?.dbId || !authStore.isAuthenticated) return false;
+        if (!replay?.dbId || !authStore.isAuthenticated || replay.canDelete === false) return false;
         deletingId.value = replay.dbId;
         errorMessage.value = '';
         try {

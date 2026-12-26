@@ -536,10 +536,26 @@ onMounted(() => {
             </div>
         </div>
 
-        <div v-if="loading" class="flex items-center gap-2 text-sm text-base-content/70 py-2">
-            <span class="loading loading-spinner loading-sm text-info"></span>
-            <span>{{ authStore.isAuthenticated ? 'Syncing replays…' : 'Parsing replays…' }}</span>
+        <div v-if="loading && replays.length === 0" class="space-y-4" aria-busy="true" aria-label="Loading analytics">
+            <div class="glass-surface rounded-lg border border-base-content/15 p-4 space-y-3">
+                <div class="skeleton h-5 w-48"></div>
+                <div class="skeleton h-10 w-full"></div>
+                <div class="skeleton h-10 w-full"></div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+                <div v-for="n in 6" :key="'kpi-sk-' + n" class="glass-surface rounded-lg border border-base-content/15 p-3 space-y-2">
+                    <div class="skeleton h-3 w-20"></div>
+                    <div class="skeleton h-6 w-14"></div>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div v-for="n in 3" :key="'chart-sk-' + n" class="glass-surface rounded-lg border border-base-content/15 p-4 space-y-3">
+                    <div class="skeleton h-4 w-32"></div>
+                    <div class="skeleton h-44 w-full"></div>
+                </div>
+            </div>
         </div>
+        <div v-else-if="loading" class="skeleton h-2 w-full rounded-full"></div>
 
         <div v-if="backgroundQueueCount > 0" role="status" class="flex items-center gap-2 text-xs text-info py-1">
             <span class="loading loading-spinner loading-xs"></span>
@@ -949,7 +965,7 @@ onMounted(() => {
         <!-- Replay Detail / Build Order & Stats Modal -->
         <ReplayInspectorModal
             :replay="inspectedReplay"
-            :can-delete="authStore.isAuthenticated"
+            :can-delete="authStore.isAuthenticated && inspectedReplay?.canDelete !== false"
             :deleting="!!inspectedReplay && deletingId === inspectedReplay.dbId"
             @close="inspectedReplay = null"
             @delete="handleDeleteReplay"

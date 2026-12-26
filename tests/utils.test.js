@@ -332,7 +332,11 @@ describe("collection & zendesk helpers", () => {
             __hooks: hooksDir,
             require,
             routerUse: registerHook("routerUse"),
-            routerAdd: (_m, p, handler) => captured.push({ name: `routerAdd:${p}`, src: handler.toString() }),
+            routerAdd: (_m, p, handler) => {
+                const key = `${_m} ${p}`;
+                assert.ok(!captured.some((c) => c.name === `routerAdd:${key}`), `Duplicate route registration: ${key}`);
+                captured.push({ name: `routerAdd:${key}`, src: handler.toString() });
+            },
             onRecordAfterCreateSuccess: registerHook("onRecordAfterCreateSuccess"),
             cronAdd: (_n, _c, handler) => captured.push({ name: `cronAdd:${_n}`, src: handler.toString() }),
             onBootstrap: registerHook("onBootstrap"),
@@ -434,6 +438,245 @@ describe("collection & zendesk helpers", () => {
                 },
             })
         );
+    });
+
+    it("identifies and prunes duplicate replays per user while keeping canonical records", () => {
+        const { findDuplicateReplayRecords } = require("../pb_hooks/pages/utils/replayValidation.js");
+        const makeRec = (id, user, { hash = "", replayKey = "", replayFile = "", created = "2026-01-01" } = {}) => ({
+            id,
+            get: (k) => ({ id, user, hash, replayKey, replayFile, created })[k] || "",
+        });
+
+        const records = [
+            // User A: older record without hash, newer record with hash + same replayKey -> keep newer with hash
+            makeRec("r1", "uA", { hash: "", replayKey: "map-1-key", created: "2026-01-01" }),
+            makeRec("r2", "uA", { hash: "abcd1234abcd1234", replayKey: "map-1-key", replayFile: "a.SC2Replay", created: "2026-01-02" }),
+            // User A: duplicate by hash with different replayKey
+            makeRec("r3", "uA", { hash: "abcd1234abcd1234", replayKey: "other-key", created: "2026-01-03" }),
+            // User B: same hash as User A, must NOT be treated as duplicate across users
+            makeRec("r4", "uB", { hash: "abcd1234abcd1234", replayKey: "map-1-key", created: "2026-01-01" }),
+        ];
+
+        const dups = findDuplicateReplayRecords(records);
+        assert.deepEqual(
+            dups.map((d) => d.id),
+            ["r3", "r1"]
+        );
+
+        // Verify POST /api/replays/prune-duplicates handler in isolated JSVM scope
+        const fs = require("node:fs");
+        const path = require("node:path");
+        const vm = require("node:vm");
+        const hooksDir = path.resolve(process.cwd(), "pb_hooks");
+        const source = fs.readFileSync(path.join(hooksDir, "main.pb.js"), "utf8");
+        const routes = {};
+        const noop = () => {};
+        vm.runInNewContext(source, {
+            __hooks: hooksDir,
+            require,
+            routerUse: noop,
+            routerAdd: (method, p, handler) => {
+                routes[`${method} ${p}`] = handler.toString();
+            },
+            onRecordAfterCreateSuccess: noop,
+            cronAdd: noop,
+            onBootstrap: noop,
+            onRecordCreateRequest: noop,
+            onRecordUpdateRequest: noop,
+            onRecordAuthWithPasswordRequest: noop,
+            onRecordRequestPasswordResetRequest: noop,
+            onRecordConfirmPasswordResetRequest: noop,
+        });
+
+        const deleted = [];
+        const saved = [];
+        const pruneFn = vm.runInNewContext(`(${routes["POST /api/replays/prune-duplicates"]})`, {
+            __hooks: hooksDir,
+            require,
+            $app: {
+                findRecordsByFilter: (_col, _filter, _sort, _limit, _offset, params) =>
+                    records.filter((r) => r.get("user") === params.user),
+                findAllRecords: () => records,
+                delete: (rec) => deleted.push(rec.id),
+                save: (rec) => saved.push(rec.id),
+                logger: () => ({ error: noop, warn: noop }),
+            },
+        });
+
+        const makeReq = (auth, query = {}) => {
+            let status = 0;
+            let body = null;
+            pruneFn({
+                auth,
+                requestInfo: () => ({ query, body: {} }),
+                response: { header: () => ({ set: noop }) },
+                json: (s, b) => {
+                    status = s;
+                    body = b;
+                },
+            });
+            return { status, body };
+        };
+
+        assert.equal(makeReq(null).status, 401);
+
+        const dryRes = makeReq({ id: "uA", isSuperuser: () => false }, { dryRun: "true" });
+        assert.equal(dryRes.status, 200);
+        assert.deepEqual(JSON.parse(JSON.stringify(dryRes.body)), {
+            ok: true,
+            dryRun: true,
+            scanned: 3,
+            hashedCount: 0,
+            duplicateCount: 2,
+            deletedCount: 0,
+            deletedIds: ["r3", "r1"],
+        });
+        assert.equal(deleted.length, 0);
+
+        const liveRes = makeReq({ id: "uA", isSuperuser: () => false });
+        assert.equal(liveRes.status, 200);
+        assert.deepEqual(JSON.parse(JSON.stringify(liveRes.body)), {
+            ok: true,
+            dryRun: false,
+            scanned: 3,
+            hashedCount: 0,
+            duplicateCount: 2,
+            deletedCount: 2,
+            deletedIds: ["r3", "r1"],
+        });
+        assert.deepEqual(deleted, ["r3", "r1"]);
+    });
+
+    it("computes SHA-256 hashes for unhashed replay records before deduplicating", () => {
+        const crypto = require("node:crypto");
+        const {
+            sha256Hex,
+            computeMissingReplayHashes,
+            findDuplicateReplayRecords,
+        } = require("../pb_hooks/pages/utils/replayValidation.js");
+
+        const sampleBytes = Uint8Array.from([0x4d, 0x50, 0x51, 0x1b, 1, 2, 3, 4, 255]);
+        const expectedSha = crypto.createHash("sha256").update(sampleBytes).digest("hex");
+        assert.equal(sha256Hex(sampleBytes), expectedSha);
+
+        const makeRec = (id, hash, created) => {
+            const state = {
+                id,
+                user: "u1",
+                hash,
+                replayKey: `key_${id}`,
+                replayFile: `${id}.SC2Replay`,
+                created,
+                parsedData: JSON.stringify({ mapName: "Old Sun Temple LE", players: [{ name: "MLT" }] }),
+            };
+            return {
+                id,
+                get: (k) => state[k] ?? "",
+                set: (k, v) => {
+                    state[k] = v;
+                },
+            };
+        };
+
+        const r1 = makeRec("a", "", "2026-01-01");
+        const r2 = makeRec("b", "", "2026-01-02");
+        const hashed = computeMissingReplayHashes([r1, r2], {
+            readFileBytes: () => sampleBytes,
+        });
+
+        assert.equal(hashed.length, 2);
+        assert.equal(r1.get("hash"), expectedSha);
+        assert.equal(JSON.parse(r1.get("parsedData")).hash, expectedSha);
+
+        const dups = findDuplicateReplayRecords([r1, r2]);
+        assert.deepEqual(
+            dups.map((d) => d.id),
+            ["b"]
+        );
+    });
+
+    it("collects own replays plus cross-account replays matching user Battle.net IDs without duplicates", () => {
+        const { collectUserLibraryReplays } = require("../pb_hooks/pages/utils/replayValidation.js");
+        const makeRec = ({ id, user, hash = "", replayKey = "", replayFile = "", replayDate = "2026-01-01", players = [] }) => ({
+            id,
+            getString: (k) => (k === "parsedData" ? JSON.stringify({ mapName: "Old Sun Temple LE", players }) : ""),
+            get: (k) =>
+                ({
+                    id,
+                    user,
+                    hash,
+                    replayKey,
+                    replayFile,
+                    replayDate,
+                    created: replayDate,
+                    mapName: "Old Sun Temple LE",
+                    parsedData: JSON.stringify({ mapName: "Old Sun Temple LE", players }),
+                })[k] ?? "",
+        });
+
+        const authUser = {
+            id: "u1",
+            get: (k) =>
+                k === "id"
+                    ? "u1"
+                    : k === "accountPreferences"
+                      ? JSON.stringify({ confirmed: ["1-S2-1-20439053"], rejected: [] })
+                      : "",
+        };
+
+        const allRecords = [
+            makeRec({
+                id: "own_1",
+                user: "u1",
+                hash: "h_own",
+                replayKey: "k_own",
+                replayFile: "own.SC2Replay",
+                replayDate: "2026-01-01",
+                players: [{ name: "MLT", toonHandle: "1-S2-1-20439053" }, { name: "Opp1", toonHandle: "1-S2-1-999" }],
+            }),
+            // Duplicate of own_1 uploaded by another user -> must be skipped
+            makeRec({
+                id: "other_dup",
+                user: "u2",
+                hash: "h_own",
+                replayKey: "k_own",
+                replayFile: "other.SC2Replay",
+                replayDate: "2026-01-01",
+                players: [{ name: "MLT", toonHandle: "1-S2-1-20439053" }, { name: "Opp1", toonHandle: "1-S2-1-999" }],
+            }),
+            // Shared replay uploaded by u2 that includes u1's Battle.net ID -> must be included with isShared=true, canDelete=false
+            makeRec({
+                id: "other_shared",
+                user: "u2",
+                hash: "h_shared",
+                replayKey: "k_shared",
+                replayFile: "shared.SC2Replay",
+                replayDate: "2026-01-02",
+                players: [{ name: "MLT", toonHandle: "1-S2-1-20439053" }, { name: "Seram", toonHandle: "1-S2-1-4630621" }],
+            }),
+            // Unrelated replay by u3 -> must NOT be included
+            makeRec({
+                id: "other_unrelated",
+                user: "u3",
+                hash: "h_other",
+                replayKey: "k_other",
+                replayFile: "unrelated.SC2Replay",
+                replayDate: "2026-01-03",
+                players: [{ name: "Serral", toonHandle: "2-S2-1-111" }, { name: "Maru", toonHandle: "3-S2-1-222" }],
+            }),
+        ];
+
+        const items = collectUserLibraryReplays(authUser, allRecords);
+        assert.equal(items.length, 2);
+        assert.equal(items[0].id, "own_1");
+        assert.equal(items[0].isShared, false);
+        assert.equal(items[0].canDelete, true);
+        assert.equal(items[0].replayFile, "own.SC2Replay");
+
+        assert.equal(items[1].id, "other_shared");
+        assert.equal(items[1].isShared, true);
+        assert.equal(items[1].canDelete, false);
+        assert.equal(items[1].replayFile, "");
     });
 
     it("includes Vite dev origin in Content-Security-Policy worker-src when VITE_DEV is true", () => {
