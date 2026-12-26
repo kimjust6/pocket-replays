@@ -107,72 +107,88 @@ export function mapRecordToReplay(record, fileToken = '') {
     }
 }
 
-export async function getProtectedFileToken() {
-    if (typeof pb.files?.getToken !== 'function' || !pb.authStore?.isValid) {
+export async function getProtectedFileToken({ pbClient = pb } = {}) {
+    if (
+        typeof pbClient.files?.getToken !== 'function' ||
+        !pbClient.authStore?.isValid
+    ) {
         return ''
     }
     try {
-        return (await pb.files.getToken()) || ''
+        return (await pbClient.files.getToken()) || ''
     } catch (_) {
         return ''
     }
 }
 
-export async function fetchUserReplays({ summary = true } = {}) {
-    const token = pb.authStore?.token || ''
-    if (typeof fetch === 'function' && token) {
-        try {
-            const url = summary
-                ? '/api/replays/library?summary=1'
-                : '/api/replays/library'
-            const [res, fileToken] = await Promise.all([
-                fetch(url, {
-                    headers: { Authorization: `Bearer ${token}` },
-                }),
-                getProtectedFileToken(),
-            ])
-            if (res.ok) {
-                const body = await res.json().catch(() => null)
-                if (Array.isArray(body?.items)) {
-                    return body.items.map((record) =>
-                        mapRecordToReplay(record, fileToken)
-                    )
-                }
-            }
-        } catch (_) {
-            // Fall back to direct collection query if custom route is unavailable
+async function fetchReplayApiWithFileToken(url, { pbClient, fetchFn }) {
+    const token = pbClient.authStore?.token || ''
+    if (typeof fetchFn !== 'function' || !token) return null
+    const [res, fileToken] = await Promise.all([
+        fetchFn(url, {
+            headers: { Authorization: `Bearer ${token}` },
+        }),
+        getProtectedFileToken({ pbClient }),
+    ])
+    if (!res.ok) return null
+    const body = await res.json().catch(() => null)
+    return body ? { body, fileToken } : null
+}
+
+export async function fetchUserReplays({
+    summary = true,
+    pbClient = pb,
+    fetchFn = typeof fetch === 'function' ? fetch : null,
+} = {}) {
+    try {
+        const url = summary
+            ? '/api/replays/library?summary=1'
+            : '/api/replays/library'
+        const result = await fetchReplayApiWithFileToken(url, {
+            pbClient,
+            fetchFn,
+        })
+        if (result && Array.isArray(result.body?.items)) {
+            return result.body.items.map((record) =>
+                mapRecordToReplay(record, result.fileToken)
+            )
         }
+    } catch (_) {
+        // Fall back to direct collection query if custom route is unavailable
     }
 
     const [records, fileToken] = await Promise.all([
-        pb.collection('replays').getFullList({
+        pbClient.collection('replays').getFullList({
             sort: 'replayDate,created',
         }),
-        getProtectedFileToken(),
+        getProtectedFileToken({ pbClient }),
     ])
     return records.map((record) => mapRecordToReplay(record, fileToken))
 }
 
-export async function fetchReplayDetail(id) {
+export async function fetchReplayDetail(
+    id,
+    { pbClient = pb, fetchFn = typeof fetch === 'function' ? fetch : null } = {}
+) {
     const cleanId = String(id || '').trim()
-    const token = pb.authStore?.token || ''
-    if (!cleanId || typeof fetch !== 'function' || !token) return null
+    if (!cleanId) return null
     try {
-        const [res, fileToken] = await Promise.all([
-            fetch(`/api/replays/${encodeURIComponent(cleanId)}`, {
-                headers: { Authorization: `Bearer ${token}` },
-            }),
-            getProtectedFileToken(),
-        ])
-        if (!res.ok) return null
-        const body = await res.json().catch(() => null)
-        return body?.item ? mapRecordToReplay(body.item, fileToken) : null
+        const result = await fetchReplayApiWithFileToken(
+            `/api/replays/${encodeURIComponent(cleanId)}`,
+            { pbClient, fetchFn }
+        )
+        return result?.body?.item
+            ? mapRecordToReplay(result.body.item, result.fileToken)
+            : null
     } catch (_) {
         return null
     }
 }
 
-export async function findDuplicateReplay({ userId, hash, replayKey }) {
+export async function findDuplicateReplay(
+    { userId, hash, replayKey },
+    { pbClient = pb } = {}
+) {
     if (!userId || (!hash && !replayKey)) return null
 
     const escapeFilter = (val) =>
@@ -184,18 +200,15 @@ export async function findDuplicateReplay({ userId, hash, replayKey }) {
     if (replayKey) clauses.push(`replayKey = "${escapeFilter(replayKey)}"`)
     const filter = `user = "${escapeFilter(userId)}" && (${clauses.join(' || ')})`
 
-    const res = await pb.collection('replays').getList(1, 1, { filter })
+    const res = await pbClient.collection('replays').getList(1, 1, { filter })
     const existing = res?.items?.[0] || null
     return existing ? mapRecordToReplay(existing) : null
 }
 
-export async function saveReplayToDb({
-    userId,
-    file,
-    buffer = null,
-    parsed,
-    hash = '',
-}) {
+export async function saveReplayToDb(
+    { userId, file, buffer = null, parsed, hash = '' },
+    { pbClient = pb } = {}
+) {
     if (!userId) {
         throw new Error('You must be signed in to save replays.')
     }
@@ -225,11 +238,14 @@ export async function saveReplayToDb({
         throw new Error(parsedCheck.error)
     }
 
-    const existing = await findDuplicateReplay({
-        userId,
-        hash: replayHash,
-        replayKey: parsed.id,
-    })
+    const existing = await findDuplicateReplay(
+        {
+            userId,
+            hash: replayHash,
+            replayKey: parsed.id,
+        },
+        { pbClient }
+    )
     if (existing) {
         return { duplicate: true, replay: existing }
     }
@@ -253,12 +269,16 @@ export async function saveReplayToDb({
         formData.append('replayFile', file)
     }
 
-    const record = await pb.collection('replays').create(formData)
-    const fileToken = await getProtectedFileToken()
+    const record = await pbClient.collection('replays').create(formData)
+    const fileToken = await getProtectedFileToken({ pbClient })
     return { duplicate: false, replay: mapRecordToReplay(record, fileToken) }
 }
 
-export async function updateReplayParsedData(dbId, parsedData) {
+export async function updateReplayParsedData(
+    dbId,
+    parsedData,
+    { pbClient = pb } = {}
+) {
     if (!dbId || !parsedData) return null
     const cleanPayload = { ...parsedData }
     if (cleanPayload.replayKey) {
@@ -269,14 +289,14 @@ export async function updateReplayParsedData(dbId, parsedData) {
     delete cleanPayload.replayFile
     delete cleanPayload.replayKey
 
-    const record = await pb.collection('replays').update(dbId, {
+    const record = await pbClient.collection('replays').update(dbId, {
         parsedData: JSON.stringify(cleanPayload),
     })
-    const fileToken = await getProtectedFileToken()
+    const fileToken = await getProtectedFileToken({ pbClient })
     return mapRecordToReplay(record, fileToken)
 }
 
-export async function deleteReplayFromDb(dbId) {
+export async function deleteReplayFromDb(dbId, { pbClient = pb } = {}) {
     if (!dbId) return
-    await pb.collection('replays').delete(dbId)
+    await pbClient.collection('replays').delete(dbId)
 }

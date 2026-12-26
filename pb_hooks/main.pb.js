@@ -40,81 +40,6 @@ routerUse((e) => {
 // Canonical sitemap redirect
 routerAdd('GET', '/sitemap', (e) => e.redirect(301, '/sitemap.xml'))
 
-routerAdd('GET', '/api/collection-schedule', (e) => {
-    const { DISCORD_ID_JUSTIN, POCKET_ADMIN_COLLECTION_CRON_SECRET } = require(
-        `${__hooks}/pages/utils/constants.js`
-    )
-
-    const { sendDiscordMessage2, verifyConfiguredSecret } = require(
-        `${__hooks}/pages/utils/common.js`
-    )
-
-    const { fetchAndNotifyCollectionSchedule } = require(
-        `${__hooks}/pages/utils/collection.js`
-    )
-
-    try {
-        e.response.header().set('Cache-Control', 'no-store')
-    } catch (_) {}
-
-    const auth = verifyConfiguredSecret(
-        e,
-        'COLLECTION_CRON_SECRET',
-        POCKET_ADMIN_COLLECTION_CRON_SECRET,
-        ['X-Cron-Secret', 'X-Webhook-Secret']
-    )
-    if (!auth.authorized) {
-        return e.json(401, { error: 'Unauthorized' })
-    }
-
-    try {
-        let queryLocation = ''
-        try {
-            queryLocation = String(
-                e.requestInfo()?.query?.location || ''
-            ).trim()
-        } catch (_) {}
-
-        const response = fetchAndNotifyCollectionSchedule(queryLocation)
-
-        return e.json(response.statusCode, {
-            status: response.statusCode,
-            data: response.json ?? response.raw,
-        })
-    } catch (err) {
-        $app.logger().error('Failed to check collection endpoint', 'error', err)
-        sendDiscordMessage2(
-            ['Collection status: 502', err?.message ?? String(err)].join(
-                '\n\n'
-            ),
-            DISCORD_ID_JUSTIN
-        )
-
-        return e.json(502, {
-            message: 'Failed to check collection endpoint.',
-        })
-    }
-})
-
-// Weekly autonomous Toronto collection schedule check (runs every Monday at 22:00 UTC)
-cronAdd('toronto_collection_weekly', '0 22 * * 1', () => {
-    try {
-        const { fetchAndNotifyCollectionSchedule } = require(
-            `${__hooks}/pages/utils/collection.js`
-        )
-        $app.logger().info(
-            '[CRON] Running scheduled Toronto collection schedule check'
-        )
-        fetchAndNotifyCollectionSchedule()
-    } catch (err) {
-        $app.logger().error(
-            '[CRON] Failed scheduled Toronto collection check',
-            'error',
-            err
-        )
-    }
-})
-
 // Lock direct public signup on users collection and apply SQLite performance PRAGMAs
 onBootstrap((e) => {
     e.next()
@@ -248,43 +173,12 @@ routerAdd('POST', '/api/auth/register', (e) => {
 
 // Validate uploaded replay files (size, extension, MPQ structure, parsedData) and check duplicates
 onRecordCreateRequest((e) => {
-    const {
-        sanitizeReplayRecordFilename,
-        validateParsedDataPayload,
-        validateUploadedReplayFiles,
-    } = require(`${__hooks}/pages/utils/replayValidation.js`)
-
-    e.record.set(
-        'filename',
-        sanitizeReplayRecordFilename(e.record.get('filename'))
+    const { validateReplayWrite } = require(
+        `${__hooks}/pages/utils/replayValidation.js`
     )
 
     const userId = String(e.record.get('user') || '').trim()
-    const hash = String(e.record.get('hash') || '')
-        .trim()
-        .toLowerCase()
-    const replayKey = String(e.record.get('replayKey') || '').trim()
-
-    if (!replayKey) {
-        throw new BadRequestError('Replay record is missing replayKey.')
-    }
-    if (hash) {
-        if (!/^[0-9a-f]{16,128}$/.test(hash)) {
-            throw new BadRequestError('Invalid replay hash format.')
-        }
-        e.record.set('hash', hash)
-    }
-
-    const rawParsedData =
-        typeof e.record.getString === 'function'
-            ? e.record.getString('parsedData')
-            : e.record.get('parsedData')
-    validateParsedDataPayload(rawParsedData)
-    const uploadResult = validateUploadedReplayFiles(e)
-    const effectiveHash = uploadResult?.hash ? uploadResult.hash : hash
-    if (effectiveHash) {
-        e.record.set('hash', effectiveHash)
-    }
+    const { hash, replayKey } = validateReplayWrite(e, { isCreate: true })
 
     if (userId && (hash || replayKey)) {
         const lookupKeys = [
@@ -331,45 +225,10 @@ onRecordAfterUpdateSuccess((e) => {
 
 // Validate updated replay metadata/parsedData on update
 onRecordUpdateRequest((e) => {
-    const {
-        sanitizeReplayRecordFilename,
-        validateParsedDataPayload,
-        validateUploadedReplayFiles,
-    } = require(`${__hooks}/pages/utils/replayValidation.js`)
-
-    if (e.record.get('filename')) {
-        e.record.set(
-            'filename',
-            sanitizeReplayRecordFilename(e.record.get('filename'))
-        )
-    }
-
-    const hash = String(e.record.get('hash') || '')
-        .trim()
-        .toLowerCase()
-    if (hash) {
-        if (!/^[0-9a-f]{16,128}$/.test(hash)) {
-            throw new BadRequestError('Invalid replay hash format.')
-        }
-        e.record.set('hash', hash)
-    }
-
-    const rawParsedData =
-        typeof e.record.getString === 'function'
-            ? e.record.getString('parsedData')
-            : e.record.get('parsedData')
-    if (
-        rawParsedData !== undefined &&
-        rawParsedData !== null &&
-        rawParsedData !== ''
-    ) {
-        validateParsedDataPayload(rawParsedData)
-    }
-    const uploadResult = validateUploadedReplayFiles(e)
-    if (uploadResult?.hash) {
-        e.record.set('hash', uploadResult.hash)
-    }
-
+    const { validateReplayWrite } = require(
+        `${__hooks}/pages/utils/replayValidation.js`
+    )
+    validateReplayWrite(e, { isCreate: false })
     return e.next()
 }, 'replays')
 
@@ -516,182 +375,10 @@ routerAdd('GET', '/api/replays/library', (e) => {
     try {
         e.response.header().set('Cache-Control', 'no-store')
     } catch (_) {}
-
-    const authRecord = e.auth
-    if (!authRecord || !authRecord.id) {
-        return e.json(401, { message: 'Authentication required.' })
-    }
-
-    const {
-        buildUserMatchIdentifiers,
-        collectUserLibraryReplays,
-        isReplayOwnerPublic,
-    } = require(`${__hooks}/pages/utils/replayValidation.js`)
-
-    let summaryOnly = false
-    let limit = 0
-    let before = ''
-    try {
-        const q = e.requestInfo?.()?.query || {}
-        const s = String(q.summary || '').toLowerCase()
-        summaryOnly = s === '1' || s === 'true'
-        const rawLimit = Number(q.limit || 0)
-        if (Number.isFinite(rawLimit) && rawLimit > 0) {
-            limit = Math.min(1000, Math.floor(rawLimit))
-        }
-        before = String(q.before || '').trim()
-    } catch (_) {}
-
-    const userId = String(authRecord.id).trim()
-    let ownRecords = []
-    try {
-        if (before) {
-            ownRecords =
-                $app.findRecordsByFilter(
-                    'replays',
-                    'user = {:user} && replayDate < {:before}',
-                    '-replayDate,-created',
-                    limit > 0 ? limit + 1 : 0,
-                    0,
-                    { user: userId, before }
-                ) || []
-        } else if (limit > 0) {
-            ownRecords =
-                $app.findRecordsByFilter(
-                    'replays',
-                    'user = {:user}',
-                    '-replayDate,-created',
-                    limit + 1,
-                    0,
-                    { user: userId }
-                ) || []
-        } else {
-            ownRecords =
-                $app.findRecordsByFilter(
-                    'replays',
-                    'user = {:user}',
-                    'replayDate,created',
-                    0,
-                    0,
-                    {
-                        user: userId,
-                    }
-                ) || []
-        }
-    } catch (err) {
-        $app.logger().error('Failed to load user replay library', 'error', err)
-        return e.json(500, { message: 'Failed to load replay library.' })
-    }
-
-    const hasMore = limit > 0 && ownRecords.length > limit
-    if (hasMore) {
-        ownRecords = ownRecords.slice(0, limit)
-    }
-
-    const identifiers = buildUserMatchIdentifiers(authRecord, ownRecords)
-    let candidateShared = []
-    if (identifiers.size > 0) {
-        const idList = Array.from(identifiers).slice(0, 10)
-        let usedIndexedLookup = false
-        try {
-            if ($app.findCollectionByNameOrId('replay_players')) {
-                usedIndexedLookup = true
-                const params = { user: userId }
-                const clauses = idList.map((idVal, idx) => {
-                    const key = `id_${idx}`
-                    params[key] = idVal
-                    return `toonHandle = {:${key}} || toonId = {:${key}}`
-                })
-                const playerMatches =
-                    $app.findRecordsByFilter(
-                        'replay_players',
-                        `owner != {:user} && (${clauses.join(' || ')})`,
-                        '-created',
-                        500,
-                        0,
-                        params
-                    ) || []
-                const replayIds = []
-                const seenIds = new Set()
-                for (const pm of playerMatches) {
-                    const rid = String(pm.get('replay') || '').trim()
-                    if (rid && !seenIds.has(rid)) {
-                        seenIds.add(rid)
-                        replayIds.push(rid)
-                    }
-                }
-                if (replayIds.length > 0) {
-                    const rParams = {}
-                    const rClauses = replayIds.slice(0, 200).map((rid, idx) => {
-                        const key = `rid_${idx}`
-                        rParams[key] = rid
-                        return `id = {:${key}}`
-                    })
-                    candidateShared =
-                        $app.findRecordsByFilter(
-                            'replays',
-                            rClauses.join(' || '),
-                            '-replayDate,-created',
-                            200,
-                            0,
-                            rParams
-                        ) || []
-                }
-            }
-        } catch (err) {
-            $app.logger().warn(
-                'Indexed replay_players lookup failed, falling back',
-                'error',
-                err
-            )
-            usedIndexedLookup = false
-        }
-
-        if (!usedIndexedLookup) {
-            try {
-                const params = { user: userId }
-                const clauses = idList.map((idVal, idx) => {
-                    const key = `id_${idx}`
-                    params[key] = idVal
-                    return `parsedData ~ {:${key}}`
-                })
-                candidateShared =
-                    $app.findRecordsByFilter(
-                        'replays',
-                        `user != {:user} && (${clauses.join(' || ')})`,
-                        '-replayDate,-created',
-                        500,
-                        0,
-                        params
-                    ) || []
-            } catch (err) {
-                $app.logger().warn(
-                    'Failed to query shared replays',
-                    'error',
-                    err
-                )
-            }
-        }
-    }
-
-    const ownerPublicCache = new Map()
-    const isOwnerPublic = (ownerId) =>
-        isReplayOwnerPublic($app, ownerId, ownerPublicCache)
-
-    const items = collectUserLibraryReplays(
-        authRecord,
-        ownRecords.concat(candidateShared),
-        {
-            isOwnerPublic,
-            summaryOnly,
-        }
+    const { handleReplayLibraryRequest } = require(
+        `${__hooks}/pages/utils/replayLibrary.js`
     )
-    if (limit > 0) {
-        const sliced = items.slice(0, limit)
-        const nextBefore = sliced.length > 0 ? sliced[0].replayDate || '' : ''
-        return e.json(200, { items: sliced, hasMore, nextBefore })
-    }
-    return e.json(200, { items })
+    return handleReplayLibraryRequest(e)
 })
 
 // Fetch full replay detail (including buildOrder, statsTimeline, messages) for owner or verified participant
@@ -699,51 +386,10 @@ routerAdd('GET', '/api/replays/{id}', (e) => {
     try {
         e.response.header().set('Cache-Control', 'private, no-store')
     } catch (_) {}
-
-    const authRecord = e.auth
-    if (!authRecord || !authRecord.id) {
-        return e.json(401, { message: 'Authentication required.' })
-    }
-
-    const replayId = String(e.request?.pathValue?.('id') || '').trim()
-    if (!replayId) {
-        return e.json(400, { message: 'Replay ID is required.' })
-    }
-
-    let rec = null
-    try {
-        rec = $app.findRecordById('replays', replayId)
-    } catch (_) {
-        rec = null
-    }
-    if (!rec) {
-        return e.json(404, { message: 'Replay not found.' })
-    }
-
-    const {
-        authorizeReplayAccess,
-        mergeHeavyReplayDetails,
-        loadReplayDetailsRecord,
-        serializeReplaySummary,
-    } = require(`${__hooks}/pages/utils/replayValidation.js`)
-
-    const { authorized, isShared } = authorizeReplayAccess(
-        $app,
-        authRecord,
-        rec
+    const { handleReplayDetailRequest } = require(
+        `${__hooks}/pages/utils/replayLibrary.js`
     )
-    if (!authorized) {
-        return e.json(403, {
-            message: 'You do not have permission to view this replay.',
-        })
-    }
-
-    const item = serializeReplaySummary(rec, { isShared, summaryOnly: false })
-    const extraDetails = loadReplayDetailsRecord($app, rec.id)
-    if (extraDetails && item.parsedData) {
-        item.parsedData = mergeHeavyReplayDetails(item.parsedData, extraDetails)
-    }
-    return e.json(200, { item })
+    return handleReplayDetailRequest(e)
 })
 
 // Download a replay file if the authenticated user owns it or is a verified participant
@@ -751,88 +397,10 @@ routerAdd('GET', '/api/replays/{id}/download', (e) => {
     try {
         e.response.header().set('Cache-Control', 'private, no-store')
     } catch (_) {}
-
-    let authRecord = e.auth
-    if (!authRecord || !authRecord.id) {
-        let token = ''
-        try {
-            token = String(e.requestInfo()?.query?.token || '').trim()
-        } catch (_) {}
-        if (token) {
-            try {
-                authRecord = $app.findAuthRecordByToken(token, 'file')
-            } catch (_) {
-                authRecord = null
-            }
-        }
-    }
-    if (!authRecord || !authRecord.id) {
-        return e.json(401, { message: 'Authentication required.' })
-    }
-
-    const replayId = String(e.request?.pathValue?.('id') || '').trim()
-    if (!replayId) {
-        return e.json(400, { message: 'Replay ID is required.' })
-    }
-
-    let rec = null
-    try {
-        rec = $app.findRecordById('replays', replayId)
-    } catch (_) {
-        rec = null
-    }
-    if (!rec) {
-        return e.json(404, { message: 'Replay not found.' })
-    }
-
-    const {
-        sanitizeReplayRecordFilename,
-        authorizeReplayAccess,
-        readStoredReplayBytes,
-    } = require(`${__hooks}/pages/utils/replayValidation.js`)
-
-    const { authorized } = authorizeReplayAccess($app, authRecord, rec)
-    if (!authorized) {
-        return e.json(403, {
-            message: 'You do not have permission to download this replay.',
-        })
-    }
-
-    const replayFile = String(rec.get('replayFile') || '').trim()
-    if (!replayFile) {
-        return e.json(404, { message: 'Replay file not found.' })
-    }
-
-    const fsys = $app.newFilesystem()
-    try {
-        const bytes = readStoredReplayBytes(rec, fsys)
-        if (!bytes || bytes.length === 0) {
-            return e.json(404, { message: 'Replay file is empty or missing.' })
-        }
-        const safeName = sanitizeReplayRecordFilename(
-            rec.get('filename') || replayFile
-        ).replace(/"/g, '')
-        try {
-            e.response
-                .header()
-                .set(
-                    'Content-Disposition',
-                    `attachment; filename="${safeName}"`
-                )
-        } catch (_) {}
-        return e.blob(200, 'application/octet-stream', bytes)
-    } catch (err) {
-        $app.logger().error(
-            'Failed to read replay file for download',
-            'error',
-            err
-        )
-        return e.json(500, { message: 'Failed to read replay file.' })
-    } finally {
-        if (fsys && typeof fsys.close === 'function') {
-            fsys.close()
-        }
-    }
+    const { handleReplayDownloadRequest } = require(
+        `${__hooks}/pages/utils/replayLibrary.js`
+    )
+    return handleReplayDownloadRequest(e)
 })
 
 // Submit a suggestion or bug report (Turnstile-verified, persisted to feedback_submissions)

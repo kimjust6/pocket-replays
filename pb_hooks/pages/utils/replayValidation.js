@@ -428,10 +428,56 @@ function computeMissingReplayHashes(records, deps = {}) {
     return updatedRecords
 }
 
+function validateReplayWrite(e, { isCreate = false } = {}) {
+    if (isCreate || e.record.get('filename')) {
+        e.record.set(
+            'filename',
+            sanitizeReplayRecordFilename(e.record.get('filename'))
+        )
+    }
+
+    const hash = String(e.record.get('hash') || '')
+        .trim()
+        .toLowerCase()
+    const replayKey = String(e.record.get('replayKey') || '').trim()
+
+    if (isCreate && !replayKey) {
+        throw new BadRequestError('Replay record is missing replayKey.')
+    }
+    if (hash) {
+        if (!/^[0-9a-f]{16,128}$/.test(hash)) {
+            throw new BadRequestError('Invalid replay hash format.')
+        }
+        e.record.set('hash', hash)
+    }
+
+    const rawParsedData =
+        typeof e.record.getString === 'function'
+            ? e.record.getString('parsedData')
+            : e.record.get('parsedData')
+    if (
+        isCreate ||
+        (rawParsedData !== undefined &&
+            rawParsedData !== null &&
+            rawParsedData !== '')
+    ) {
+        validateParsedDataPayload(rawParsedData)
+    }
+
+    const uploadResult = validateUploadedReplayFiles(e)
+    const effectiveHash = uploadResult?.hash ? uploadResult.hash : hash
+    if (effectiveHash) {
+        e.record.set('hash', effectiveHash)
+    }
+
+    return { hash, replayKey, effectiveHash }
+}
+
 module.exports = Object.assign({}, replayLibrary, {
     sanitizeReplayRecordFilename,
     validateParsedDataPayload,
     validateUploadedReplayFiles,
+    validateReplayWrite,
     findDuplicateReplayRecords,
     readStoredReplayBytes,
     sha256Hex,

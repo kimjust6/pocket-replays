@@ -523,6 +523,592 @@ function loadReplayDetailsRecord(app, replayId) {
     }
 }
 
+function handleReplayLibraryRequest(e, deps = {}) {
+    const app = deps.app || (typeof $app !== 'undefined' ? $app : null)
+    const authRecord = e?.auth
+    if (!authRecord || !authRecord.id) {
+        return e.json(401, { message: 'Authentication required.' })
+    }
+    if (!app) {
+        return e.json(500, { message: 'Replay storage is unavailable.' })
+    }
+
+    let summaryOnly = false
+    let limit = 0
+    let before = ''
+    try {
+        const q = e.requestInfo?.()?.query || {}
+        const s = String(q.summary || '').toLowerCase()
+        summaryOnly = s === '1' || s === 'true'
+        const rawLimit = Number(q.limit || 0)
+        if (Number.isFinite(rawLimit) && rawLimit > 0) {
+            limit = Math.min(1000, Math.floor(rawLimit))
+        }
+        before = String(q.before || '').trim()
+    } catch (_) {}
+
+    const userId = String(authRecord.id).trim()
+    let ownRecords = []
+    try {
+        if (before) {
+            ownRecords =
+                app.findRecordsByFilter(
+                    'replays',
+                    'user = {:user} && replayDate < {:before}',
+                    '-replayDate,-created',
+                    limit > 0 ? limit + 1 : 0,
+                    0,
+                    { user: userId, before }
+                ) || []
+        } else if (limit > 0) {
+            ownRecords =
+                app.findRecordsByFilter(
+                    'replays',
+                    'user = {:user}',
+                    '-replayDate,-created',
+                    limit + 1,
+                    0,
+                    { user: userId }
+                ) || []
+        } else {
+            ownRecords =
+                app.findRecordsByFilter(
+                    'replays',
+                    'user = {:user}',
+                    'replayDate,created',
+                    0,
+                    0,
+                    { user: userId }
+                ) || []
+        }
+    } catch (err) {
+        app.logger().error('Failed to load user replay library', 'error', err)
+        return e.json(500, { message: 'Failed to load replay library.' })
+    }
+
+    const hasMore = limit > 0 && ownRecords.length > limit
+    if (hasMore) {
+        ownRecords = ownRecords.slice(0, limit)
+    }
+
+    const identifiers = buildUserMatchIdentifiers(authRecord, ownRecords)
+    let candidateShared = []
+    if (identifiers.size > 0) {
+        const idList = Array.from(identifiers).slice(0, 10)
+        let usedIndexedLookup = false
+        try {
+            if (app.findCollectionByNameOrId('replay_players')) {
+                usedIndexedLookup = true
+                const params = { user: userId }
+                const clauses = idList.map((idVal, idx) => {
+                    const key = `id_${idx}`
+                    params[key] = idVal
+                    return `toonHandle = {:${key}} || toonId = {:${key}}`
+                })
+                const playerMatches =
+                    app.findRecordsByFilter(
+                        'replay_players',
+                        `owner != {:user} && (${clauses.join(' || ')})`,
+                        '-created',
+                        500,
+                        0,
+                        params
+                    ) || []
+                const replayIds = []
+                const seenIds = new Set()
+                for (const pm of playerMatches) {
+                    const rid = String(pm.get('replay') || '').trim()
+                    if (rid && !seenIds.has(rid)) {
+                        seenIds.add(rid)
+                        replayIds.push(rid)
+                    }
+                }
+                if (replayIds.length > 0) {
+                    const rParams = {}
+                    const rClauses = replayIds.slice(0, 200).map((rid, idx) => {
+                        const key = `rid_${idx}`
+                        rParams[key] = rid
+                        return `id = {:${key}}`
+                    })
+                    candidateShared =
+                        app.findRecordsByFilter(
+                            'replays',
+                            rClauses.join(' || '),
+                            '-replayDate,-created',
+                            200,
+                            0,
+                            rParams
+                        ) || []
+                }
+            }
+        } catch (err) {
+            app.logger().warn(
+                'Indexed replay_players lookup failed, falling back',
+                'error',
+                err
+            )
+            usedIndexedLookup = false
+        }
+
+        if (!usedIndexedLookup) {
+            try {
+                const params = { user: userId }
+                const clauses = idList.map((idVal, idx) => {
+                    const key = `id_${idx}`
+                    params[key] = idVal
+                    return `parsedData ~ {:${key}}`
+                })
+                candidateShared =
+                    app.findRecordsByFilter(
+                        'replays',
+                        `user != {:user} && (${clauses.join(' || ')})`,
+                        '-replayDate,-created',
+                        500,
+                        0,
+                        params
+                    ) || []
+            } catch (err) {
+                app.logger().warn(
+                    'Failed to query shared replays',
+                    'error',
+                    err
+                )
+            }
+        }
+    }
+
+    const ownerPublicCache = new Map()
+    const isOwnerPublic = (ownerId) =>
+        isReplayOwnerPublic(app, ownerId, ownerPublicCache)
+
+    const items = collectUserLibraryReplays(
+        authRecord,
+        ownRecords.concat(candidateShared),
+        { isOwnerPublic, summaryOnly }
+    )
+    if (limit > 0) {
+        const sliced = items.slice(0, limit)
+        const nextBefore = sliced.length > 0 ? sliced[0].replayDate || '' : ''
+        return e.json(200, { items: sliced, hasMore, nextBefore })
+    }
+    return e.json(200, { items })
+}
+
+function resolveAuthorizedReplay(
+    e,
+    deps = {},
+    { allowFileToken = false, forbiddenMessage = 'Forbidden.' } = {}
+) {
+    const app = deps.app || (typeof $app !== 'undefined' ? $app : null)
+    if (!app) {
+        return {
+            errorResponse: e.json(500, {
+                message: 'Replay storage is unavailable.',
+            }),
+        }
+    }
+
+    let authRecord = e?.auth
+    if (allowFileToken && (!authRecord || !authRecord.id)) {
+        let token = ''
+        try {
+            token = String(e.requestInfo()?.query?.token || '').trim()
+        } catch (_) {}
+        if (token) {
+            try {
+                authRecord = app.findAuthRecordByToken(token, 'file')
+            } catch (_) {
+                authRecord = null
+            }
+        }
+    }
+    if (!authRecord || !authRecord.id) {
+        return {
+            errorResponse: e.json(401, { message: 'Authentication required.' }),
+        }
+    }
+
+    const replayId = String(e.request?.pathValue?.('id') || '').trim()
+    if (!replayId) {
+        return {
+            errorResponse: e.json(400, { message: 'Replay ID is required.' }),
+        }
+    }
+
+    let rec = null
+    try {
+        rec = app.findRecordById('replays', replayId)
+    } catch (_) {
+        rec = null
+    }
+    if (!rec) {
+        return { errorResponse: e.json(404, { message: 'Replay not found.' }) }
+    }
+
+    const { authorized, isShared } = authorizeReplayAccess(app, authRecord, rec)
+    if (!authorized) {
+        return { errorResponse: e.json(403, { message: forbiddenMessage }) }
+    }
+
+    return { app, authRecord, rec, isShared }
+}
+
+function handleReplayDetailRequest(e, deps = {}) {
+    const resolved = resolveAuthorizedReplay(e, deps, {
+        allowFileToken: false,
+        forbiddenMessage: 'You do not have permission to view this replay.',
+    })
+    if (resolved.errorResponse) return resolved.errorResponse
+
+    const { app, rec, isShared } = resolved
+    const item = serializeReplaySummary(rec, { isShared, summaryOnly: false })
+    const extraDetails = loadReplayDetailsRecord(app, rec.id)
+    if (extraDetails && item.parsedData) {
+        item.parsedData = mergeHeavyReplayDetails(item.parsedData, extraDetails)
+    }
+    return e.json(200, { item })
+}
+
+function handleReplayDownloadRequest(e, deps = {}) {
+    const resolved = resolveAuthorizedReplay(e, deps, {
+        allowFileToken: true,
+        forbiddenMessage: 'You do not have permission to download this replay.',
+    })
+    if (resolved.errorResponse) return resolved.errorResponse
+
+    const { app, rec } = resolved
+    const replayFile = String(rec.get('replayFile') || '').trim()
+    if (!replayFile) {
+        return e.json(404, { message: 'Replay file not found.' })
+    }
+
+    const { sanitizeReplayRecordFilename, readStoredReplayBytes } =
+        deps.validation || require('./replayValidation.js')
+    const fsys = app.newFilesystem()
+    try {
+        const bytes = readStoredReplayBytes(rec, fsys)
+        if (!bytes || bytes.length === 0) {
+            return e.json(404, { message: 'Replay file is empty or missing.' })
+        }
+        const safeName = sanitizeReplayRecordFilename(
+            rec.get('filename') || replayFile
+        ).replace(/"/g, '')
+        try {
+            e.response
+                .header()
+                .set(
+                    'Content-Disposition',
+                    `attachment; filename="${safeName}"`
+                )
+        } catch (_) {}
+        return e.blob(200, 'application/octet-stream', bytes)
+    } catch (err) {
+        app.logger().error(
+            'Failed to read replay file for download',
+            'error',
+            err
+        )
+        return e.json(500, { message: 'Failed to read replay file.' })
+    } finally {
+        if (fsys && typeof fsys.close === 'function') {
+            fsys.close()
+        }
+    }
+}
+
+function handleReplayLibraryRequest(e, deps = {}) {
+    const app = deps.app || (typeof $app !== 'undefined' ? $app : null)
+    const authRecord = e?.auth
+    if (!authRecord || !authRecord.id) {
+        return e.json(401, { message: 'Authentication required.' })
+    }
+    if (!app) {
+        return e.json(500, { message: 'Replay storage is unavailable.' })
+    }
+
+    let summaryOnly = false
+    let limit = 0
+    let before = ''
+    try {
+        const q = e.requestInfo?.()?.query || {}
+        const s = String(q.summary || '').toLowerCase()
+        summaryOnly = s === '1' || s === 'true'
+        const rawLimit = Number(q.limit || 0)
+        if (Number.isFinite(rawLimit) && rawLimit > 0) {
+            limit = Math.min(1000, Math.floor(rawLimit))
+        }
+        before = String(q.before || '').trim()
+    } catch (_) {}
+
+    const userId = String(authRecord.id).trim()
+    let ownRecords = []
+    try {
+        if (before) {
+            ownRecords =
+                app.findRecordsByFilter(
+                    'replays',
+                    'user = {:user} && replayDate < {:before}',
+                    '-replayDate,-created',
+                    limit > 0 ? limit + 1 : 0,
+                    0,
+                    { user: userId, before }
+                ) || []
+        } else if (limit > 0) {
+            ownRecords =
+                app.findRecordsByFilter(
+                    'replays',
+                    'user = {:user}',
+                    '-replayDate,-created',
+                    limit + 1,
+                    0,
+                    { user: userId }
+                ) || []
+        } else {
+            ownRecords =
+                app.findRecordsByFilter(
+                    'replays',
+                    'user = {:user}',
+                    'replayDate,created',
+                    0,
+                    0,
+                    { user: userId }
+                ) || []
+        }
+    } catch (err) {
+        app.logger().error('Failed to load user replay library', 'error', err)
+        return e.json(500, { message: 'Failed to load replay library.' })
+    }
+
+    const hasMore = limit > 0 && ownRecords.length > limit
+    if (hasMore) {
+        ownRecords = ownRecords.slice(0, limit)
+    }
+
+    const identifiers = buildUserMatchIdentifiers(authRecord, ownRecords)
+    let candidateShared = []
+    if (identifiers.size > 0) {
+        const idList = Array.from(identifiers).slice(0, 10)
+        let usedIndexedLookup = false
+        try {
+            if (app.findCollectionByNameOrId('replay_players')) {
+                usedIndexedLookup = true
+                const params = { user: userId }
+                const clauses = idList.map((idVal, idx) => {
+                    const key = `id_${idx}`
+                    params[key] = idVal
+                    return `toonHandle = {:${key}} || toonId = {:${key}}`
+                })
+                const playerMatches =
+                    app.findRecordsByFilter(
+                        'replay_players',
+                        `owner != {:user} && (${clauses.join(' || ')})`,
+                        '-created',
+                        500,
+                        0,
+                        params
+                    ) || []
+                const replayIds = []
+                const seenIds = new Set()
+                for (const pm of playerMatches) {
+                    const rid = String(pm.get('replay') || '').trim()
+                    if (rid && !seenIds.has(rid)) {
+                        seenIds.add(rid)
+                        replayIds.push(rid)
+                    }
+                }
+                if (replayIds.length > 0) {
+                    const rParams = {}
+                    const rClauses = replayIds.slice(0, 200).map((rid, idx) => {
+                        const key = `rid_${idx}`
+                        rParams[key] = rid
+                        return `id = {:${key}}`
+                    })
+                    candidateShared =
+                        app.findRecordsByFilter(
+                            'replays',
+                            rClauses.join(' || '),
+                            '-replayDate,-created',
+                            200,
+                            0,
+                            rParams
+                        ) || []
+                }
+            }
+        } catch (err) {
+            app.logger().warn(
+                'Indexed replay_players lookup failed, falling back',
+                'error',
+                err
+            )
+            usedIndexedLookup = false
+        }
+
+        if (!usedIndexedLookup) {
+            try {
+                const params = { user: userId }
+                const clauses = idList.map((idVal, idx) => {
+                    const key = `id_${idx}`
+                    params[key] = idVal
+                    return `parsedData ~ {:${key}}`
+                })
+                candidateShared =
+                    app.findRecordsByFilter(
+                        'replays',
+                        `user != {:user} && (${clauses.join(' || ')})`,
+                        '-replayDate,-created',
+                        500,
+                        0,
+                        params
+                    ) || []
+            } catch (err) {
+                app.logger().warn(
+                    'Failed to query shared replays',
+                    'error',
+                    err
+                )
+            }
+        }
+    }
+
+    const ownerPublicCache = new Map()
+    const isOwnerPublic = (ownerId) =>
+        isReplayOwnerPublic(app, ownerId, ownerPublicCache)
+
+    const items = collectUserLibraryReplays(
+        authRecord,
+        ownRecords.concat(candidateShared),
+        { isOwnerPublic, summaryOnly }
+    )
+    if (limit > 0) {
+        const sliced = items.slice(0, limit)
+        const nextBefore = sliced.length > 0 ? sliced[0].replayDate || '' : ''
+        return e.json(200, { items: sliced, hasMore, nextBefore })
+    }
+    return e.json(200, { items })
+}
+
+function resolveAuthorizedReplay(
+    e,
+    deps = {},
+    { allowFileToken = false, forbiddenMessage = 'Forbidden.' } = {}
+) {
+    const app = deps.app || (typeof $app !== 'undefined' ? $app : null)
+    if (!app) {
+        return {
+            errorResponse: e.json(500, {
+                message: 'Replay storage is unavailable.',
+            }),
+        }
+    }
+
+    let authRecord = e?.auth
+    if (allowFileToken && (!authRecord || !authRecord.id)) {
+        let token = ''
+        try {
+            token = String(e.requestInfo()?.query?.token || '').trim()
+        } catch (_) {}
+        if (token) {
+            try {
+                authRecord = app.findAuthRecordByToken(token, 'file')
+            } catch (_) {
+                authRecord = null
+            }
+        }
+    }
+    if (!authRecord || !authRecord.id) {
+        return {
+            errorResponse: e.json(401, { message: 'Authentication required.' }),
+        }
+    }
+
+    const replayId = String(e.request?.pathValue?.('id') || '').trim()
+    if (!replayId) {
+        return {
+            errorResponse: e.json(400, { message: 'Replay ID is required.' }),
+        }
+    }
+
+    let rec = null
+    try {
+        rec = app.findRecordById('replays', replayId)
+    } catch (_) {
+        rec = null
+    }
+    if (!rec) {
+        return { errorResponse: e.json(404, { message: 'Replay not found.' }) }
+    }
+
+    const { authorized, isShared } = authorizeReplayAccess(app, authRecord, rec)
+    if (!authorized) {
+        return { errorResponse: e.json(403, { message: forbiddenMessage }) }
+    }
+
+    return { app, authRecord, rec, isShared }
+}
+
+function handleReplayDetailRequest(e, deps = {}) {
+    const resolved = resolveAuthorizedReplay(e, deps, {
+        allowFileToken: false,
+        forbiddenMessage: 'You do not have permission to view this replay.',
+    })
+    if (resolved.errorResponse) return resolved.errorResponse
+
+    const { app, rec, isShared } = resolved
+    const item = serializeReplaySummary(rec, { isShared, summaryOnly: false })
+    const extraDetails = loadReplayDetailsRecord(app, rec.id)
+    if (extraDetails && item.parsedData) {
+        item.parsedData = mergeHeavyReplayDetails(item.parsedData, extraDetails)
+    }
+    return e.json(200, { item })
+}
+
+function handleReplayDownloadRequest(e, deps = {}) {
+    const resolved = resolveAuthorizedReplay(e, deps, {
+        allowFileToken: true,
+        forbiddenMessage: 'You do not have permission to download this replay.',
+    })
+    if (resolved.errorResponse) return resolved.errorResponse
+
+    const { app, rec } = resolved
+    const replayFile = String(rec.get('replayFile') || '').trim()
+    if (!replayFile) {
+        return e.json(404, { message: 'Replay file not found.' })
+    }
+
+    const { sanitizeReplayRecordFilename, readStoredReplayBytes } =
+        deps.validation || require('./replayValidation.js')
+    const fsys = app.newFilesystem()
+    try {
+        const bytes = readStoredReplayBytes(rec, fsys)
+        if (!bytes || bytes.length === 0) {
+            return e.json(404, { message: 'Replay file is empty or missing.' })
+        }
+        const safeName = sanitizeReplayRecordFilename(
+            rec.get('filename') || replayFile
+        ).replace(/"/g, '')
+        try {
+            e.response
+                .header()
+                .set(
+                    'Content-Disposition',
+                    `attachment; filename="${safeName}"`
+                )
+        } catch (_) {}
+        return e.blob(200, 'application/octet-stream', bytes)
+    } catch (err) {
+        app.logger().error(
+            'Failed to read replay file for download',
+            'error',
+            err
+        )
+        return e.json(500, { message: 'Failed to read replay file.' })
+    } finally {
+        if (fsys && typeof fsys.close === 'function') {
+            fsys.close()
+        }
+    }
+}
+
 module.exports = {
     readRecordField,
     parseJsonSafe,
@@ -539,4 +1125,7 @@ module.exports = {
     syncReplayPlayersIndex,
     syncReplayDetailsRecord,
     loadReplayDetailsRecord,
+    handleReplayLibraryRequest,
+    handleReplayDetailRequest,
+    handleReplayDownloadRequest,
 }

@@ -1,11 +1,12 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import {
     buildOpponentPerformance,
     buildPlaymatePerformance,
     winRateColorClass,
 } from '../../services/statsPerformance'
 import { useQueryParamTab } from '../../composables/useQueryParamTab'
+import { usePaginatedList } from '../../composables/usePaginatedList'
 
 const props = defineProps({
     replays: { type: Array, default: () => [] },
@@ -52,18 +53,14 @@ const filteredRows = computed(() => {
     )
 })
 
-const PAGE_SIZE = 50
-const visibleLimit = ref(PAGE_SIZE)
-watch([searchQuery, mode, () => props.replays], () => {
-    visibleLimit.value = PAGE_SIZE
+const {
+    visibleItems: visibleRows,
+    hasMore,
+    loadMore: showMore,
+} = usePaginatedList(filteredRows, {
+    pageSize: 50,
+    resetOn: [searchQuery, mode, () => props.replays],
 })
-const visibleRows = computed(() =>
-    filteredRows.value.slice(0, visibleLimit.value)
-)
-const hasMore = computed(() => visibleLimit.value < filteredRows.value.length)
-function showMore() {
-    visibleLimit.value += PAGE_SIZE
-}
 </script>
 
 <template>

@@ -5,6 +5,7 @@ import {
     getFavoredStatus,
     getLeagueMatchupLabel,
 } from '../../services/statsPerformance'
+import { usePaginatedList } from '../../composables/usePaginatedList'
 
 const props = defineProps({
     replays: { type: Array, default: () => [] },
@@ -280,23 +281,18 @@ function exportCsv() {
 }
 
 const PAGE_SIZE = 25
-const visibleLimit = ref(PAGE_SIZE)
 const scrollContainer = ref(null)
 const sentinelRef = ref(null)
 let observer = null
 
-const visibleEntries = computed(() =>
-    entries.value.slice(0, visibleLimit.value)
-)
-const hasMore = computed(() => visibleLimit.value < entries.value.length)
-
-function loadMore() {
-    if (!hasMore.value) return
-    visibleLimit.value = Math.min(
-        entries.value.length,
-        visibleLimit.value + PAGE_SIZE
-    )
-}
+const {
+    visibleItems: visibleEntries,
+    hasMore,
+    loadMore,
+} = usePaginatedList(entries, {
+    pageSize: PAGE_SIZE,
+    resetOn: [() => entries.value.length, searchQuery, sortKey, sortDesc],
+})
 
 function onTableScroll(event) {
     const el = event?.target
@@ -314,7 +310,6 @@ watch(
         sortDesc.value,
     ],
     () => {
-        visibleLimit.value = PAGE_SIZE
         if (scrollContainer.value) {
             scrollContainer.value.scrollTop = 0
         }
