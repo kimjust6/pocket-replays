@@ -39,6 +39,9 @@ function getRateBucket(bucketName) {
 }
 
 const RATE_BUCKET_PRUNE_THRESHOLD = 1000
+const RATE_BUCKET_PRUNE_INTERVAL_MS = 30 * 1000
+const RATE_BUCKET_MAX_KEYS = 5000
+const rateBucketLastPrune = new Map()
 
 function isAuthRateLimited(
     bucketName,
@@ -64,7 +67,13 @@ function isAuthRateLimited(
         recent.push(now)
         bucket.data[ip] = recent
         const keys = Object.keys(bucket.data)
-        if (keys.length > RATE_BUCKET_PRUNE_THRESHOLD) {
+        const lastPrune = rateBucketLastPrune.get(bucketName) || 0
+        if (
+            keys.length > RATE_BUCKET_PRUNE_THRESHOLD &&
+            (now - lastPrune >= RATE_BUCKET_PRUNE_INTERVAL_MS ||
+                keys.length > RATE_BUCKET_MAX_KEYS)
+        ) {
+            rateBucketLastPrune.set(bucketName, now)
             for (const k of keys) {
                 const list = bucket.data[k]
                 if (!Array.isArray(list) || !list.some((ts) => ts > cutoff)) {
@@ -82,11 +91,22 @@ function isAuthRateLimited(
     }
     recent.push(now)
     bucket.data.set(ip, recent)
-    if (bucket.data.size > RATE_BUCKET_PRUNE_THRESHOLD) {
+    const lastPrune = rateBucketLastPrune.get(bucketName) || 0
+    if (
+        bucket.data.size > RATE_BUCKET_PRUNE_THRESHOLD &&
+        (now - lastPrune >= RATE_BUCKET_PRUNE_INTERVAL_MS ||
+            bucket.data.size > RATE_BUCKET_MAX_KEYS)
+    ) {
+        rateBucketLastPrune.set(bucketName, now)
         for (const [k, timestamps] of bucket.data.entries()) {
             if (!timestamps.some((ts) => ts > cutoff)) {
                 bucket.data.delete(k)
             }
+        }
+        while (bucket.data.size > RATE_BUCKET_MAX_KEYS) {
+            const oldestKey = bucket.data.keys().next().value
+            if (oldestKey === undefined) break
+            bucket.data.delete(oldestKey)
         }
     }
     return false

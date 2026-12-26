@@ -3,7 +3,8 @@ const { getBaseUrl } = require('./format.js')
 const { getConfiguredTurnstileSiteKey } = require('./turnstile.js')
 const { buildJsonLdGraph } = require('./seo.js')
 
-const VITE_ASSETS_TTL_MS = 2000
+const VITE_DEV_ASSETS_TTL_MS = 5000
+const VITE_PROD_ASSETS_TTL_MS = 60000
 let cachedViteAssets = null
 let cachedViteAssetsTs = 0
 
@@ -37,11 +38,13 @@ function isViteDevMode() {
  */
 function getViteAssets() {
     const now = Date.now()
-    if (cachedViteAssets && now - cachedViteAssetsTs < VITE_ASSETS_TTL_MS) {
+    const devMode = isViteDevMode()
+    const ttlMs = devMode ? VITE_DEV_ASSETS_TTL_MS : VITE_PROD_ASSETS_TTL_MS
+    if (cachedViteAssets && now - cachedViteAssetsTs < ttlMs) {
         return cachedViteAssets
     }
 
-    if (isViteDevMode() && isViteDevServerReachable()) {
+    if (devMode && isViteDevServerReachable()) {
         cachedViteAssets = {
             scripts: [
                 'http://localhost:5173/assets/@vite/client',

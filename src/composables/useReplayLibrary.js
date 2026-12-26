@@ -42,9 +42,16 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
         if (stale.length === 0) return
 
         backfillRunning = true
+        const expectedUserId = authStore.user?.id || ''
         let updatedAny = false
         try {
             for (const replay of stale) {
+                if (
+                    !authStore.isAuthenticated ||
+                    authStore.user?.id !== expectedUserId
+                ) {
+                    break
+                }
                 try {
                     const res = await fetch(replay.downloadUrl)
                     if (!res.ok) continue
@@ -56,6 +63,12 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
                             priority: -1,
                         }
                     )
+                    if (
+                        !authStore.isAuthenticated ||
+                        authStore.user?.id !== expectedUserId
+                    ) {
+                        break
+                    }
                     const parsedPlayers = Array.isArray(parsed?.players)
                         ? parsed.players
                         : []
@@ -110,31 +123,46 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
         }
     }
 
+    let loadReplaysSeq = 0
     async function loadInitialReplays() {
+        const seq = ++loadReplaysSeq
+        const wasAuth = authStore.isAuthenticated
+        const expectedUserId = authStore.user?.id || ''
         loading.value = true
         errorMessage.value = ''
         statusMessage.value = ''
         try {
-            if (authStore.isAuthenticated) {
+            if (wasAuth) {
                 const loaded = await fetchUserReplays()
+                if (
+                    seq !== loadReplaysSeq ||
+                    !authStore.isAuthenticated ||
+                    authStore.user?.id !== expectedUserId
+                ) {
+                    return
+                }
                 replayStore.setReplays(loaded)
                 backfillMissingToonIds(loaded)
             } else {
-                replayStore.setReplays(
-                    await Promise.all(
-                        SAMPLE_REPLAYS.map((s) => loadSampleReplay(s.filename))
-                    )
+                const sampleReplays = await Promise.all(
+                    SAMPLE_REPLAYS.map((s) => loadSampleReplay(s.filename))
                 )
+                if (seq !== loadReplaysSeq || authStore.isAuthenticated) {
+                    return
+                }
+                replayStore.setReplays(sampleReplays)
             }
             if (typeof onReplaysChanged === 'function') onReplaysChanged()
         } catch (err) {
-            if (authStore.isAuthenticated) {
+            if (seq === loadReplaysSeq && authStore.isAuthenticated) {
                 errorMessage.value =
                     err?.message || 'Unable to load saved replays.'
             }
             // Sample replays may not be served in unit tests
         } finally {
-            loading.value = false
+            if (seq === loadReplaysSeq) {
+                loading.value = false
+            }
         }
     }
 
@@ -163,7 +191,13 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
             let skippedCount = 0
             let processedCount = 0
             const rejectedErrors = []
-            const batchHashes = new Set()
+            const knownHashes = new Set()
+            const knownKeys = new Set()
+            for (const r of replays.value) {
+                if (r.hash) knownHashes.add(r.hash)
+                if (r.replayKey) knownKeys.add(r.replayKey)
+                if (r.id) knownKeys.add(r.id)
+            }
             try {
                 let nextIndex = 0
                 const workerCount = Math.min(4, files.length)
@@ -171,6 +205,17 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
                     Array.from({ length: workerCount }, async () => {
                         while (nextIndex < files.length) {
                             const file = files[nextIndex++]
+                            if (
+                                !authStore.isAuthenticated ||
+                                authStore.user?.id !== userId
+                            ) {
+                                processedCount += 1
+                                backgroundQueueCount.value = Math.max(
+                                    0,
+                                    backgroundQueueCount.value - 1
+                                )
+                                continue
+                            }
                             try {
                                 const preCheck = await validateReplayFile(file)
                                 if (!preCheck.ok) {
@@ -189,32 +234,27 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
                                 }
 
                                 const hash = await computeReplayHash(buffer)
-                                if (
-                                    batchHashes.has(hash) ||
-                                    replays.value.some(
-                                        (r) => r.hash && r.hash === hash
-                                    )
-                                ) {
+                                if (knownHashes.has(hash)) {
                                     skippedCount += 1
                                     continue
                                 }
-                                batchHashes.add(hash)
+                                knownHashes.add(hash)
 
                                 const parsed = await parseReplayInBackground(
                                     buffer,
                                     preCheck.filename
                                 )
                                 if (
-                                    replays.value.some(
-                                        (r) =>
-                                            (r.hash && r.hash === hash) ||
-                                            r.replayKey === parsed.id ||
-                                            r.id === parsed.id
-                                    )
+                                    !authStore.isAuthenticated ||
+                                    authStore.user?.id !== userId
                                 ) {
+                                    continue
+                                }
+                                if (knownKeys.has(parsed.id)) {
                                     skippedCount += 1
                                     continue
                                 }
+                                knownKeys.add(parsed.id)
                                 const result = await saveReplayToDb({
                                     userId,
                                     file,

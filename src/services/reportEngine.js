@@ -231,6 +231,22 @@ function computeAggregates(entries) {
     }
 
     const avg = (sum) => (games > 0 ? Math.round((sum / games) * 100) / 100 : 0)
+    const arrayMin = (arr) => {
+        if (arr.length === 0) return 0
+        let m = arr[0]
+        for (let i = 1; i < arr.length; i++) {
+            if (arr[i] < m) m = arr[i]
+        }
+        return m
+    }
+    const arrayMax = (arr) => {
+        if (arr.length === 0) return 0
+        let m = arr[0]
+        for (let i = 1; i < arr.length; i++) {
+            if (arr[i] > m) m = arr[i]
+        }
+        return m
+    }
     const pctSupplyBlocked =
         durationSum > 0
             ? Math.round((supplyBlockSum / durationSum) * 1000) / 10
@@ -247,13 +263,12 @@ function computeAggregates(entries) {
         player_spending_quotient_avg: avg(sqSum),
         player_avg_unspent_resources_avg: avg(unspentSum),
         player_apm_avg: avg(apmSum),
-        player_apm_min: myApms.length > 0 ? Math.min(...myApms) : 0,
-        player_apm_max: myApms.length > 0 ? Math.max(...myApms) : 0,
+        player_apm_min: arrayMin(myApms),
+        player_apm_max: arrayMax(myApms),
         player_spm_avg: avg(spmSum),
         player_workers_avg: avg(workersSum),
         player_supply_block_time_avg: avg(supplyBlockSum),
-        player_supply_block_time_max:
-            mySupplyBlocks.length > 0 ? Math.max(...mySupplyBlocks) : 0,
+        player_supply_block_time_max: arrayMax(mySupplyBlocks),
         player_units_produced_avg: avg(unitsProducedSum),
         player_units_killed_avg: avg(unitsKilledSum),
         player_workers_killed_avg: avg(workersKilledSum),
@@ -261,8 +276,8 @@ function computeAggregates(entries) {
             myMmrs.length > 0
                 ? Math.round(myMmrs.reduce((a, b) => a + b, 0) / myMmrs.length)
                 : 0,
-        player_mmr_min: myMmrs.length > 0 ? Math.min(...myMmrs) : 0,
-        player_mmr_max: myMmrs.length > 0 ? Math.max(...myMmrs) : 0,
+        player_mmr_min: arrayMin(myMmrs),
+        player_mmr_max: arrayMax(myMmrs),
         opp_apm_avg: avg(oppApmSum),
         opp_spm_avg: avg(oppSpmSum),
         opp_mmr_avg:
@@ -271,8 +286,8 @@ function computeAggregates(entries) {
                       oppMmrs.reduce((a, b) => a + b, 0) / oppMmrs.length
                   )
                 : 0,
-        opp_mmr_min: oppMmrs.length > 0 ? Math.min(...oppMmrs) : 0,
-        opp_mmr_max: oppMmrs.length > 0 ? Math.max(...oppMmrs) : 0,
+        opp_mmr_min: arrayMin(oppMmrs),
+        opp_mmr_max: arrayMax(oppMmrs),
     }
 }
 
@@ -292,7 +307,13 @@ function getGroupKey(entry, groupBy) {
 
 export function buildTrendSeries(
     replays,
-    { groupBy, filters = {}, settings = {}, series = [] }
+    {
+        groupBy,
+        filters = {},
+        settings = {},
+        series = [],
+        preFilteredEntries = null,
+    }
 ) {
     const metrics = [groupBy, ...series.map((s) => s.metric)]
     const res = runReport(replays, {
@@ -301,6 +322,8 @@ export function buildTrendSeries(
         filters,
         order: [{ [groupBy]: 'asc' }],
         settings,
+        skipTotals: true,
+        preFilteredEntries,
     })
     const rows = res.rows
     return series.map(({ key, metric, label, color }) => ({
@@ -325,8 +348,11 @@ export function runReport(replays, request = {}) {
             ? request.limit
             : null
 
-    const entries = filterReplayEntries(replays, filters, settings)
-    const totals = computeAggregates(entries)
+    const entries = Array.isArray(request.preFilteredEntries)
+        ? request.preFilteredEntries
+        : filterReplayEntries(replays, filters, settings)
+    const shouldSkipTotals = request.skipTotals === true && groupBys.length > 0
+    const totals = shouldSkipTotals ? null : computeAggregates(entries)
 
     let rows = []
     if (groupBys.length === 0) {

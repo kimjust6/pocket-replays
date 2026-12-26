@@ -516,7 +516,7 @@ export function buildPlaymatePerformance(replays, filters = {}, settings = {}) {
 }
 
 export function buildAllPlayersStats(replays, filters = {}, settings = {}) {
-    const entries = filterReplayEntries(replays, filters, settings)
+    const entries = resolveEntries(replays, filters, settings)
     const byPlayer = new Map()
 
     for (const { replay } of entries) {

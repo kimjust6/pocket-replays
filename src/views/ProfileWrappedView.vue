@@ -127,6 +127,8 @@ async function copyWrappedSummary() {
     } catch (_) {}
 }
 
+let profileLoadSeq = 0
+
 async function loadProfileData() {
     if (
         !route.params.userId &&
@@ -143,19 +145,24 @@ async function loadProfileData() {
     const uid = targetUserId.value
     if (!uid) return
 
+    const seq = ++profileLoadSeq
     loading.value = true
     useLocalFallback.value = false
+    remoteWrapped.value = null
     try {
         const data = await fetchWrappedProfile(uid, {
             year: selectedYear.value || 'all',
         })
+        if (seq !== profileLoadSeq) return
         if (data) {
             remoteWrapped.value = data
         } else if (isOwnProfile.value && replays.value.length > 0) {
             useLocalFallback.value = true
         }
     } finally {
-        loading.value = false
+        if (seq === profileLoadSeq) {
+            loading.value = false
+        }
     }
 }
 

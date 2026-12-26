@@ -7,7 +7,7 @@ import {
 } from '../sc2reader/index.js'
 import {
     buildActiveProductionIntervals,
-    sumActiveProductionAt,
+    computeActiveProductionAtSortedSeconds,
 } from './sc2Costs.js'
 import { hashReplayBytesSync } from '../wasm/sc2WasmKernel.js'
 import {
@@ -74,9 +74,9 @@ function findSupplyAtSecond(statsTimeline, second) {
     return best ? `${best.foodUsed}/${best.foodMade}` : null
 }
 
-function extractPlayerBuildOrder(replay, pid, statsTimeline) {
+function extractPlayerBuildOrder(trackerEvents, pid, statsTimeline) {
     const items = []
-    for (const ev of replay.tracker_events || []) {
+    for (const ev of trackerEvents || []) {
         if (!ev) continue
         const second = Math.max(0, Math.round(Number(ev.second) || 0))
 
@@ -131,11 +131,11 @@ function extractPlayerBuildOrder(replay, pid, statsTimeline) {
 
 const CAMERA_SWITCH_MIN_DIST_SQ = 100 // 10 map units squared
 
-function extractPlayerCameraSwitches(replay, player) {
+function extractPlayerCameraSwitches(gameEvents, player) {
     const switches = []
     let prevX = null
     let prevY = null
-    for (const ev of replay.game_events || []) {
+    for (const ev of gameEvents || []) {
         if (!ev || ev.name !== 'CameraEvent') continue
         const matchesPlayer =
             ev.player === player || (ev.player && ev.player.pid === player.pid)
@@ -252,7 +252,7 @@ function normalizeSpellLabel(rawAbility) {
     return formatEntityName(String(rawAbility).replace(/Redirect$/, ''))
 }
 
-function extractPlayerControlAndCommands(replay, player) {
+function extractPlayerControlAndCommands(gameEvents, player) {
     const groups = Array.from({ length: 10 }, (_, i) => ({
         group: i,
         sets: 0,
@@ -268,7 +268,7 @@ function extractPlayerControlAndCommands(replay, player) {
     let queued = 0
     const abilityCounts = new Map()
 
-    for (const ev of replay.game_events || []) {
+    for (const ev of gameEvents || []) {
         if (!ev) continue
         const matchesPlayer =
             ev.player === player || (ev.player && ev.player.pid === player.pid)
@@ -435,8 +435,8 @@ function extractPlayerHeroUnit(player) {
 
 const TOWNHALL_UNITS = new Set(['Nexus', 'CommandCenter', 'Hatchery'])
 
-function extractPlayerSpawn(replay, pid) {
-    for (const ev of replay.tracker_events || []) {
+function extractPlayerSpawn(trackerEvents, pid) {
+    for (const ev of trackerEvents || []) {
         if (!ev || ev.name !== 'UnitBornEvent' || ev.control_pid !== pid)
             continue
         if ((Number(ev.frame) || 0) !== 0) continue
@@ -450,12 +450,65 @@ function extractPlayerSpawn(replay, pid) {
     return null
 }
 
-function extractPlayerTrackerStats(replay, player) {
+function indexReplayEventsByPid(replay) {
+    const trackerByPid = new Map()
+    const gameByPid = new Map()
+    const unitOwnerPid = new Map()
+
+    for (const ev of replay.tracker_events || []) {
+        if (!ev) continue
+        if (
+            (ev.name === 'UnitInitEvent' || ev.name === 'UnitBornEvent') &&
+            ev.unit_id != null &&
+            ev.control_pid != null
+        ) {
+            unitOwnerPid.set(ev.unit_id, ev.control_pid)
+        }
+        const pid =
+            ev.pid ??
+            ev.control_pid ??
+            (ev.unit_id != null ? unitOwnerPid.get(ev.unit_id) : undefined)
+        if (pid === undefined || pid === null) continue
+        let bucket = trackerByPid.get(pid)
+        if (!bucket) {
+            bucket = []
+            trackerByPid.set(pid, bucket)
+        }
+        bucket.push(ev)
+    }
+
+    for (const ev of replay.game_events || []) {
+        if (!ev) continue
+        const pid = ev.player?.pid ?? ev.pid
+        if (pid === undefined || pid === null) continue
+        let bucket = gameByPid.get(pid)
+        if (!bucket) {
+            bucket = []
+            gameByPid.set(pid, bucket)
+        }
+        bucket.push(ev)
+    }
+
+    return { trackerByPid, gameByPid }
+}
+
+function extractPlayerTrackerStats(
+    replay,
+    player,
+    trackerEvents = null,
+    gameEvents = null
+) {
     const pid = player.pid
-    const statsEvents = (replay.tracker_events || [])
+    const playerTracker = trackerEvents || replay.tracker_events || []
+    const playerGame = gameEvents || replay.game_events || []
+    const statsEvents = playerTracker
         .filter((e) => e && e.name === 'PlayerStatsEvent' && e.pid === pid)
         .sort((a, b) => (Number(a.second) || 0) - (Number(b.second) || 0))
-    const activeIntervals = buildActiveProductionIntervals(replay, pid)
+    const activeIntervals = buildActiveProductionIntervals(playerTracker, pid)
+    const activeProdValues = computeActiveProductionAtSortedSeconds(
+        activeIntervals,
+        statsEvents.map((e) => Number(e.second) || 0)
+    )
 
     let maxWorkers = 0
     let unspentSum = 0
@@ -465,7 +518,8 @@ function extractPlayerTrackerStats(replay, player) {
     let prevCapped = false
     const statsTimeline = []
 
-    for (const ev of statsEvents) {
+    for (let evIdx = 0; evIdx < statsEvents.length; evIdx++) {
+        const ev = statsEvents[evIdx]
         const second = Math.max(0, Math.round(Number(ev.second) || 0))
         const workers = Number(ev.workers_active_count) || 0
         if (workers > maxWorkers) maxWorkers = workers
@@ -495,10 +549,7 @@ function extractPlayerTrackerStats(replay, player) {
             (Number(ev.minerals_used_current_army) || 0) +
             (Number(ev.vespene_used_current_army) || 0)
         const totalInProgress = Number(ev.resources_used_in_progress) || 0
-        const activeInProgress = sumActiveProductionAt(
-            activeIntervals,
-            Number(ev.second) || 0
-        )
+        const activeInProgress = activeProdValues[evIdx] || 0
         const queued = Math.max(
             0,
             Math.round(totalInProgress - activeInProgress)
@@ -545,9 +596,9 @@ function extractPlayerTrackerStats(replay, player) {
             (trackerSupplyBlock > 0 ? trackerSupplyBlock : supplyBlockSeconds) *
                 100
         ) / 100
-    const buildOrder = extractPlayerBuildOrder(replay, pid, statsTimeline)
+    const buildOrder = extractPlayerBuildOrder(playerTracker, pid, statsTimeline)
 
-    const cameraSwitches = extractPlayerCameraSwitches(replay, player)
+    const cameraSwitches = extractPlayerCameraSwitches(playerGame, player)
     const activeSeconds = Math.max(
         1,
         Number(player.seconds_played) || replay.length?.seconds || 1
@@ -573,10 +624,10 @@ function extractPlayerTrackerStats(replay, player) {
     }
 
     const { controlGroups, commandStats } = extractPlayerControlAndCommands(
-        replay,
+        playerGame,
         player
     )
-    const spawn = extractPlayerSpawn(replay, pid)
+    const spawn = extractPlayerSpawn(playerTracker, pid)
     const heroUnit = extractPlayerHeroUnit(player)
 
     return {
@@ -606,9 +657,15 @@ export function parseReplayBuffer(buffer, filename = 'replay.SC2Replay') {
 
     const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer)
     const replay = factory.loadReplay(bytes, { filename })
+    const { trackerByPid, gameByPid } = indexReplayEventsByPid(replay)
 
     const players = (replay.players || []).map((p, index) => {
-        const stats = extractPlayerTrackerStats(replay, p)
+        const stats = extractPlayerTrackerStats(
+            replay,
+            p,
+            trackerByPid.get(p.pid) || [],
+            gameByPid.get(p.pid) || []
+        )
         return {
             pid: p.pid ?? index + 1,
             uid: p.uid ?? index,

@@ -125,6 +125,13 @@ const categories = computed(() => {
             }
         }
     }
+    if (
+        props.chartType !== 'bar' &&
+        labels.length > 1 &&
+        labels.every((l) => /^\d{4}-\d{2}-\d{2}/.test(l))
+    ) {
+        labels.sort()
+    }
     return labels
 })
 
@@ -266,7 +273,9 @@ const barGeometry = computed(() => {
         Math.min(38, (groupW - (sCount - 1) * 4) / sCount)
     )
     const totalGroupW = sCount * barW + (sCount - 1) * 4
-    const baselineY = yForValue(yBounds.value.min)
+    const baselineY = yForValue(
+        Math.max(yBounds.value.min, Math.min(yBounds.value.max, 0))
+    )
     return { barW, totalGroupW, baselineY }
 })
 
@@ -461,12 +470,20 @@ function onSvgMouseMove(event) {
                                 barGeometry.totalGroupW / 2 +
                                 sIdx * (barGeometry.barW + 4)
                             "
-                            :y="s.coords[catIdx].y"
+                            :y="
+                                Math.min(
+                                    s.coords[catIdx].y,
+                                    barGeometry.baselineY
+                                )
+                            "
                             :width="barGeometry.barW"
                             :height="
                                 Math.max(
                                     1,
-                                    barGeometry.baselineY - s.coords[catIdx].y
+                                    Math.abs(
+                                        barGeometry.baselineY -
+                                            s.coords[catIdx].y
+                                    )
                                 )
                             "
                             :fill="s.color"

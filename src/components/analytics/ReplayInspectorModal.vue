@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import {
     TIMELINE_METRICS_INSPECTOR as TIMELINE_METRICS,
     buildPlayerTimelineSeries,
@@ -93,6 +93,30 @@ const timelineSeries = computed(() =>
           )
         : []
 )
+
+function onWindowKeydown(e) {
+    if (e.key === 'Escape' && props.replay) {
+        emit('close')
+    }
+}
+
+watch(
+    () => Boolean(props.replay),
+    (isOpen) => {
+        if (typeof window === 'undefined') return
+        window.removeEventListener('keydown', onWindowKeydown)
+        if (isOpen) {
+            window.addEventListener('keydown', onWindowKeydown)
+        }
+    },
+    { immediate: true }
+)
+
+onBeforeUnmount(() => {
+    if (typeof window !== 'undefined') {
+        window.removeEventListener('keydown', onWindowKeydown)
+    }
+})
 </script>
 
 <template>

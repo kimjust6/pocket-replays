@@ -178,28 +178,34 @@ onRecordCreateRequest((e) => {
     )
 
     const userId = String(e.record.get('user') || '').trim()
-    const { hash, replayKey } = validateReplayWrite(e, { isCreate: true })
+    const { hash, effectiveHash, replayKey } = validateReplayWrite(e, {
+        isCreate: true,
+    })
+    const dedupHash = effectiveHash || hash
 
-    if (userId && (hash || replayKey)) {
-        const lookupKeys = [
-            ['hash', hash],
-            ['replayKey', replayKey],
-        ]
-        for (const [field, value] of lookupKeys) {
-            if (!value) continue
-            let existing = null
-            try {
-                existing = $app.findFirstRecordByFilter(
-                    'replays',
-                    `user = {:user} && ${field} = {:value}`,
-                    { user: userId, value }
-                )
-            } catch (_) {}
-            if (existing) {
-                throw new BadRequestError(
-                    'Duplicate replay already exists in your library.'
-                )
-            }
+    if (userId && (dedupHash || replayKey)) {
+        const clauses = []
+        const params = { user: userId }
+        if (dedupHash) {
+            clauses.push('hash = {:hash}')
+            params.hash = dedupHash
+        }
+        if (replayKey) {
+            clauses.push('replayKey = {:replayKey}')
+            params.replayKey = replayKey
+        }
+        let existing = null
+        try {
+            existing = $app.findFirstRecordByFilter(
+                'replays',
+                `user = {:user} && (${clauses.join(' || ')})`,
+                params
+            )
+        } catch (_) {}
+        if (existing) {
+            throw new BadRequestError(
+                'Duplicate replay already exists in your library.'
+            )
         }
     }
 
@@ -213,6 +219,10 @@ onRecordAfterCreateSuccess((e) => {
     )
     syncReplayPlayersIndex($app, e.record)
     syncReplayDetailsRecord($app, e.record)
+    if (globalThis.__sc2WrappedCache instanceof Map) {
+        globalThis.__sc2WrappedCache.clear()
+    }
+    globalThis.__sc2LeaderboardCache = null
 }, 'replays')
 
 onRecordAfterUpdateSuccess((e) => {
@@ -221,7 +231,27 @@ onRecordAfterUpdateSuccess((e) => {
     )
     syncReplayPlayersIndex($app, e.record)
     syncReplayDetailsRecord($app, e.record)
+    if (globalThis.__sc2WrappedCache instanceof Map) {
+        globalThis.__sc2WrappedCache.clear()
+    }
+    globalThis.__sc2LeaderboardCache = null
 }, 'replays')
+
+if (typeof onRecordAfterDeleteSuccess === 'function') {
+    onRecordAfterDeleteSuccess((e) => {
+        if (globalThis.__sc2WrappedCache instanceof Map) {
+            globalThis.__sc2WrappedCache.clear()
+        }
+        globalThis.__sc2LeaderboardCache = null
+    }, 'replays')
+}
+
+onRecordAfterUpdateSuccess((e) => {
+    if (globalThis.__sc2WrappedCache instanceof Map) {
+        globalThis.__sc2WrappedCache.clear()
+    }
+    globalThis.__sc2LeaderboardCache = null
+}, 'users')
 
 // Validate updated replay metadata/parsedData on update
 onRecordUpdateRequest((e) => {
@@ -230,23 +260,6 @@ onRecordUpdateRequest((e) => {
     )
     validateReplayWrite(e, { isCreate: false })
     return e.next()
-}, 'replays')
-
-// Keep normalized replay_players and replay_details synchronized on replay create/update
-onRecordAfterCreateSuccess((e) => {
-    const { syncReplayPlayersIndex, syncReplayDetailsRecord } = require(
-        `${__hooks}/pages/utils/replayValidation.js`
-    )
-    syncReplayPlayersIndex($app, e.record)
-    syncReplayDetailsRecord($app, e.record)
-}, 'replays')
-
-onRecordAfterUpdateSuccess((e) => {
-    const { syncReplayPlayersIndex, syncReplayDetailsRecord } = require(
-        `${__hooks}/pages/utils/replayValidation.js`
-    )
-    syncReplayPlayersIndex($app, e.record)
-    syncReplayDetailsRecord($app, e.record)
 }, 'replays')
 
 // Prune duplicate replay records (scoped to authenticated user, or all users for superuser)
@@ -295,14 +308,22 @@ routerAdd('POST', '/api/replays/prune-duplicates', (e) => {
                     }
                 ) || []
         } else {
-            records =
-                $app.findRecordsByFilter(
-                    'replays',
-                    "id != ''",
-                    'created,id',
-                    1000,
-                    0
-                ) || []
+            let offset = 0
+            const batchSize = 1000
+            while (true) {
+                const batch =
+                    $app.findRecordsByFilter(
+                        'replays',
+                        "id != ''",
+                        'created,id',
+                        batchSize,
+                        offset
+                    ) || []
+                if (batch.length === 0) break
+                records.push(...batch)
+                if (batch.length < batchSize) break
+                offset += batchSize
+            }
         }
     } catch (err) {
         $app.logger().error(

@@ -107,6 +107,9 @@ export function mapRecordToReplay(record, fileToken = '') {
     }
 }
 
+const FILE_TOKEN_TTL_MS = 30000
+const fileTokenCache = new WeakMap()
+
 export async function getProtectedFileToken({ pbClient = pb } = {}) {
     if (
         typeof pbClient.files?.getToken !== 'function' ||
@@ -114,8 +117,22 @@ export async function getProtectedFileToken({ pbClient = pb } = {}) {
     ) {
         return ''
     }
+    const authToken = pbClient.authStore?.token || ''
+    const now = Date.now()
+    const cached = fileTokenCache.get(pbClient)
+    if (
+        cached &&
+        cached.authToken === authToken &&
+        now - cached.cachedAt < FILE_TOKEN_TTL_MS
+    ) {
+        return cached.token
+    }
     try {
-        return (await pbClient.files.getToken()) || ''
+        const token = (await pbClient.files.getToken()) || ''
+        if (token) {
+            fileTokenCache.set(pbClient, { authToken, token, cachedAt: now })
+        }
+        return token
     } catch (_) {
         return ''
     }

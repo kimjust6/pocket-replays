@@ -187,8 +187,12 @@ export function analyzeUserAccounts(
     for (const rawIdOrName of prefs.confirmed || []) {
         const key = normalizeKey(rawIdOrName)
         if (!key) continue
+        const rawBattleNetId = extractBattleNetId(rawIdOrName)
         const alreadyIncluded = confirmedAccounts.some(
-            (a) => a.key === key || a.names.some((n) => normalizeKey(n) === key)
+            (a) =>
+                a.key === key ||
+                (rawBattleNetId && extractBattleNetId(a) === rawBattleNetId) ||
+                a.names.some((n) => normalizeKey(n) === key)
         )
         if (!alreadyIncluded) {
             confirmedAccounts.push({

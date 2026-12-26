@@ -152,15 +152,14 @@ const SORT_COMPARATORS = {
         String(a.replay.date || '').localeCompare(String(b.replay.date || '')),
 }
 
-const entries = computed(() => {
-    const base = (
-        Array.isArray(props.filteredEntries)
-            ? props.filteredEntries
-            : filterReplayEntries(props.replays, props.filters, {
-                  account_name: props.accountName,
-                  owned_accounts: props.ownedAccounts,
-              })
-    ).map((entry) => ({
+const enrichedBase = computed(() => {
+    const list = Array.isArray(props.filteredEntries)
+        ? props.filteredEntries
+        : filterReplayEntries(props.replays, props.filters, {
+              account_name: props.accountName,
+              owned_accounts: props.ownedAccounts,
+          })
+    return list.map((entry) => ({
         ...entry,
         favored: getFavoredStatus(entry.primary, entry.opponent),
         leagueMatchup: getLeagueMatchupLabel(entry.primary, entry.opponent),
@@ -168,6 +167,10 @@ const entries = computed(() => {
             ? entry.replay.messages.length
             : 0,
     }))
+})
+
+const entries = computed(() => {
+    const base = enrichedBase.value
 
     const q = searchQuery.value.trim().toLowerCase()
     const activeRules = filterRules.value.filter(

@@ -52,14 +52,28 @@ const selectedMonth = useQueryParamString('month', '', (v) =>
     /^\d{4}-\d{2}$/.test(v)
 )
 
+let monthAutoSelected = false
+
 watch(
     () => report.value.months,
     (months) => {
-        if (/^\d{4}-\d{2}$/.test(selectedMonth.value)) return
+        if (/^\d{4}-\d{2}$/.test(selectedMonth.value)) {
+            if (!monthAutoSelected && months.length > 0) {
+                // User already has an explicit ?month= query param or shifted manually
+                return
+            }
+            if (monthAutoSelected && months.length > 0) {
+                selectedMonth.value = months[months.length - 1]
+                monthAutoSelected = false
+            }
+            return
+        }
         if (months.length > 0) {
             selectedMonth.value = months[months.length - 1]
+            monthAutoSelected = false
         } else {
             selectedMonth.value = new Date().toISOString().slice(0, 7)
+            monthAutoSelected = true
         }
     },
     { immediate: true }
@@ -128,6 +142,7 @@ const calendarCells = computed(() => {
 })
 
 const yearMonths = computed(() => {
+    if (viewMode.value !== 'year') return []
     const y = selectedYear.value
     return MONTH_NAMES.map((name, idx) => {
         const m = idx + 1

@@ -226,11 +226,17 @@ export function getUpgradeResourceCost(upgradeTypeName) {
  * Build active [startSec, endSec, cost] intervals for a player's in-progress
  * buildings, training units, and researching upgrades.
  */
-export function buildActiveProductionIntervals(replay, pid) {
+export function buildActiveProductionIntervals(
+    replayOrEvents,
+    pid
+) {
     const intervals = []
     const pendingBuildings = new Map()
+    const trackerEvents = Array.isArray(replayOrEvents)
+        ? replayOrEvents
+        : replayOrEvents?.tracker_events || []
 
-    for (const ev of replay.tracker_events || []) {
+    for (const ev of trackerEvents) {
         if (!ev) continue
         const sec = Math.max(0, Number(ev.second) || 0)
 
@@ -301,4 +307,41 @@ export function sumActiveProductionAt(intervals, second) {
         }
     }
     return total
+}
+
+/**
+ * Sweep-line evaluation of active production cost at sorted timestamps.
+ * Complexity: O((S + I) log I) instead of O(S * I).
+ */
+export function computeActiveProductionAtSortedSeconds(intervals, seconds) {
+    const len = seconds.length
+    const out = new Array(len).fill(0)
+    if (len === 0 || !intervals || intervals.length === 0) return out
+
+    const starts = intervals
+        .map((iv) => ({ sec: iv.start, cost: iv.cost }))
+        .sort((a, b) => a.sec - b.sec)
+    const ends = intervals
+        .filter((iv) => Number.isFinite(iv.end))
+        .map((iv) => ({ sec: iv.end, cost: iv.cost }))
+        .sort((a, b) => a.sec - b.sec)
+
+    let sIdx = 0
+    let eIdx = 0
+    let activeCost = 0
+
+    for (let i = 0; i < len; i++) {
+        const sec = seconds[i]
+        while (sIdx < starts.length && starts[sIdx].sec <= sec) {
+            activeCost += starts[sIdx].cost
+            sIdx += 1
+        }
+        while (eIdx < ends.length && ends[eIdx].sec <= sec) {
+            activeCost -= ends[eIdx].cost
+            eIdx += 1
+        }
+        out[i] = Math.max(0, activeCost)
+    }
+
+    return out
 }

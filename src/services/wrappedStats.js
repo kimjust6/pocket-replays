@@ -91,15 +91,22 @@ function resolvePlaystylePersona({
     }
 }
 
+function getReplayDateMs(r) {
+    if (typeof r?.playedAtMs === 'number' && Number.isFinite(r.playedAtMs)) {
+        return r.playedAtMs
+    }
+    const raw = r?.date || r?.playedAt || r?.replayDate || r?.created
+    if (!raw) return 0
+    const ms = new Date(raw).getTime()
+    return Number.isFinite(ms) ? ms : 0
+}
+
 export function extractAvailableYears(replays) {
     const years = new Set()
     for (const r of replays || []) {
-        const raw = r?.playedAt || r?.replayDate || r?.created
-        if (!raw) continue
-        const d = new Date(raw)
-        if (!Number.isNaN(d.getTime())) {
-            years.add(String(d.getFullYear()))
-        }
+        const ms = getReplayDateMs(r)
+        if (!ms) continue
+        years.add(String(new Date(ms).getFullYear()))
     }
     return Array.from(years).sort((a, b) => Number(b) - Number(a))
 }
@@ -112,12 +119,10 @@ export function buildWrappedProfile(
     const scopedReplays =
         yearFilter && yearFilter !== 'all'
             ? allReplays.filter((r) => {
-                  const raw = r?.playedAt || r?.replayDate || r?.created
-                  if (!raw) return false
-                  const d = new Date(raw)
+                  const ms = getReplayDateMs(r)
                   return (
-                      !Number.isNaN(d.getTime()) &&
-                      String(d.getFullYear()) === String(yearFilter)
+                      ms > 0 &&
+                      String(new Date(ms).getFullYear()) === String(yearFilter)
                   )
               })
             : allReplays
@@ -136,7 +141,7 @@ export function buildWrappedProfile(
     }
 
     const sorted = [...entries].sort(
-        (a, b) => (a.replay?.playedAtMs || 0) - (b.replay?.playedAtMs || 0)
+        (a, b) => getReplayDateMs(a.replay) - getReplayDateMs(b.replay)
     )
 
     let wins = 0
@@ -237,7 +242,7 @@ export function buildWrappedProfile(
                     value: Math.round(apm),
                     mapName: replay.mapName || 'Unknown',
                     replayId: replay.id,
-                    date: replay.playedAt || '',
+                    date: replay.date || replay.playedAt || '',
                 }
             }
         }
@@ -281,8 +286,9 @@ export function buildWrappedProfile(
         if (gt === '1v1') oneVOneCount += 1
         gameTypeMap.set(gt, (gameTypeMap.get(gt) || 0) + 1)
 
-        if (replay.playedAtMs) {
-            const d = new Date(replay.playedAtMs)
+        const playedMs = getReplayDateMs(replay)
+        if (playedMs > 0) {
+            const d = new Date(playedMs)
             const dow = DAY_NAMES[d.getDay()]
             if (!dayOfWeekMap.has(dow)) {
                 dayOfWeekMap.set(dow, { day: dow, games: 0, wins: 0 })

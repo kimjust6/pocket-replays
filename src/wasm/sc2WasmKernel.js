@@ -63,17 +63,23 @@ function ensureMemory(mem, neededBytes) {
         const extraPages = Math.ceil(
             (neededBytes - mem.buffer.byteLength) / 65536
         )
-        mem.grow(extraPages)
+        try {
+            mem.grow(extraPages)
+        } catch (_) {
+            return false
+        }
     }
+    return true
 }
 
 function ensureMpqTable(exports, table) {
-    if (mpqTableUploaded) return
-    ensureMemory(exports.memory, SCRATCH_PTR)
+    if (mpqTableUploaded) return true
+    if (!ensureMemory(exports.memory, SCRATCH_PTR)) return false
     new Uint32Array(exports.memory.buffer, MPQ_TABLE_PTR, table.length).set(
         table
     )
     mpqTableUploaded = true
+    return true
 }
 
 export function hashReplayBytesJs(bytes) {
@@ -91,7 +97,7 @@ export function hashReplayBytesJs(bytes) {
 
 function runWasmFnv1aDual(exports, bytes) {
     const mem = exports.memory
-    ensureMemory(mem, SCRATCH_PTR + bytes.length)
+    if (!ensureMemory(mem, SCRATCH_PTR + bytes.length)) return null
     new Uint8Array(mem.buffer, SCRATCH_PTR, bytes.length).set(bytes)
     const packed = BigInt(exports.fnv1a_dual(SCRATCH_PTR, bytes.length))
     const h1 = Number(packed & 0xffffffffn) >>> 0
@@ -113,7 +119,11 @@ export async function hashReplayBytesWasm(buffer) {
     if (!exports?.fnv1a_dual || !exports?.memory) {
         return { hash: hashReplayBytesJs(bytes), wasm: false }
     }
-    return { hash: runWasmFnv1aDual(exports, bytes), wasm: true }
+    const hash = runWasmFnv1aDual(exports, bytes)
+    if (hash === null) {
+        return { hash: hashReplayBytesJs(bytes), wasm: false }
+    }
+    return { hash, wasm: true }
 }
 
 /**
@@ -130,7 +140,7 @@ export function hashReplayBytesSync(buffer) {
     ) {
         return hashReplayBytesJs(bytes)
     }
-    return runWasmFnv1aDual(exports, bytes)
+    return runWasmFnv1aDual(exports, bytes) ?? hashReplayBytesJs(bytes)
 }
 
 /**
@@ -141,8 +151,8 @@ export function mpqHashWasm(str, hashType, encryptionTable) {
     if (!exports?.mpq_hash || !exports?.memory) return null
 
     const len = str.length
-    ensureMpqTable(exports, encryptionTable)
-    ensureMemory(exports.memory, SCRATCH_PTR + len)
+    if (!ensureMpqTable(exports, encryptionTable)) return null
+    if (!ensureMemory(exports.memory, SCRATCH_PTR + len)) return null
 
     const view = new Uint8Array(exports.memory.buffer, SCRATCH_PTR, len)
     for (let i = 0; i < len; i++) {
@@ -165,8 +175,8 @@ export function mpqDecryptWasm(data, key, encryptionTable) {
     const wordCount = len >>> 2
     if (wordCount === 0) return new Uint8Array(data)
 
-    ensureMpqTable(exports, encryptionTable)
-    ensureMemory(exports.memory, SCRATCH_PTR + len)
+    if (!ensureMpqTable(exports, encryptionTable)) return null
+    if (!ensureMemory(exports.memory, SCRATCH_PTR + len)) return null
 
     new Uint8Array(exports.memory.buffer, SCRATCH_PTR, len).set(data)
     exports.mpq_decrypt(SCRATCH_PTR, wordCount, key | 0, MPQ_TABLE_PTR)
@@ -189,7 +199,7 @@ export function creepSpreadCountWasm(units) {
     if (count === 0) return 0
 
     const OFFSET = 64
-    ensureMemory(exports.memory, SCRATCH_PTR + count * 12)
+    if (!ensureMemory(exports.memory, SCRATCH_PTR + count * 12)) return null
     const buf = new Int32Array(exports.memory.buffer, SCRATCH_PTR, count * 3)
 
     for (let i = 0; i < count; i++) {
@@ -241,7 +251,7 @@ export function bwtInverseWasm(tt, nblock, origPtr, unzftab, maxOut) {
     const tPosPtr = ttPtr + ttBytes
     const outPtr = tPosPtr + tPosBytes
 
-    ensureMemory(exports.memory, outPtr + outCap)
+    if (!ensureMemory(exports.memory, outPtr + outCap)) return null
     const memU8 = new Uint8Array(exports.memory.buffer)
     const cftabView = new Int32Array(exports.memory.buffer, cftabPtr, 257)
     cftabView[0] = 0

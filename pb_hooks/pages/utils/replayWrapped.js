@@ -3,6 +3,7 @@ const {
     buildUserMatchIdentifiers,
     collectUserLibraryReplays,
     extractToonId,
+    isReplayOwnerPublic,
     readRecordField,
     parseJsonSafe,
     playerMatchesIdentifiers,
@@ -786,6 +787,11 @@ function handleWrappedProfileRequest(e, deps = {}) {
         return e.json(404, { message: 'Profile not found.' })
     }
 
+    const callerId = String(e?.auth?.id || '').trim()
+    if (callerId !== userId && !isReplayOwnerPublic(app, userId)) {
+        return e.json(403, { message: 'This profile is private.' })
+    }
+
     try {
         const ownRecords =
             app.findRecordsByFilter(
@@ -858,9 +864,14 @@ function handleWrappedProfileRequest(e, deps = {}) {
             }
         }
 
+        const ownerPublicCache = new Map()
+        const isOwnerPublic = (ownerId) =>
+            isReplayOwnerPublic(app, ownerId, ownerPublicCache)
+
         const replayRecords = collectUserLibraryReplays(
             userRecord,
-            ownRecords.concat(candidateShared)
+            ownRecords.concat(candidateShared),
+            { isOwnerPublic, summaryOnly: true }
         )
         const payload = buildServerWrappedProfile(
             userRecord,
@@ -868,6 +879,17 @@ function handleWrappedProfileRequest(e, deps = {}) {
             yearFilter
         )
         if (!deps.bypassCache) {
+            if (cache.size >= 200) {
+                for (const [k, v] of cache.entries()) {
+                    if (!v || nowMs - v.cachedAt >= WRAPPED_CACHE_TTL_MS) {
+                        cache.delete(k)
+                    }
+                }
+                if (cache.size >= 200) {
+                    const firstKey = cache.keys().next().value
+                    if (firstKey !== undefined) cache.delete(firstKey)
+                }
+            }
             cache.set(cacheKey, { cachedAt: nowMs, payload })
         }
         return e.json(200, payload)

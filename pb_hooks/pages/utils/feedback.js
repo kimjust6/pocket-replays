@@ -96,6 +96,12 @@ function validateFeedbackPayload(raw) {
     }
 
     if (type === 'bug') {
+        if (message.length > 5000) {
+            return {
+                ok: false,
+                error: 'Details must be 5000 characters or fewer.',
+            }
+        }
         const steps = stepsToReproduce || message
         if (!steps || steps.length > 5000) {
             return {

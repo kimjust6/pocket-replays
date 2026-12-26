@@ -66,11 +66,21 @@ function isVerifiedReplayRecord(rec) {
     )
 }
 
-function collectOwnBattleNetIdentifiers(ownRecords) {
+function getCachedParsedData(rec, parsedCache) {
+    if (!rec || typeof rec !== 'object') return null
+    if (parsedCache && parsedCache.has(rec)) {
+        return parsedCache.get(rec)
+    }
+    const parsed = parseJsonSafe(readRecordField(rec, 'parsedData'))
+    if (parsedCache) parsedCache.set(rec, parsed)
+    return parsed
+}
+
+function collectOwnBattleNetIdentifiers(ownRecords, parsedCache = null) {
     const ownIds = new Set()
     for (const rec of ownRecords || []) {
         if (!isVerifiedReplayRecord(rec)) continue
-        const parsed = parseJsonSafe(readRecordField(rec, 'parsedData'))
+        const parsed = getCachedParsedData(rec, parsedCache)
         const players = Array.isArray(parsed?.players) ? parsed.players : []
         for (const p of players) {
             if (!p || typeof p !== 'object') continue
@@ -89,11 +99,11 @@ function collectOwnBattleNetIdentifiers(ownRecords) {
     return ownIds
 }
 
-function inferPrimaryIdentifiersFromReplays(ownRecords) {
+function inferPrimaryIdentifiersFromReplays(ownRecords, parsedCache = null) {
     const counts = new Map()
     for (const rec of ownRecords || []) {
         if (!isVerifiedReplayRecord(rec)) continue
-        const parsed = parseJsonSafe(readRecordField(rec, 'parsedData'))
+        const parsed = getCachedParsedData(rec, parsedCache)
         const players = Array.isArray(parsed?.players) ? parsed.players : []
         const seenInGame = new Set()
         for (const p of players) {
@@ -128,8 +138,12 @@ function inferPrimaryIdentifiersFromReplays(ownRecords) {
     return best ? Array.from(best.values) : []
 }
 
-function buildUserMatchIdentifiers(authRecord, ownRecords) {
-    const ownIds = collectOwnBattleNetIdentifiers(ownRecords)
+function buildUserMatchIdentifiers(
+    authRecord,
+    ownRecords,
+    parsedCache = null
+) {
+    const ownIds = collectOwnBattleNetIdentifiers(ownRecords, parsedCache)
     if (ownIds.size === 0) {
         return new Set()
     }
@@ -240,9 +254,9 @@ function mergeHeavyReplayDetails(parsed, details) {
 
 function serializeReplaySummary(
     rec,
-    { isShared = false, summaryOnly = false } = {}
+    { isShared = false, summaryOnly = false, parsedCache = null } = {}
 ) {
-    const rawParsed = parseJsonSafe(readRecordField(rec, 'parsedData'))
+    const rawParsed = getCachedParsedData(rec, parsedCache)
     const parsed = summaryOnly ? stripHeavyReplayDetails(rawParsed) : rawParsed
     const col = typeof rec?.collection === 'function' ? rec.collection() : null
     const replayFile = String(readRecordField(rec, 'replayFile') || '').trim()
@@ -280,6 +294,7 @@ function collectUserLibraryReplays(authRecord, allRecords, deps = {}) {
             ? deps.isOwnerPublic
             : () => true
     const summaryOnly = Boolean(deps.summaryOnly)
+    const parsedCache = deps.parsedCache || new WeakMap()
 
     for (const rec of allRecords || []) {
         if (!rec) continue
@@ -288,7 +303,11 @@ function collectUserLibraryReplays(authRecord, allRecords, deps = {}) {
         else otherRecords.push(rec)
     }
 
-    const identifiers = buildUserMatchIdentifiers(authRecord, ownRecords)
+    const identifiers = buildUserMatchIdentifiers(
+        authRecord,
+        ownRecords,
+        parsedCache
+    )
     const seenHashes = new Set()
     const seenKeys = new Set()
     const items = []
@@ -301,7 +320,11 @@ function collectUserLibraryReplays(authRecord, allRecords, deps = {}) {
         if (hash) seenHashes.add(hash)
         if (replayKey) seenKeys.add(replayKey)
         items.push(
-            serializeReplaySummary(rec, { isShared: false, summaryOnly })
+            serializeReplaySummary(rec, {
+                isShared: false,
+                summaryOnly,
+                parsedCache,
+            })
         )
     }
 
@@ -380,30 +403,72 @@ function authorizeReplayAccess(app, authRecord, rec) {
         return { authorized: false, isShared: true }
     }
 
-    let ownRecords = []
+    let identifiers = new Set()
+    let usedIndex = false
     try {
-        ownRecords =
-            app.findRecordsByFilter(
-                'replays',
-                'user = {:user}',
-                'created',
-                0,
-                0,
-                {
-                    user: callerId,
-                }
-            ) || []
-    } catch (err) {
-        try {
-            app.logger().warn(
-                'Failed to load caller replays for shared access check',
-                'error',
-                err
+        if (app.findCollectionByNameOrId('replay_players')) {
+            usedIndex = true
+            const callerPlayers =
+                app.findRecordsByFilter(
+                    'replay_players',
+                    'owner = {:owner}',
+                    '-created',
+                    500,
+                    0,
+                    { owner: callerId }
+                ) || []
+            const prefs = parseJsonSafe(
+                readRecordField(authRecord, 'accountPreferences')
             )
-        } catch (_) {}
+            const confirmedAccounts = Array.isArray(prefs?.confirmedAccounts)
+                ? prefs.confirmedAccounts
+                : []
+            for (const acc of confirmedAccounts) {
+                const handle = String(acc?.toonHandle || '')
+                    .trim()
+                    .toLowerCase()
+                if (handle) identifiers.add(handle)
+                const tid = extractToonId(handle || acc?.id)
+                if (tid) identifiers.add(tid)
+            }
+            for (const pm of callerPlayers) {
+                const handle = String(readRecordField(pm, 'toonHandle'))
+                    .trim()
+                    .toLowerCase()
+                const tid = String(readRecordField(pm, 'toonId')).trim()
+                if (handle) identifiers.add(handle)
+                if (tid) identifiers.add(tid)
+            }
+        }
+    } catch (_) {
+        usedIndex = false
     }
 
-    const identifiers = buildUserMatchIdentifiers(authRecord, ownRecords)
+    if (!usedIndex) {
+        let ownRecords = []
+        try {
+            ownRecords =
+                app.findRecordsByFilter(
+                    'replays',
+                    'user = {:user}',
+                    'created',
+                    0,
+                    0,
+                    {
+                        user: callerId,
+                    }
+                ) || []
+        } catch (err) {
+            try {
+                app.logger().warn(
+                    'Failed to load caller replays for shared access check',
+                    'error',
+                    err
+                )
+            } catch (_) {}
+        }
+        identifiers = buildUserMatchIdentifiers(authRecord, ownRecords)
+    }
     if (identifiers.size === 0) {
         return { authorized: false, isShared: true }
     }
@@ -487,10 +552,6 @@ function syncReplayDetailsRecord(app, rec, RecordCtor) {
 
     const parsed = parseJsonSafe(readRecordField(rec, 'parsedData'))
     const details = extractHeavyReplayDetails(parsed)
-    if (!details) return
-
-    const Ctor = RecordCtor || (typeof Record !== 'undefined' ? Record : null)
-    if (!Ctor) return
 
     let existing = null
     try {
@@ -502,7 +563,27 @@ function syncReplayDetailsRecord(app, rec, RecordCtor) {
     } catch (_) {
         existing = null
     }
+    if (!details) {
+        if (existing && typeof app.delete === 'function') {
+            try {
+                app.delete(existing)
+            } catch (_) {}
+        }
+        return
+    }
+
+    const Ctor = RecordCtor || (typeof Record !== 'undefined' ? Record : null)
+    if (!Ctor) return
     const target = existing || new Ctor(col)
+    if (existing) {
+        const prevDetails = parseJsonSafe(readRecordField(existing, 'details'))
+        if (
+            prevDetails &&
+            JSON.stringify(prevDetails) === JSON.stringify(details)
+        ) {
+            return
+        }
+    }
     target.set('replay', replayId)
     target.set('details', details)
     app.save(target)
@@ -631,10 +712,15 @@ function handleReplayLibraryRequest(e, deps = {}) {
                         rParams[key] = rid
                         return `id = {:${key}}`
                     })
+                    let sharedFilter = `(${rClauses.join(' || ')})`
+                    if (before) {
+                        rParams.before = before
+                        sharedFilter += ' && replayDate < {:before}'
+                    }
                     candidateShared =
                         app.findRecordsByFilter(
                             'replays',
-                            rClauses.join(' || '),
+                            sharedFilter,
                             '-replayDate,-created',
                             200,
                             0,
@@ -688,8 +774,20 @@ function handleReplayLibraryRequest(e, deps = {}) {
         { isOwnerPublic, summaryOnly }
     )
     if (limit > 0) {
+        items.sort((a, b) => {
+            const dateCmp = String(b.replayDate || '').localeCompare(
+                String(a.replayDate || '')
+            )
+            if (dateCmp !== 0) return dateCmp
+            return String(b.created || '').localeCompare(
+                String(a.created || '')
+            )
+        })
         const sliced = items.slice(0, limit)
-        const nextBefore = sliced.length > 0 ? sliced[0].replayDate || '' : ''
+        const nextBefore =
+            sliced.length > 0
+                ? sliced[sliced.length - 1].replayDate || ''
+                : ''
         return e.json(200, { items: sliced, hasMore, nextBefore })
     }
     return e.json(200, { items })

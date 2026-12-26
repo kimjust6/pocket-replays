@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
@@ -20,6 +20,16 @@ const DEFAULT_TIMEZONE = '(GMT -5:00) Eastern Time (US & Canada), Bogota, Lima'
 const timezone = ref(authStore.accountPreferences?.timezone || DEFAULT_TIMEZONE)
 const publicAccount = ref(authStore.accountPreferences?.publicAccount || 'Yes')
 const prefsSaving = ref(false)
+
+watch(
+    () => authStore.accountPreferences,
+    (prefs) => {
+        if (!prefs) return
+        if (prefs.timezone) timezone.value = prefs.timezone
+        if (prefs.publicAccount) publicAccount.value = prefs.publicAccount
+    },
+    { deep: true }
+)
 
 const oldPassword = ref('')
 const newPassword = ref('')

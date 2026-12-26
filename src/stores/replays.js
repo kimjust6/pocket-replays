@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { shallowRef } from 'vue'
 
 export const useReplayStore = defineStore('replays', () => {
-    const replays = ref([])
+    const replays = shallowRef([])
 
     function setReplays(list) {
         replays.value = Array.isArray(list) ? list : []
@@ -17,7 +17,37 @@ export const useReplayStore = defineStore('replays', () => {
                 (replay.id && r.id === replay.id)
         )
         if (!exists) {
-            replays.value.push(replay)
+            replays.value = [...replays.value, replay]
+        }
+    }
+
+    function addReplays(list) {
+        if (!Array.isArray(list) || list.length === 0) return
+        const existingDbIds = new Set()
+        const existingHashes = new Set()
+        const existingIds = new Set()
+        for (const r of replays.value) {
+            if (r.dbId) existingDbIds.add(r.dbId)
+            if (r.hash) existingHashes.add(r.hash)
+            if (r.id) existingIds.add(r.id)
+        }
+        const toAdd = []
+        for (const replay of list) {
+            if (!replay) continue
+            if (
+                (replay.dbId && existingDbIds.has(replay.dbId)) ||
+                (replay.hash && existingHashes.has(replay.hash)) ||
+                (replay.id && existingIds.has(replay.id))
+            ) {
+                continue
+            }
+            if (replay.dbId) existingDbIds.add(replay.dbId)
+            if (replay.hash) existingHashes.add(replay.hash)
+            if (replay.id) existingIds.add(replay.id)
+            toAdd.push(replay)
+        }
+        if (toAdd.length > 0) {
+            replays.value = [...replays.value, ...toAdd]
         }
     }
 
@@ -54,6 +84,7 @@ export const useReplayStore = defineStore('replays', () => {
         replays,
         setReplays,
         addReplay,
+        addReplays,
         updateReplay,
         removeReplayByDbId,
         getReplayById,

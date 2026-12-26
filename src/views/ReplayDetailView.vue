@@ -241,6 +241,7 @@ function playerLeagueLabel(mmr) {
 
 async function hydrateTimelineIfMissing() {
     const current = replay.value
+    const targetId = replayId.value
     const needsBackfill =
         hasTimelineData.value &&
         players.value.some(
@@ -256,6 +257,7 @@ async function hydrateTimelineIfMissing() {
         // First try lazy-fetching full detail JSON if the library was loaded in summary mode
         if (current.dbId && authStore.isAuthenticated) {
             const full = await fetchReplayDetail(current.dbId)
+            if (replayId.value !== targetId) return
             if (
                 full &&
                 Array.isArray(full.players) &&

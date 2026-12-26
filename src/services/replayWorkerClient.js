@@ -97,6 +97,17 @@ export function createReplayParseQueue(options = {}) {
             drain()
         }
 
+        worker.onmessageerror = () => {
+            const job = slot.activeJob
+            slot.activeJob = null
+            if (job) {
+                job.reject(
+                    new Error('Replay worker failed to deserialize response.')
+                )
+            }
+            drain()
+        }
+
         pool.push(slot)
         return slot
     }
@@ -104,7 +115,10 @@ export function createReplayParseQueue(options = {}) {
     function dispatchToWorker(slot, job) {
         slot.activeJob = job
         // Copy into an independent ArrayBuffer so transferring ownership never detaches the caller's buffer
-        const copy = new Uint8Array(job.buffer).slice().buffer
+        const copy =
+            job.buffer instanceof ArrayBuffer
+                ? job.buffer.slice(0)
+                : new Uint8Array(job.buffer).buffer
         slot.worker.postMessage(
             { id: job.id, buffer: copy, filename: job.filename },
             [copy]

@@ -62,7 +62,9 @@ function getBaseUrl() {
             )
         }
     }
-    return DEFAULT_BASE_URL
+    cachedBaseUrl = DEFAULT_BASE_URL
+    cachedBaseUrlTs = now
+    return cachedBaseUrl
 }
 
 /**
@@ -168,6 +170,14 @@ function safeToIsoString(rawDate) {
  * @param {string} rawVal
  * @returns {boolean}
  */
+const NAMED_URI_ENTITIES = {
+    colon: ':',
+    tab: '\t',
+    newline: '\n',
+    amp: '&',
+    sol: '/',
+}
+
 function isDangerousUriValue(rawVal) {
     if (!rawVal || typeof rawVal !== 'string') return false
     const decoded = rawVal
@@ -178,6 +188,10 @@ function isDangerousUriValue(rawVal) {
         .replace(/&#(\d+);?/g, (_, dec) => {
             const code = parseInt(dec, 10)
             return Number.isFinite(code) ? String.fromCharCode(code) : ''
+        })
+        .replace(/&([a-z]+);/gi, (full, name) => {
+            const rep = NAMED_URI_ENTITIES[String(name).toLowerCase()]
+            return rep !== undefined ? rep : full
         })
     const normalized = decoded.replace(/[\u0000-\u0020\s]+/g, '').toLowerCase()
     return (

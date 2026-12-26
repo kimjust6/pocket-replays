@@ -458,18 +458,22 @@ export class Replay {
         this.pings = msg.pings
         this.packets = msg.packets
         this.message_events = [...this.messages, ...this.pings, ...this.packets]
-        this.events = [...this.events, ...this.message_events].sort(
-            (a, b) => a.frame - b.frame
-        )
+        const hadEvents = this.events.length > 0
+        this.events.push(...this.message_events)
+        if (hadEvents || this.message_events.length > 1) {
+            this.events.sort((a, b) => a.frame - b.frame)
+        }
     }
 
     loadGameEvents() {
         const gameEvents = this.raw_data['replay.game.events']
         if (!gameEvents) return
         this.game_events = gameEvents
-        this.events = [...this.events, ...this.game_events].sort(
-            (a, b) => a.frame - b.frame
-        )
+        const hadEvents = this.events.length > 0
+        this.events.push(...this.game_events)
+        if (hadEvents) {
+            this.events.sort((a, b) => a.frame - b.frame)
+        }
 
         if (
             this.base_build === 23925 &&
@@ -487,8 +491,10 @@ export class Replay {
         const trackerEvents = this.raw_data['replay.tracker.events']
         if (!trackerEvents) return
         this.tracker_events = trackerEvents
-        this.events = [...this.tracker_events, ...this.events].sort(
-            (a, b) => a.frame - b.frame
-        )
+        const hadEvents = this.events.length > 0
+        this.events.push(...this.tracker_events)
+        if (hadEvents) {
+            this.events.sort((a, b) => a.frame - b.frame)
+        }
     }
 }

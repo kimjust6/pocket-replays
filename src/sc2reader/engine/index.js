@@ -36,14 +36,19 @@ export class GameEngine {
         replay.plugin_result = replay.plugins = {}
         replay.plugin_failures = []
 
-        const queue = [
+        const baseEvents = [
             new InitGameEvent(),
             ...replay.events,
             new EndGameEvent(),
         ]
+        let baseIdx = 0
+        const priorityStack = []
 
-        while (queue.length > 0) {
-            const event = queue.shift()
+        while (priorityStack.length > 0 || baseIdx < baseEvents.length) {
+            const event =
+                priorityStack.length > 0
+                    ? priorityStack.pop()
+                    : baseEvents[baseIdx++]
 
             if (event.name === 'PluginExit') {
                 const idx = plugins.indexOf(event.plugin)
@@ -91,7 +96,9 @@ export class GameEngine {
                 }
             }
             if (newEvents.length > 0) {
-                queue.unshift(...newEvents)
+                for (let i = newEvents.length - 1; i >= 0; i--) {
+                    priorityStack.push(newEvents[i])
+                }
             }
         }
 

@@ -369,6 +369,13 @@ function buildLeaderboardData(app, deps = {}) {
     return payload
 }
 
+function getLeaderboardUserCache() {
+    if (!(globalThis.__sc2LeaderboardUserCache instanceof Map)) {
+        globalThis.__sc2LeaderboardUserCache = new Map()
+    }
+    return globalThis.__sc2LeaderboardUserCache
+}
+
 function buildCurrentUserEntry(app, authRecord, entries, deps = {}) {
     const authUserId = String(authRecord?.id || '').trim()
     if (!authUserId) return null
@@ -379,6 +386,19 @@ function buildCurrentUserEntry(app, authRecord, entries, deps = {}) {
             ...existing,
             isCurrentUser: true,
             inTopList: true,
+        }
+    }
+
+    const nowMs = typeof deps.nowMs === 'number' ? deps.nowMs : Date.now()
+    const bypassCache = Boolean(deps.bypassCache || deps.cache)
+    const userCache = getLeaderboardUserCache()
+    if (!bypassCache && globalThis.__sc2LeaderboardCache === null) {
+        userCache.clear()
+    }
+    if (!bypassCache && userCache.has(authUserId)) {
+        const cached = userCache.get(authUserId)
+        if (cached && nowMs - cached.cachedAt < LEADERBOARD_CACHE_TTL_MS) {
+            return cached.entry
         }
     }
 
@@ -443,6 +463,7 @@ function buildCurrentUserEntry(app, authRecord, entries, deps = {}) {
             ? arrayOfFn(new DynamicModelCtor({ rank: 0 }))
             : []
 
+    const latestUpload = String(row.latestUpload || '').trim()
     db.newQuery(
         `
         SELECT COUNT(*) + 1 AS rank
@@ -450,28 +471,47 @@ function buildCurrentUserEntry(app, authRecord, entries, deps = {}) {
             SELECT
                 r.user,
                 COUNT(*) AS cnt,
-                COALESCE(SUM(CASE WHEN r.durationSeconds > 0 THEN r.durationSeconds ELSE 0 END), 0) AS dur
+                COALESCE(SUM(CASE WHEN r.durationSeconds > 0 THEN r.durationSeconds ELSE 0 END), 0) AS dur,
+                MAX(r.created) AS latestUpload
             FROM replays r
             GROUP BY r.user
-            HAVING cnt > {:cnt} OR (cnt = {:cnt} AND dur > {:dur})
+            HAVING cnt > {:cnt}
+                OR (cnt = {:cnt} AND dur > {:dur})
+                OR (cnt = {:cnt} AND dur = {:dur} AND latestUpload > {:latestUpload})
         )
     `
     )
         .bind({
             cnt: breakdown.totalReplays,
             dur: breakdown.totalDurationSeconds,
+            latestUpload,
         })
         .all(rankRows)
 
-    return {
+    const entryPayload = {
         rank: toInt(rankRows[0]?.rank) || null,
         userId: authUserId,
         displayName,
         isCurrentUser: true,
         inTopList: false,
-        latestUpload: String(row.latestUpload || '').trim(),
+        latestUpload,
         ...breakdown,
     }
+    if (!bypassCache) {
+        if (userCache.size >= 200) {
+            for (const [k, v] of userCache.entries()) {
+                if (!v || nowMs - v.cachedAt >= LEADERBOARD_CACHE_TTL_MS) {
+                    userCache.delete(k)
+                }
+            }
+            if (userCache.size >= 200) {
+                const firstKey = userCache.keys().next().value
+                if (firstKey !== undefined) userCache.delete(firstKey)
+            }
+        }
+        userCache.set(authUserId, { cachedAt: nowMs, entry: entryPayload })
+    }
+    return entryPayload
 }
 
 function handleLeaderboardRequest(e, deps = {}) {

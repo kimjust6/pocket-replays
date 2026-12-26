@@ -316,11 +316,7 @@ const summaryStats = computed(() => {
     const res = runReport(replays.value, {
         metrics: KPI_CATALOG.map((m) => m.key),
         group_bys: [],
-        filters: buildBaseFilters(summaryRange.value),
-        settings: {
-            account_name: appliedFilters.value.account,
-            owned_accounts: availableAccounts.value,
-        },
+        preFilteredEntries: filteredEntries.value,
     })
     return res.totals
 })
@@ -342,12 +338,9 @@ const matchupReport = computed(() => {
             'opp_mmr_max',
         ],
         group_bys: ['account_matchup'],
-        filters: buildBaseFilters(summaryRange.value),
         order: [{ account_matchup: 'asc' }],
-        settings: {
-            account_name: appliedFilters.value.account,
-            owned_accounts: availableAccounts.value,
-        },
+        skipTotals: true,
+        preFilteredEntries: filteredEntries.value,
     }).rows
 })
 
@@ -499,6 +492,7 @@ const widgetPointsById = computed(() => {
                 endDate: widget.endDate,
             }),
             order: [{ [widget.groupBy]: 'asc' }],
+            skipTotals: true,
             settings: {
                 account_name: appliedFilters.value.account,
                 owned_accounts: availableAccounts.value,
