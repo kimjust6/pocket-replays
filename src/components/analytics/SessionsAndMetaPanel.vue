@@ -11,6 +11,7 @@ const props = defineProps({
     filters: { type: Object, default: () => ({}) },
     accountName: { type: String, default: 'ALL' },
     ownedAccounts: { type: Array, default: () => [] },
+    filteredEntries: { type: Array, default: null },
     filterSummary: { type: String, default: '' },
 })
 
@@ -20,6 +21,7 @@ const stats = computed(() =>
     buildSessionAndDimensionStats(props.replays, props.filters, {
         account_name: props.accountName,
         owned_accounts: props.ownedAccounts,
+        preFilteredEntries: props.filteredEntries,
     })
 )
 

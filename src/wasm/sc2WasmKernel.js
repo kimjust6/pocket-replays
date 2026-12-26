@@ -3,24 +3,36 @@ import wasmUrl from './sc2-kernel.wasm?url'
 const MPQ_TABLE_PTR = 0 // 0x500 * 4 = 5120 bytes
 const CREEP_GRID_PTR = 5120 // 256 * 256 / 8 = 8192 bytes
 const SCRATCH_PTR = 13312 // 5120 + 8192
+const MAX_WASM_HASH_BYTES = 512 * 1024 // Cap linear memory growth per worker (~640 KiB max)
 
 let wasmInstancePromise = null
 let cachedExports = null
 let mpqTableUploaded = false
 
-async function loadWasmBytes() {
+async function instantiateWasm() {
     if (typeof process !== 'undefined' && process.versions?.node) {
         const fsMod = 'node:fs'
         const pathMod = 'node:path'
         const fs = await import(/* @vite-ignore */ fsMod)
         const path = await import(/* @vite-ignore */ pathMod)
-        return fs.readFileSync(
+        const bytes = fs.readFileSync(
             path.resolve(process.cwd(), 'src/wasm/sc2-kernel.wasm')
         )
+        return WebAssembly.instantiate(bytes)
     }
+
+    if (typeof WebAssembly.instantiateStreaming === 'function') {
+        try {
+            return await WebAssembly.instantiateStreaming(fetch(wasmUrl))
+        } catch (_) {
+            // Fall back to ArrayBuffer instantiation if MIME type or streaming fails
+        }
+    }
+
     const res = await fetch(wasmUrl)
     if (!res.ok) throw new Error(`Failed to fetch Wasm kernel (${res.status})`)
-    return await res.arrayBuffer()
+    const bytes = await res.arrayBuffer()
+    return WebAssembly.instantiate(bytes)
 }
 
 export async function initWasmKernel() {
@@ -28,8 +40,7 @@ export async function initWasmKernel() {
     if (typeof WebAssembly === 'undefined') return null
 
     if (!wasmInstancePromise) {
-        wasmInstancePromise = loadWasmBytes()
-            .then((bytes) => WebAssembly.instantiate(bytes))
+        wasmInstancePromise = instantiateWasm()
             .then(({ instance }) => {
                 cachedExports = instance.exports
                 mpqTableUploaded = false
@@ -75,60 +86,51 @@ export function hashReplayBytesJs(bytes) {
         h2 ^= bytes[len - 1 - i]
         h2 = Math.imul(h2, 0x01000193) >>> 0
     }
-    return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`.slice(
-        0,
-        12
-    )
+    return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`
 }
 
-/**
- * Compute the 12-char dual FNV-1a replay content hash using the WebAssembly kernel
- * (falling back to JS if WebAssembly is unavailable).
- */
-export async function hashReplayBytesWasm(buffer) {
-    const bytes =
-        buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer || 0)
-    const exports = await initWasmKernel()
-    if (!exports?.fnv1a_dual || !exports?.memory) {
-        return { hash: hashReplayBytesJs(bytes), wasm: false }
-    }
-
+function runWasmFnv1aDual(exports, bytes) {
     const mem = exports.memory
     ensureMemory(mem, SCRATCH_PTR + bytes.length)
-
     new Uint8Array(mem.buffer, SCRATCH_PTR, bytes.length).set(bytes)
     const packed = BigInt(exports.fnv1a_dual(SCRATCH_PTR, bytes.length))
     const h1 = Number(packed & 0xffffffffn) >>> 0
     const h2 = Number((packed >> 32n) & 0xffffffffn) >>> 0
-    const hash =
-        `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`.slice(
-            0,
-            12
-        )
-    return { hash, wasm: true }
+    return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`
 }
 
 /**
- * Synchronous FNV-1a hash using Wasm if already initialized, otherwise JS.
+ * Compute the 16-char (64-bit) dual FNV-1a replay content hash using the WebAssembly kernel
+ * (falling back to JS if WebAssembly is unavailable or buffer exceeds linear memory cap).
+ */
+export async function hashReplayBytesWasm(buffer) {
+    const bytes =
+        buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer || 0)
+    if (bytes.length > MAX_WASM_HASH_BYTES) {
+        return { hash: hashReplayBytesJs(bytes), wasm: false }
+    }
+    const exports = await initWasmKernel()
+    if (!exports?.fnv1a_dual || !exports?.memory) {
+        return { hash: hashReplayBytesJs(bytes), wasm: false }
+    }
+    return { hash: runWasmFnv1aDual(exports, bytes), wasm: true }
+}
+
+/**
+ * Synchronous FNV-1a hash using Wasm if already initialized and within memory cap, otherwise JS.
  */
 export function hashReplayBytesSync(buffer) {
     const bytes =
         buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer || 0)
     const exports = cachedExports
-    if (!exports?.fnv1a_dual || !exports?.memory) {
+    if (
+        bytes.length > MAX_WASM_HASH_BYTES ||
+        !exports?.fnv1a_dual ||
+        !exports?.memory
+    ) {
         return hashReplayBytesJs(bytes)
     }
-
-    const mem = exports.memory
-    ensureMemory(mem, SCRATCH_PTR + bytes.length)
-    new Uint8Array(mem.buffer, SCRATCH_PTR, bytes.length).set(bytes)
-    const packed = BigInt(exports.fnv1a_dual(SCRATCH_PTR, bytes.length))
-    const h1 = Number(packed & 0xffffffffn) >>> 0
-    const h2 = Number((packed >> 32n) & 0xffffffffn) >>> 0
-    return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`.slice(
-        0,
-        12
-    )
+    return runWasmFnv1aDual(exports, bytes)
 }
 
 /**
@@ -203,4 +205,61 @@ export function creepSpreadCountWasm(units) {
     }
 
     return exports.creep_spread_count(SCRATCH_PTR, count, CREEP_GRID_PTR) >>> 0
+}
+
+const MAX_WASM_BWT_BLOCK = 256 * 1024
+
+/**
+ * Synchronous bzip2 inverse BWT + RLE1 decode via Wasm when initialized,
+ * or null to fall back to JS.
+ *
+ * @param {Uint8Array|number[]} tt
+ * @param {number} nblock
+ * @param {number} origPtr
+ * @param {Int32Array} unzftab
+ * @param {number} maxOut
+ * @returns {Uint8Array|null}
+ */
+export function bwtInverseWasm(tt, nblock, origPtr, unzftab, maxOut) {
+    const exports = cachedExports
+    if (
+        !exports?.bwt_inverse ||
+        !exports?.memory ||
+        nblock <= 0 ||
+        nblock > MAX_WASM_BWT_BLOCK
+    ) {
+        return null
+    }
+
+    const cftabBytes = 257 * 4
+    const ttBytes = (nblock + 3) & ~3
+    const tPosBytes = nblock * 4
+    const outCap = Math.min(maxOut, nblock * 2 + 256)
+
+    const cftabPtr = SCRATCH_PTR
+    const ttPtr = cftabPtr + cftabBytes
+    const tPosPtr = ttPtr + ttBytes
+    const outPtr = tPosPtr + tPosBytes
+
+    ensureMemory(exports.memory, outPtr + outCap)
+    const memU8 = new Uint8Array(exports.memory.buffer)
+    const cftabView = new Int32Array(exports.memory.buffer, cftabPtr, 257)
+    cftabView[0] = 0
+    for (let i = 1; i <= 256; i++) {
+        cftabView[i] = cftabView[i - 1] + unzftab[i - 1]
+    }
+    memU8.set(tt instanceof Uint8Array ? tt.subarray(0, nblock) : tt, ttPtr)
+
+    const outLen = exports.bwt_inverse(
+        ttPtr,
+        nblock,
+        origPtr,
+        cftabPtr,
+        tPosPtr,
+        outPtr,
+        outCap
+    )
+    if (outLen < 0) return null
+
+    return new Uint8Array(exports.memory.buffer.slice(outPtr, outPtr + outLen))
 }

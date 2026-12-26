@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it, expect } from 'vitest'
 import {
+    bwtInverseWasm,
     creepSpreadCountWasm,
     hashReplayBytesJs,
     hashReplayBytesSync,
@@ -51,6 +52,7 @@ describe('WebAssembly Replay Kernel (sc2-kernel.wasm)', () => {
         const wasmResult = await hashReplayBytesWasm(bytes)
 
         expect(wasmResult.wasm).toBe(true)
+        expect(wasmResult.hash).toMatch(/^[0-9a-f]{16}$/)
         expect(wasmResult.hash).toBe(jsHash)
         expect(hashReplayBytesSync(bytes)).toBe(jsHash)
 
@@ -124,5 +126,64 @@ describe('WebAssembly Replay Kernel (sc2-kernel.wasm)', () => {
 
         const parsed = parseReplayBuffer(bytes, 'Fear and Faith LE.SC2Replay')
         expect(parsed.mapName).toBe('Fear and Faith LE')
+    })
+
+    it('matches JS BWT inverse + RLE decode in bwtInverseWasm', async () => {
+        const exports = await initWasmKernel()
+        expect(typeof exports.bwt_inverse).toBe('function')
+
+        // Build a synthetic BWT block with >= 100 bytes including a 4-byte run (RLE trigger)
+        const pattern = new Uint8Array([
+            65, 66, 67, 68, 68, 68, 68, 68, 68, 69, 70, 71, 72,
+        ])
+        const nblock = pattern.length * 8
+        const tt = new Uint32Array(nblock)
+        const unzftab = new Int32Array(256)
+        for (let i = 0; i < nblock; i++) {
+            const ch = pattern[i % pattern.length]
+            tt[i] = ch
+            unzftab[ch]++
+        }
+
+        // JS reference BWT inverse + RLE1
+        const ttRef = new Uint32Array(tt)
+        const cftab = new Int32Array(257)
+        for (let i = 1; i <= 256; i++) {
+            cftab[i] = cftab[i - 1] + unzftab[i - 1]
+        }
+        for (let i = 0; i < nblock; i++) {
+            const ch = ttRef[i] & 0xff
+            ttRef[cftab[ch]] |= i << 8
+            cftab[ch]++
+        }
+        let tPos = ttRef[3] >> 8
+        const jsOut = []
+        let kPrev = -1
+        let kCount = 0
+        for (let i = 0; i < nblock; i++) {
+            tPos = ttRef[tPos]
+            const ch = tPos & 0xff
+            tPos >>= 8
+            if (ch === kPrev) {
+                kCount++
+                if (kCount === 4) {
+                    const run = tPos & 0xff
+                    for (let r = 0; r < run; r++) jsOut.push(ch)
+                    tPos = ttRef[tPos] >> 8
+                    i++
+                    kPrev = -1
+                    kCount = 0
+                    continue
+                }
+            } else {
+                kPrev = ch
+                kCount = 1
+            }
+            jsOut.push(ch)
+        }
+
+        const wasmOut = bwtInverseWasm(tt, nblock, 3, unzftab, nblock * 2 + 256)
+        expect(wasmOut).toBeInstanceOf(Uint8Array)
+        expect(Array.from(wasmOut)).toEqual(jsOut)
     })
 })

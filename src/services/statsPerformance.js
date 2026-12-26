@@ -137,8 +137,15 @@ function buildMatchupRows(entries) {
         }))
 }
 
+function resolveEntries(replays, filters = {}, settings = {}) {
+    if (Array.isArray(settings?.preFilteredEntries)) {
+        return settings.preFilteredEntries
+    }
+    return filterReplayEntries(replays, filters, settings)
+}
+
 export function buildDivisionPerformance(replays, filters = {}, settings = {}) {
-    const entries = filterReplayEntries(replays, filters, settings)
+    const entries = resolveEntries(replays, filters, settings)
     const overall = summarizeRecord(entries)
     const useOpponent = settings.division_perspective === 'opponent'
 
@@ -182,7 +189,7 @@ export function buildDivisionPerformance(replays, filters = {}, settings = {}) {
 }
 
 export function buildMapPerformance(replays, filters = {}, settings = {}) {
-    const entries = filterReplayEntries(replays, filters, settings)
+    const entries = resolveEntries(replays, filters, settings)
     const overall = summarizeRecord(entries)
 
     const byMap = groupEntriesBy(
@@ -222,7 +229,7 @@ export function buildGameLengthPerformance(
     filters = {},
     settings = {}
 ) {
-    const entries = filterReplayEntries(replays, filters, settings)
+    const entries = resolveEntries(replays, filters, settings)
     const overall = summarizeRecord(entries)
 
     const byRace = groupEntriesBy(
@@ -284,7 +291,7 @@ const WEEKDAY_LABELS = [
 ]
 
 export function buildActivityCalendar(replays, filters = {}, settings = {}) {
-    const entries = filterReplayEntries(replays, filters, settings)
+    const entries = resolveEntries(replays, filters, settings)
     const overall = summarizeWithAverages(entries)
 
     const byDay = new Map()
@@ -351,7 +358,7 @@ function summarizePeerStats(players) {
 }
 
 export function buildOpponentPerformance(replays, filters = {}, settings = {}) {
-    const entries = filterReplayEntries(replays, filters, settings)
+    const entries = resolveEntries(replays, filters, settings)
     const overall = summarizeWithAverages(entries)
 
     const byOpp = new Map()
@@ -394,7 +401,7 @@ export function buildOpponentPerformance(replays, filters = {}, settings = {}) {
 }
 
 export function buildHourPerformance(replays, filters = {}, settings = {}) {
-    const entries = filterReplayEntries(replays, filters, settings)
+    const entries = resolveEntries(replays, filters, settings)
     const overall = summarizeWithAverages(entries)
 
     const buckets = Array.from({ length: 24 }, (_, hour) => ({
@@ -459,7 +466,7 @@ export function getFavoredStatus(primary, opponent) {
 }
 
 export function buildPlaymatePerformance(replays, filters = {}, settings = {}) {
-    const entries = filterReplayEntries(replays, filters, settings)
+    const entries = resolveEntries(replays, filters, settings)
     const byAlly = new Map()
 
     for (const entry of entries) {
@@ -565,7 +572,7 @@ export function buildSessionAndDimensionStats(
     filters = {},
     settings = {}
 ) {
-    const entries = filterReplayEntries(replays, filters, settings)
+    const entries = resolveEntries(replays, filters, settings)
     const sorted = [...entries].sort((a, b) =>
         String(a.replay?.date || '').localeCompare(String(b.replay?.date || ''))
     )

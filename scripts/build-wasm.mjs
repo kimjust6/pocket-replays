@@ -775,26 +775,355 @@ function buildCreepSpreadCountBody() {
     ]
 }
 
+function buildBwtInverseBody() {
+    // Params:
+    //   0=ttPtr, 1=nblock, 2=origPtr, 3=cftabPtr, 4=tPosPtr, 5=outPtr, 6=maxOut
+    // Locals:
+    //   7=i, 8=ch, 9=pos, 10=t, 11=count, 12=lastByte, 13=runLen, 14=outLen, 15=r
+    return [
+        1,
+        9,
+        0x7f, // 9 x i32 locals (7..15)
+
+        // i = 0
+        0x41,
+        0,
+        0x21,
+        7,
+        // Build tPos table
+        0x02,
+        0x40, // block
+        0x03,
+        0x40, // loop
+        0x20,
+        7,
+        0x20,
+        1,
+        0x4f,
+        0x0d,
+        1, // if i >=u nblock break
+        // ch = ttPtr[i]
+        0x20,
+        0,
+        0x20,
+        7,
+        0x6a,
+        0x2d,
+        0x00,
+        0x00,
+        0x21,
+        8,
+        // pos = cftab[ch]
+        0x20,
+        3,
+        0x20,
+        8,
+        0x41,
+        2,
+        0x74,
+        0x6a,
+        0x28,
+        0x02,
+        0x00,
+        0x21,
+        9,
+        // tPos[pos] = (i << 8) | ch
+        0x20,
+        4,
+        0x20,
+        9,
+        0x41,
+        2,
+        0x74,
+        0x6a,
+        0x20,
+        7,
+        0x41,
+        8,
+        0x74,
+        0x20,
+        8,
+        0x72,
+        0x36,
+        0x02,
+        0x00,
+        // cftab[ch] = pos + 1
+        0x20,
+        3,
+        0x20,
+        8,
+        0x41,
+        2,
+        0x74,
+        0x6a,
+        0x20,
+        9,
+        0x41,
+        1,
+        0x6a,
+        0x36,
+        0x02,
+        0x00,
+        // i++
+        0x20,
+        7,
+        0x41,
+        1,
+        0x6a,
+        0x21,
+        7,
+        0x0c,
+        0,
+        0x0b,
+        0x0b,
+
+        // t = tPos[origPtr]
+        0x20,
+        4,
+        0x20,
+        2,
+        0x41,
+        2,
+        0x74,
+        0x6a,
+        0x28,
+        0x02,
+        0x00,
+        0x21,
+        10,
+        // count = 0; lastByte = -1; runLen = 0; outLen = 0
+        0x41,
+        0,
+        0x21,
+        11,
+        0x41,
+        ...sleb128(-1),
+        0x21,
+        12,
+        0x41,
+        0,
+        0x21,
+        13,
+        0x41,
+        0,
+        0x21,
+        14,
+
+        // BWT + RLE1 decode loop
+        0x02,
+        0x40, // block
+        0x03,
+        0x40, // loop
+        0x20,
+        11,
+        0x20,
+        1,
+        0x4f,
+        0x0d,
+        1, // if count >=u nblock break
+        // ch = t & 0xff
+        0x20,
+        10,
+        0x41,
+        ...sleb128(255),
+        0x71,
+        0x21,
+        8,
+        // t = tPos[t >>> 8]
+        0x20,
+        4,
+        0x20,
+        10,
+        0x41,
+        8,
+        0x76,
+        0x41,
+        2,
+        0x74,
+        0x6a,
+        0x28,
+        0x02,
+        0x00,
+        0x21,
+        10,
+        // count++
+        0x20,
+        11,
+        0x41,
+        1,
+        0x6a,
+        0x21,
+        11,
+
+        // if runLen == 4
+        0x20,
+        13,
+        0x41,
+        4,
+        0x46,
+        0x04,
+        0x40, // if
+        // if outLen + ch >u maxOut return -1
+        0x20,
+        14,
+        0x20,
+        8,
+        0x6a,
+        0x20,
+        6,
+        0x4b,
+        0x04,
+        0x40,
+        0x41,
+        ...sleb128(-1),
+        0x0f,
+        0x0b,
+        // r = 0..ch-1
+        0x41,
+        0,
+        0x21,
+        15,
+        0x02,
+        0x40,
+        0x03,
+        0x40,
+        0x20,
+        15,
+        0x20,
+        8,
+        0x4f,
+        0x0d,
+        1,
+        0x20,
+        5,
+        0x20,
+        14,
+        0x6a,
+        0x20,
+        15,
+        0x6a,
+        0x20,
+        12,
+        0x3a,
+        0x00,
+        0x00,
+        0x20,
+        15,
+        0x41,
+        1,
+        0x6a,
+        0x21,
+        15,
+        0x0c,
+        0,
+        0x0b,
+        0x0b,
+        // outLen += ch; runLen = 0; lastByte = -1
+        0x20,
+        14,
+        0x20,
+        8,
+        0x6a,
+        0x21,
+        14,
+        0x41,
+        0,
+        0x21,
+        13,
+        0x41,
+        ...sleb128(-1),
+        0x21,
+        12,
+        0x05, // else
+        // if ch == lastByte { runLen++ } else { runLen = 1; lastByte = ch }
+        0x20,
+        8,
+        0x20,
+        12,
+        0x46,
+        0x04,
+        0x40,
+        0x20,
+        13,
+        0x41,
+        1,
+        0x6a,
+        0x21,
+        13,
+        0x05,
+        0x41,
+        1,
+        0x21,
+        13,
+        0x20,
+        8,
+        0x21,
+        12,
+        0x0b,
+        // if outLen >=u maxOut return -1
+        0x20,
+        14,
+        0x20,
+        6,
+        0x4f,
+        0x04,
+        0x40,
+        0x41,
+        ...sleb128(-1),
+        0x0f,
+        0x0b,
+        // outPtr[outLen] = ch; outLen++
+        0x20,
+        5,
+        0x20,
+        14,
+        0x6a,
+        0x20,
+        8,
+        0x3a,
+        0x00,
+        0x00,
+        0x20,
+        14,
+        0x41,
+        1,
+        0x6a,
+        0x21,
+        14,
+        0x0b, // end if
+
+        0x0c,
+        0,
+        0x0b,
+        0x0b,
+
+        0x20,
+        14, // return outLen
+        0x0b,
+    ]
+}
+
 function buildWasmBinary() {
     // Types:
     //   0: (i32, i32) -> i64
     //   1: (i32, i32, i32, i32) -> ()
     //   2: (i32, i32, i32, i32) -> i32
     //   3: (i32, i32, i32) -> i32
+    //   4: (i32, i32, i32, i32, i32, i32, i32) -> i32
     const typeSection = section(
         1,
         [
-            4, 0x60, 2, 0x7f, 0x7f, 1, 0x7e, 0x60, 4, 0x7f, 0x7f, 0x7f, 0x7f, 0,
+            5, 0x60, 2, 0x7f, 0x7f, 1, 0x7e, 0x60, 4, 0x7f, 0x7f, 0x7f, 0x7f, 0,
             0x60, 4, 0x7f, 0x7f, 0x7f, 0x7f, 1, 0x7f, 0x60, 3, 0x7f, 0x7f, 0x7f,
-            1, 0x7f,
+            1, 0x7f, 0x60, 7, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 1, 0x7f,
         ]
     )
 
-    const funcSection = section(3, [4, 0, 1, 2, 3])
+    const funcSection = section(3, [5, 0, 1, 2, 3, 4])
     const memSection = section(5, [1, 0x00, 1])
 
     const exportSection = section(7, [
-        5,
+        6,
         ...strBytes('memory'),
         0x02,
         0,
@@ -810,6 +1139,9 @@ function buildWasmBinary() {
         ...strBytes('creep_spread_count'),
         0x00,
         3,
+        ...strBytes('bwt_inverse'),
+        0x00,
+        4,
     ])
 
     const bodies = [
@@ -817,6 +1149,7 @@ function buildWasmBinary() {
         buildMpqDecryptBody(),
         buildMpqHashBody(),
         buildCreepSpreadCountBody(),
+        buildBwtInverseBody(),
     ]
 
     const codeSection = section(10, [

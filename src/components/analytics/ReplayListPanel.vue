@@ -12,6 +12,7 @@ const props = defineProps({
     filters: { type: Object, default: () => ({}) },
     accountName: { type: String, default: 'ALL' },
     ownedAccounts: { type: Array, default: () => [] },
+    filteredEntries: { type: Array, default: null },
     filterSummary: { type: String, default: '' },
 })
 
@@ -137,10 +138,14 @@ const SORT_COMPARATORS = {
 }
 
 const entries = computed(() => {
-    const base = filterReplayEntries(props.replays, props.filters, {
-        account_name: props.accountName,
-        owned_accounts: props.ownedAccounts,
-    }).map((entry) => ({
+    const base = (
+        Array.isArray(props.filteredEntries)
+            ? props.filteredEntries
+            : filterReplayEntries(props.replays, props.filters, {
+                  account_name: props.accountName,
+                  owned_accounts: props.ownedAccounts,
+              })
+    ).map((entry) => ({
         ...entry,
         favored: getFavoredStatus(entry.primary, entry.opponent),
         leagueMatchup: getLeagueMatchupLabel(entry.primary, entry.opponent),

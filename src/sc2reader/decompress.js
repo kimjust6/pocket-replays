@@ -1,3 +1,5 @@
+import { bwtInverseWasm } from '../wasm/sc2WasmKernel.js'
+
 /**
  * Pure-JS synchronous decompressors for MPQ sector compression:
  *  - zlib / deflate (RFC 1950 / RFC 1951)
@@ -408,7 +410,7 @@ export function decompressBzip2(input) {
             tables.push(buildBzip2Tables(lengths, alphaSize))
         }
 
-        const mtf = symMap.slice()
+        const mtf = Uint8Array.from(symMap)
         const unzftab = new Int32Array(256)
         const tt = []
         let groupPos = 0
@@ -456,8 +458,8 @@ export function decompressBzip2(input) {
                 }
                 const idx = z - 1
                 const ch = mtf[idx]
-                mtf.splice(idx, 1)
-                mtf.unshift(ch)
+                mtf.copyWithin(1, 0, idx)
+                mtf[0] = ch
                 unzftab[ch]++
                 tt.push(ch)
                 z = nextSym()
@@ -465,50 +467,67 @@ export function decompressBzip2(input) {
         }
 
         const nblock = tt.length
-        const cftab = new Int32Array(257)
-        for (let i = 1; i <= 256; i++) {
-            cftab[i] = cftab[i - 1] + unzftab[i - 1]
-        }
+        const wasmDecoded =
+            nblock >= 4096
+                ? bwtInverseWasm(
+                      tt,
+                      nblock,
+                      origPtr,
+                      unzftab,
+                      MAX_DECOMPRESSED_BYTES - out.length
+                  )
+                : null
 
-        const tPos = new Int32Array(nblock)
-        for (let i = 0; i < nblock; i++) {
-            const ch = tt[i] & 0xff
-            tPos[cftab[ch]] = (i << 8) | ch
-            cftab[ch]++
-        }
+        if (wasmDecoded) {
+            for (let i = 0; i < wasmDecoded.length; i++) {
+                out.push(wasmDecoded[i])
+            }
+        } else {
+            const cftab = new Int32Array(257)
+            for (let i = 1; i <= 256; i++) {
+                cftab[i] = cftab[i - 1] + unzftab[i - 1]
+            }
 
-        let t = tPos[origPtr]
-        let count = 0
-        let lastByte = -1
-        let runLen = 0
+            const tPos = new Int32Array(nblock)
+            for (let i = 0; i < nblock; i++) {
+                const ch = tt[i] & 0xff
+                tPos[cftab[ch]] = (i << 8) | ch
+                cftab[ch]++
+            }
 
-        while (count < nblock) {
-            const ch = t & 0xff
-            t = tPos[t >>> 8]
-            count++
+            let t = tPos[origPtr]
+            let count = 0
+            let lastByte = -1
+            let runLen = 0
 
-            if (runLen === 4) {
-                if (out.length + ch > MAX_DECOMPRESSED_BYTES) {
-                    throw new Error(
-                        'Decompressed bzip2 stream exceeds maximum allowed size'
-                    )
-                }
-                for (let r = 0; r < ch; r++) out.push(lastByte)
-                runLen = 0
-                lastByte = -1
-            } else {
-                if (ch === lastByte) {
-                    runLen++
+            while (count < nblock) {
+                const ch = t & 0xff
+                t = tPos[t >>> 8]
+                count++
+
+                if (runLen === 4) {
+                    if (out.length + ch > MAX_DECOMPRESSED_BYTES) {
+                        throw new Error(
+                            'Decompressed bzip2 stream exceeds maximum allowed size'
+                        )
+                    }
+                    for (let r = 0; r < ch; r++) out.push(lastByte)
+                    runLen = 0
+                    lastByte = -1
                 } else {
-                    runLen = 1
-                    lastByte = ch
+                    if (ch === lastByte) {
+                        runLen++
+                    } else {
+                        runLen = 1
+                        lastByte = ch
+                    }
+                    if (out.length >= MAX_DECOMPRESSED_BYTES) {
+                        throw new Error(
+                            'Decompressed bzip2 stream exceeds maximum allowed size'
+                        )
+                    }
+                    out.push(ch)
                 }
-                if (out.length >= MAX_DECOMPRESSED_BYTES) {
-                    throw new Error(
-                        'Decompressed bzip2 stream exceeds maximum allowed size'
-                    )
-                }
-                out.push(ch)
             }
         }
         void runA

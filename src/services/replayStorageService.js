@@ -49,9 +49,8 @@ export function mapRecordToReplay(record, fileToken = '') {
         Boolean(record?.id)
     let downloadUrl = null
     if (hasSharedFile) {
-        downloadUrl = `/api/replays/${encodeURIComponent(record.id)}/download${
-            fileToken ? `?token=${encodeURIComponent(fileToken)}` : ''
-        }`
+        downloadUrl = `/api/replays/${encodeURIComponent(record.id)}/download${fileToken ? `?token=${encodeURIComponent(fileToken)}` : ''
+            }`
     } else if (
         !isShared &&
         record?.replayFile &&
@@ -92,10 +91,10 @@ export function mapRecordToReplay(record, fileToken = '') {
         dateDay: base.dateDay || String(dateIso).slice(0, 10),
         players: Array.isArray(base.players)
             ? base.players.map((p) =>
-                  p && typeof p === 'object'
-                      ? { ...p, color: normalizeHexColor(p.color) }
-                      : p
-              )
+                p && typeof p === 'object'
+                    ? { ...p, color: normalizeHexColor(p.color) }
+                    : p
+            )
             : [],
         eventCounts: base.eventCounts || {
             total: 0,
@@ -135,15 +134,25 @@ async function fetchReplayApiWithFileToken(url, { pbClient, fetchFn }) {
     return body ? { body, fileToken } : null
 }
 
+function buildLibraryUrl({ summary = true, limit = 0, before = '' } = {}) {
+    const params = []
+    if (summary) params.push('summary=1')
+    if (Number(limit) > 0) params.push(`limit=${Math.floor(Number(limit))}`)
+    if (before) params.push(`before=${encodeURIComponent(String(before))}`)
+    return params.length > 0
+        ? `/api/replays/library?${params.join('&')}`
+        : '/api/replays/library'
+}
+
 export async function fetchUserReplays({
     summary = true,
+    limit = 0,
+    before = '',
     pbClient = pb,
     fetchFn = typeof fetch === 'function' ? fetch : null,
 } = {}) {
     try {
-        const url = summary
-            ? '/api/replays/library?summary=1'
-            : '/api/replays/library'
+        const url = buildLibraryUrl({ summary, limit, before })
         const result = await fetchReplayApiWithFileToken(url, {
             pbClient,
             fetchFn,
@@ -164,6 +173,58 @@ export async function fetchUserReplays({
         getProtectedFileToken({ pbClient }),
     ])
     return records.map((record) => mapRecordToReplay(record, fileToken))
+}
+
+export async function fetchUserReplaysPage({
+    summary = true,
+    limit = 500,
+    before = '',
+    pbClient = pb,
+    fetchFn = typeof fetch === 'function' ? fetch : null,
+} = {}) {
+    const url = buildLibraryUrl({ summary, limit, before })
+    const result = await fetchReplayApiWithFileToken(url, {
+        pbClient,
+        fetchFn,
+    })
+    if (!result || !Array.isArray(result.body?.items)) {
+        return { items: [], hasMore: false, nextBefore: '' }
+    }
+    return {
+        items: result.body.items.map((record) =>
+            mapRecordToReplay(record, result.fileToken)
+        ),
+        hasMore: Boolean(result.body.hasMore),
+        nextBefore: String(result.body.nextBefore || ''),
+    }
+}
+
+export async function fetchServerStatsReport(
+    {
+        metrics = [],
+        group_bys = [],
+        filters = {},
+        order = [],
+        limit = 100,
+    } = {},
+    { pbClient = pb, fetchFn = typeof fetch === 'function' ? fetch : null } = {}
+) {
+    const token = pbClient.authStore?.token || ''
+    if (typeof fetchFn !== 'function' || !token) return null
+    try {
+        const res = await fetchFn('/api/stats/runReport', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ metrics, group_bys, filters, order, limit }),
+        })
+        if (!res.ok) return null
+        return await res.json().catch(() => null)
+    } catch (_) {
+        return null
+    }
 }
 
 export async function fetchReplayDetail(

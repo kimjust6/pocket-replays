@@ -279,7 +279,7 @@ describe('Replay Build Orders, Stats Timeline & ReplayInspectorModal', () => {
             'Old Sun Temple LE (2).SC2Replay'
         )
 
-        expect(replay.id).toMatch(/^old-sun-temple-le-98745-[0-9a-f]{12}$/)
+        expect(replay.id).toMatch(/^old-sun-temple-le-98745-[0-9a-f]{16}$/)
         expect(replay.id).not.toContain('.SC2Replay')
         expect(replay.id).not.toContain(' ')
         for (const p of replay.players) {

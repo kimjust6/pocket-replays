@@ -270,6 +270,13 @@ const activeTabComponent = computed(
 )
 const summaryFilters = computed(() => buildBaseFilters(summaryRange.value))
 
+const filteredEntries = computed(() =>
+    filterReplayEntries(replays.value, summaryFilters.value, {
+        account_name: appliedFilters.value.account,
+        owned_accounts: availableAccounts.value,
+    })
+)
+
 // Filtered replays for the top ActiveReplayCard (respects player/race/format/gameType/date filters, chronological)
 const filteredReplays = computed(() =>
     filterReplayEntries(replays.value, buildBaseFilters('all_time'), {
@@ -806,6 +813,7 @@ onMounted(() => {
                     :is="activeTabComponent"
                     v-if="activeTabComponent"
                     :replays="replays"
+                    :filtered-entries="filteredEntries"
                     :filters="summaryFilters"
                     :account-name="appliedFilters.account"
                     :owned-accounts="availableAccounts"

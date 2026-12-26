@@ -34,9 +34,11 @@ export const ENCRYPTION_TABLE = (() => {
 })()
 
 export function mpqHash(str, hashType) {
-    const wasmHash = mpqHashWasm(str, hashType, ENCRYPTION_TABLE)
-    if (wasmHash !== null) {
-        return wasmHash
+    if (str.length >= 64) {
+        const wasmHash = mpqHashWasm(str, hashType, ENCRYPTION_TABLE)
+        if (wasmHash !== null) {
+            return wasmHash
+        }
     }
 
     let seed1 = 0x7fed7fed
@@ -53,9 +55,11 @@ export function mpqHash(str, hashType) {
 }
 
 export function mpqDecrypt(data, key) {
-    const wasmOut = mpqDecryptWasm(data, key, ENCRYPTION_TABLE)
-    if (wasmOut !== null) {
-        return wasmOut
+    if (data.byteLength >= 4096) {
+        const wasmOut = mpqDecryptWasm(data, key, ENCRYPTION_TABLE)
+        if (wasmOut !== null) {
+            return wasmOut
+        }
     }
 
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
