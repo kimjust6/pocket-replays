@@ -1,6 +1,6 @@
-import { defineConfig } from 'vite';
-import vue from '@vitejs/plugin-vue';
-import { fileURLToPath, URL } from 'node:url';
+import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue'
+import { fileURLToPath, URL } from 'node:url'
 
 export default defineConfig({
     plugins: [vue()],
@@ -36,4 +36,4 @@ export default defineConfig({
         environment: 'jsdom',
         include: ['tests/frontend/**/*.test.js'],
     },
-});
+})

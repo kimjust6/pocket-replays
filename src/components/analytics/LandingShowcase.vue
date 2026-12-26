@@ -2,9 +2,9 @@
 defineProps({
     replays: { type: Array, default: () => [] },
     loading: { type: Boolean, default: false },
-});
+})
 
-const emit = defineEmits(['explore-demo', 'inspect']);
+const emit = defineEmits(['explore-demo', 'inspect'])
 
 const FEATURES = [
     {
@@ -27,28 +27,45 @@ const FEATURES = [
         description:
             'Analyze win rates by matchup, map, opponent, division, game length, and Month/Year activity calendars.',
     },
-];
+]
 </script>
 
 <template>
     <div class="mx-auto max-w-6xl px-4 py-8 space-y-8">
         <!-- Hero -->
-        <section class="glass-surface rounded-2xl border border-base-content/15 p-6 sm:p-10 shadow-lg space-y-5">
-            <div class="inline-flex items-center gap-2 rounded-full border border-info/30 bg-info/10 px-3 py-1 text-xs font-semibold text-info">
+        <section
+            class="glass-surface rounded-2xl border border-base-content/15 p-6 sm:p-10 shadow-lg space-y-5"
+        >
+            <div
+                class="inline-flex items-center gap-2 rounded-full border border-info/30 bg-info/10 px-3 py-1 text-xs font-semibold text-info"
+            >
                 StarCraft II Replay Analytics
             </div>
-            <h1 class="text-3xl sm:text-4xl font-bold tracking-tight text-base-content max-w-3xl leading-tight">
-                Turn every <span class="text-info">.SC2Replay</span> into clear, actionable match insights.
+            <h1
+                class="text-3xl sm:text-4xl font-bold tracking-tight text-base-content max-w-3xl leading-tight"
+            >
+                Turn every <span class="text-info">.SC2Replay</span> into clear,
+                actionable match insights.
             </h1>
-            <p class="text-sm sm:text-base text-base-content/75 max-w-2xl leading-relaxed">
-                Pocket SC2 Stats parses StarCraft II replays directly in your browser—giving you Spending Quotient,
-                economy and army timelines, build orders, hero unit breakdowns, and long-term ladder trends.
+            <p
+                class="text-sm sm:text-base text-base-content/75 max-w-2xl leading-relaxed"
+            >
+                Pocket SC2 Stats parses StarCraft II replays directly in your
+                browser—giving you Spending Quotient, economy and army
+                timelines, build orders, hero unit breakdowns, and long-term
+                ladder trends.
             </p>
             <div class="flex flex-wrap items-center gap-3 pt-1">
-                <router-link to="/register" class="btn btn-info btn-sm sm:btn-md no-underline">
+                <router-link
+                    to="/register"
+                    class="btn btn-info btn-sm sm:btn-md no-underline"
+                >
                     Create Free Account
                 </router-link>
-                <router-link to="/login" class="btn btn-outline btn-sm sm:btn-md no-underline">
+                <router-link
+                    to="/login"
+                    class="btn btn-outline btn-sm sm:btn-md no-underline"
+                >
                     Log In
                 </router-link>
                 <button
@@ -68,25 +85,40 @@ const FEATURES = [
                 :key="feat.title"
                 class="glass-surface rounded-xl border border-base-content/15 p-5 space-y-2"
             >
-                <h2 class="text-sm font-bold text-base-content">{{ feat.title }}</h2>
-                <p class="text-xs text-base-content/70 leading-relaxed">{{ feat.description }}</p>
+                <h2 class="text-sm font-bold text-base-content">
+                    {{ feat.title }}
+                </h2>
+                <p class="text-xs text-base-content/70 leading-relaxed">
+                    {{ feat.description }}
+                </p>
             </article>
         </section>
 
         <!-- Recent / Featured Games -->
-        <section class="glass-surface rounded-xl border border-base-content/15 overflow-hidden">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-content/10 px-4 py-3 bg-base-200/40">
+        <section
+            class="glass-surface rounded-xl border border-base-content/15 overflow-hidden"
+        >
+            <div
+                class="flex flex-wrap items-center justify-between gap-2 border-b border-base-content/10 px-4 py-3 bg-base-200/40"
+            >
                 <div>
-                    <h2 class="text-sm font-bold text-base-content">Recent Games</h2>
-                    <p class="text-xs text-base-content/60">Click any match to inspect timelines, build orders, and hero units</p>
+                    <h2 class="text-sm font-bold text-base-content">
+                        Recent Games
+                    </h2>
+                    <p class="text-xs text-base-content/60">
+                        Click any match to inspect timelines, build orders, and
+                        hero units
+                    </p>
                 </div>
-                <span v-if="loading" class="loading loading-spinner loading-xs text-info"></span>
+                <div v-if="loading" class="skeleton h-3 w-20"></div>
             </div>
 
             <div class="overflow-x-auto">
                 <table class="table table-sm w-full">
                     <thead>
-                        <tr class="text-base-content/70 border-b border-base-content/10">
+                        <tr
+                            class="text-base-content/70 border-b border-base-content/10"
+                        >
                             <th>Map</th>
                             <th>Players</th>
                             <th>Format</th>
@@ -96,23 +128,64 @@ const FEATURES = [
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-if="replays.length === 0">
-                            <td colspan="6" class="text-center text-base-content/55 py-6">
-                                {{ loading ? 'Loading recent games…' : 'No recent games available.' }}
+                        <template v-if="loading && replays.length === 0">
+                            <tr v-for="n in 3" :key="'sk-' + n">
+                                <td><div class="skeleton h-4 w-32"></div></td>
+                                <td><div class="skeleton h-4 w-48"></div></td>
+                                <td><div class="skeleton h-4 w-24"></div></td>
+                                <td><div class="skeleton h-4 w-12"></div></td>
+                                <td><div class="skeleton h-4 w-16"></div></td>
+                                <td>
+                                    <div
+                                        class="skeleton h-6 w-20 ml-auto"
+                                    ></div>
+                                </td>
+                            </tr>
+                        </template>
+                        <tr v-else-if="replays.length === 0">
+                            <td
+                                colspan="6"
+                                class="text-center text-base-content/55 py-6"
+                            >
+                                No recent games available.
                             </td>
                         </tr>
-                        <tr v-for="r in replays" :key="r.id" class="hover:bg-base-content/5">
-                            <td class="font-semibold text-base-content">{{ r.mapName }}</td>
+                        <tr
+                            v-for="r in replays"
+                            :key="r.id"
+                            class="hover:bg-base-content/5"
+                        >
+                            <td class="font-semibold text-base-content">
+                                {{ r.mapName }}
+                            </td>
                             <td class="text-xs">
-                                <span v-for="(p, idx) in r.players" :key="p.pid ?? idx">
-                                    <span v-if="idx > 0" class="mx-1 text-base-content/45">vs</span>
-                                    <span class="badge badge-ghost badge-xs font-mono mr-1">{{ p.raceShort }}</span>
-                                    <span class="font-medium">{{ p.name }}</span>
+                                <span
+                                    v-for="(p, idx) in r.players"
+                                    :key="p.pid ?? idx"
+                                >
+                                    <span
+                                        v-if="idx > 0"
+                                        class="mx-1 text-base-content/45"
+                                        >vs</span
+                                    >
+                                    <span
+                                        class="badge badge-ghost badge-xs font-mono mr-1"
+                                        >{{ p.raceShort }}</span
+                                    >
+                                    <span class="font-medium">{{
+                                        p.name
+                                    }}</span>
                                 </span>
                             </td>
-                            <td class="text-xs text-base-content/75">{{ r.gameType }} &middot; {{ r.category }}</td>
-                            <td class="font-mono text-xs tabular-nums">{{ r.lengthText }}</td>
-                            <td class="font-mono text-xs text-base-content/70">{{ r.releaseString || '—' }}</td>
+                            <td class="text-xs text-base-content/75">
+                                {{ r.gameType }} &middot; {{ r.category }}
+                            </td>
+                            <td class="font-mono text-xs tabular-nums">
+                                {{ r.lengthText }}
+                            </td>
+                            <td class="font-mono text-xs text-base-content/70">
+                                {{ r.releaseString || '—' }}
+                            </td>
                             <td class="text-right">
                                 <button
                                     type="button"

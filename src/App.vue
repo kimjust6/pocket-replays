@@ -1,31 +1,31 @@
 <script setup>
-import { onBeforeUnmount, onMounted } from 'vue';
-import SiteNavbar from './components/layout/SiteNavbar.vue';
-import SiteSidebar from './components/layout/SiteSidebar.vue';
-import SiteFooter from './components/layout/SiteFooter.vue';
-import { drawerOpen } from './router';
-import { useConfigStore } from './stores/config';
-import { useThemeStore } from './stores/theme';
-import { useAuthStore } from './stores/auth';
+import { onBeforeUnmount, onMounted } from 'vue'
+import SiteNavbar from './components/layout/SiteNavbar.vue'
+import SiteSidebar from './components/layout/SiteSidebar.vue'
+import SiteFooter from './components/layout/SiteFooter.vue'
+import { drawerOpen } from './router'
+import { useConfigStore } from './stores/config'
+import { useThemeStore } from './stores/theme'
+import { useAuthStore } from './stores/auth'
 
-const configStore = useConfigStore();
-const themeStore = useThemeStore();
-const authStore = useAuthStore();
+const configStore = useConfigStore()
+const themeStore = useThemeStore()
+const authStore = useAuthStore()
 
 function handleThemeEvent(evt) {
-    themeStore.syncFromDom(evt);
+    themeStore.syncFromDom(evt)
 }
 
 onMounted(() => {
-    window.addEventListener('pageshow', handleThemeEvent);
-    window.addEventListener('theme-change', handleThemeEvent);
-    authStore.refreshAuth();
-});
+    window.addEventListener('pageshow', handleThemeEvent)
+    window.addEventListener('theme-change', handleThemeEvent)
+    authStore.refreshAuth()
+})
 
 onBeforeUnmount(() => {
-    window.removeEventListener('pageshow', handleThemeEvent);
-    window.removeEventListener('theme-change', handleThemeEvent);
-});
+    window.removeEventListener('pageshow', handleThemeEvent)
+    window.removeEventListener('theme-change', handleThemeEvent)
+})
 </script>
 
 <template>
@@ -36,7 +36,13 @@ onBeforeUnmount(() => {
         Skip to main content
     </a>
     <div class="drawer flex-1">
-        <input id="my-drawer-3" v-model="drawerOpen" type="checkbox" class="drawer-toggle" aria-label="Toggle navigation drawer" />
+        <input
+            id="my-drawer-3"
+            v-model="drawerOpen"
+            type="checkbox"
+            class="drawer-toggle"
+            aria-label="Toggle navigation drawer"
+        />
         <div class="drawer-content flex min-h-full flex-col">
             <SiteNavbar
                 :navigation="configStore.navigation"
@@ -47,7 +53,15 @@ onBeforeUnmount(() => {
                 <router-view :key="$route.name || $route.path" />
             </main>
         </div>
-        <SiteSidebar :navigation="configStore.navigation" @close="drawerOpen = false" />
+        <SiteSidebar
+            :navigation="configStore.navigation"
+            @close="drawerOpen = false"
+        />
     </div>
-    <SiteFooter :navigation="configStore.navigation" :socials="configStore.socials" :current-year="configStore.currentYear" />
+    <SiteFooter
+        :navigation="configStore.navigation"
+        :socials="configStore.socials"
+        :current-year="configStore.currentYear"
+        :turnstile-site-key="configStore.turnstileSiteKey"
+    />
 </template>

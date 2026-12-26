@@ -7,73 +7,81 @@ const {
     GA_MEASUREMENT_ID,
     SITE_NAVIGATION,
     SITE_SOCIALS,
-} = require('./utils/constants.js');
-const { getBaseUrl } = require('./utils/blog.js');
+} = require('./utils/constants.js')
+const { getBaseUrl } = require('./utils/format.js')
+const { isViteDevMode } = require('./utils/routeHandlers.js')
 
 /** @type {import('pocketpages').MiddlewareLoaderFunc} */
 module.exports = function (api) {
-    let cookieValue = 'dark';
+    let cookieValue = 'dark'
     try {
         // api.request.cookies is a function in the JS bridge
-        const cookiesMap = api.request.cookies();
+        const cookiesMap = api.request.cookies()
 
         if (cookiesMap && cookiesMap.theme) {
-            const rawTheme = String(cookiesMap.theme.value || cookiesMap.theme || '').trim();
+            const rawTheme = String(
+                cookiesMap.theme.value || cookiesMap.theme || ''
+            ).trim()
             if (rawTheme === 'dark' || rawTheme === 'nord') {
-                cookieValue = rawTheme;
+                cookieValue = rawTheme
             }
         }
     } catch (e) {
         if (typeof $app !== 'undefined' && $app.logger) {
-            $app.logger().warn('Error reading cookies', 'error', e);
+            $app.logger().warn('Error reading cookies', 'error', e)
         }
     }
 
-    let pathname = '/';
+    let pathname = '/'
     try {
-        if (api.request?.url?.pathname) {
-            pathname = api.request.url.pathname;
+        const rawPath = api.request?.url?.pathname || api.request?.url?.path
+        if (rawPath) {
+            pathname = String(rawPath)
         }
     } catch (_) {}
 
-    const baseUrl = getBaseUrl();
+    const baseUrl = getBaseUrl()
 
-    const isViteDev =
-        (typeof process !== 'undefined' && process?.env?.VITE_DEV === 'true') ||
-        (typeof $os !== 'undefined' && typeof $os.getenv === 'function' && $os.getenv('VITE_DEV') === 'true');
-    const devOrigin = isViteDev ? ' http://localhost:5173' : '';
-    const devWs = isViteDev ? ' ws://localhost:5173' : '';
+    const isViteDev = isViteDevMode()
+    const devOrigin = isViteDev ? ' http://localhost:5173' : ''
+    const devWs = isViteDev ? ' ws://localhost:5173' : ''
 
     try {
         if (api.response?.header) {
             if (!pathname.startsWith('/api/')) {
-                api.response.header('Cache-Control', 'no-cache, private, must-revalidate');
-                api.response.header('Vary', 'Cookie');
+                api.response.header(
+                    'Cache-Control',
+                    'no-cache, private, must-revalidate'
+                )
+                api.response.header('Vary', 'Cookie')
             }
-            api.response.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+            api.response.header(
+                'Permissions-Policy',
+                'camera=(), microphone=(), geolocation=()'
+            )
             api.response.header(
                 'Content-Security-Policy',
                 [
                     "default-src 'self'",
-                    `script-src 'self' 'unsafe-inline'${devOrigin} https://*.youtube.com https://youtube.com https://*.ytimg.com https://www.googletagmanager.com https://www.google.com https://cdnjs.cloudflare.com`,
-                    "frame-src 'self' https://*.youtube.com https://youtube.com https://*.youtube-nocookie.com",
+                    `script-src 'self'${devOrigin} https://*.youtube.com https://youtube.com https://*.ytimg.com https://www.googletagmanager.com https://www.google.com https://challenges.cloudflare.com`,
+                    "frame-src 'self' https://*.youtube.com https://youtube.com https://*.youtube-nocookie.com https://challenges.cloudflare.com",
                     "frame-ancestors 'self'",
                     `img-src 'self' data: blob: ${baseUrl} https://*.r2.cloudflarestorage.com https://*.ytimg.com https://*.youtube.com https://*.ggpht.com https://www.google.com https://www.googletagmanager.com`,
-                    `connect-src 'self'${devOrigin}${devWs} https://*.r2.cloudflarestorage.com https://*.youtube.com https://youtubei.googleapis.com https://yt3.ggpht.com https://www.google-analytics.com https://www.googletagmanager.com`,
+                    `connect-src 'self'${devOrigin}${devWs} https://*.r2.cloudflarestorage.com https://*.youtube.com https://youtubei.googleapis.com https://yt3.ggpht.com https://www.google-analytics.com https://www.googletagmanager.com https://challenges.cloudflare.com`,
                     "media-src 'self' blob: https://*.r2.cloudflarestorage.com https://*.youtube.com https://*.googlevideo.com",
-                    `style-src 'self' 'unsafe-inline'${devOrigin} https://cdnjs.cloudflare.com`,
-                    "font-src 'self' data: https://cdnjs.cloudflare.com",
-                    "worker-src 'self' blob:",
+                    `style-src 'self' 'unsafe-inline'${devOrigin}`,
+                    "font-src 'self' data:",
+                    `worker-src 'self' blob:${devOrigin}`,
                     "object-src 'none'",
                     "base-uri 'self'",
                     "form-action 'self'",
                 ].join('; ')
-            );
+            )
         }
     } catch (_) {}
 
-    const pageUrl = pathname === '/' ? `${baseUrl}/` : `${baseUrl}${pathname}`;
-    const defaultOgImage = `${baseUrl}/og-image.png`;
+    const pageUrl = pathname === '/' ? `${baseUrl}/` : `${baseUrl}${pathname}`
+    const defaultOgImage = `${baseUrl}/og-image.png`
 
     return {
         currentPath: pathname,
@@ -88,7 +96,11 @@ module.exports = function (api) {
             { name: 'title', content: SITE_NAME },
             { name: 'description', content: SITE_DESCRIPTION },
             { name: 'url', content: pageUrl },
-            { name: 'robots', content: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1' },
+            {
+                name: 'robots',
+                content:
+                    'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+            },
 
             // Open Graph metadata
             { name: 'og:title', content: SITE_NAME },
@@ -106,7 +118,11 @@ module.exports = function (api) {
 
             // Author & keywords
             { name: 'author', content: AUTHOR_NAME },
-            { name: 'keywords', content: 'StarCraft 2, SC2, replay analyzer, APM, spending quotient, match analytics, Pocket SC2 Stats' },
+            {
+                name: 'keywords',
+                content:
+                    'StarCraft 2, SC2, replay analyzer, APM, spending quotient, match analytics, Pocket SC2 Stats',
+            },
 
             // Twitter Card metadata
             { name: 'twitter:card', content: 'summary_large_image' },
@@ -120,5 +136,5 @@ module.exports = function (api) {
         theme: cookieValue,
         navigation: SITE_NAVIGATION,
         socials: SITE_SOCIALS,
-    };
-};
+    }
+}

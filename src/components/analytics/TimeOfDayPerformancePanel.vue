@@ -1,30 +1,44 @@
 <script setup>
-import { computed } from 'vue';
-import { buildHourPerformance, winRateColorClass } from '../../services/statsPerformance';
-import PerformanceHeaderCard from './PerformanceHeaderCard.vue';
-import TrendLineChart from './TrendLineChart.vue';
+import { computed } from 'vue'
+import {
+    buildHourPerformance,
+    winRateColorClass,
+} from '../../services/statsPerformance'
+import PerformanceHeaderCard from './PerformanceHeaderCard.vue'
+import TrendLineChart from './TrendLineChart.vue'
 
 const props = defineProps({
     replays: { type: Array, default: () => [] },
     filters: { type: Object, default: () => ({}) },
     accountName: { type: String, default: 'ALL' },
+    ownedAccounts: { type: Array, default: () => [] },
+    filteredEntries: { type: Array, default: null },
     filterSummary: { type: String, default: '' },
-});
+})
 
 const report = computed(() =>
-    buildHourPerformance(props.replays, props.filters, { account_name: props.accountName })
-);
+    buildHourPerformance(props.replays, props.filters, {
+        account_name: props.accountName,
+        owned_accounts: props.ownedAccounts,
+        preFilteredEntries: props.filteredEntries,
+    })
+)
 
-const activeHours = computed(() => report.value.hours.filter((h) => h.games > 0));
+const activeHours = computed(() =>
+    report.value.hours.filter((h) => h.games > 0)
+)
 
 const winRateSeries = computed(() => [
     {
         key: 'win-rate-hour',
         label: 'Win Rate %',
         color: '#4fd1c5',
-        points: activeHours.value.map((h) => ({ label: h.label, value: h.winRate })),
+        points: activeHours.value.map((h) => ({
+            label: h.label,
+            value: h.winRate,
+        })),
     },
-]);
+])
 </script>
 
 <template>
@@ -43,12 +57,23 @@ const winRateSeries = computed(() => [
         </section>
 
         <template v-else>
-            <section class="glass-surface rounded-lg border border-base-content/15 p-4">
-                <h3 class="text-sm font-semibold text-base-content mb-2">Win Rate % by Hour of Day</h3>
-                <TrendLineChart :series="winRateSeries" chart-type="bar" wide :height="220" />
+            <section
+                class="glass-surface rounded-lg border border-base-content/15 p-4"
+            >
+                <h3 class="text-sm font-semibold text-base-content mb-2">
+                    Win Rate % by Hour of Day
+                </h3>
+                <TrendLineChart
+                    :series="winRateSeries"
+                    chart-type="bar"
+                    wide
+                    :height="220"
+                />
             </section>
 
-            <section class="glass-surface rounded-lg border border-base-content/15 p-4 overflow-x-auto">
+            <section
+                class="glass-surface rounded-lg border border-base-content/15 p-4 overflow-x-auto"
+            >
                 <table class="table table-sm">
                     <thead>
                         <tr>
@@ -62,11 +87,18 @@ const winRateSeries = computed(() => [
                     </thead>
                     <tbody>
                         <tr v-for="h in activeHours" :key="h.hour">
-                            <td class="font-mono font-semibold">{{ h.label }}</td>
+                            <td class="font-mono font-semibold">
+                                {{ h.label }}
+                            </td>
                             <td class="font-mono">{{ h.games }}</td>
-                            <td class="font-mono">{{ h.wins }}-{{ h.losses }}</td>
+                            <td class="font-mono">
+                                {{ h.wins }}-{{ h.losses }}
+                            </td>
                             <td>
-                                <span class="font-semibold" :class="winRateColorClass(h.winRate)">
+                                <span
+                                    class="font-semibold"
+                                    :class="winRateColorClass(h.winRate)"
+                                >
                                     {{ h.winRate }}%
                                 </span>
                             </td>

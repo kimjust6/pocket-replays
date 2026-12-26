@@ -1,5 +1,5 @@
 {
-  "instance": "test",
+  "instance": "sc2",
   "sftpHost": "192.168.68.71",
   "sftpPort": 2222,
   "controlPanelUrl": "https://pocket.jkim.win",

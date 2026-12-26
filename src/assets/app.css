@@ -103,19 +103,18 @@ body {
     background: transparent !important;
 }
 
-
 /* Soft pastel blue disabled buttons in light theme */
 .btn:disabled,
 .btn[disabled],
 .btn-disabled {
-    background-color: #D5E4F3;
-    color: #6282A3;
+    background-color: #d5e4f3;
+    color: #6282a3;
     border-color: rgba(45, 99, 146, 0.15);
 }
 
-[data-theme="dark"] .btn:disabled,
-[data-theme="dark"] .btn[disabled],
-[data-theme="dark"] .btn-disabled,
+[data-theme='dark'] .btn:disabled,
+[data-theme='dark'] .btn[disabled],
+[data-theme='dark'] .btn-disabled,
 .dark .btn:disabled,
 .dark .btn[disabled],
 .dark .btn-disabled {
@@ -124,9 +123,6 @@ body {
     border-color: transparent;
 }
 
-
-
-
 /* Tooltips appear instantly on hover */
 .tooltip:before,
 .tooltip:after {
@@ -134,7 +130,7 @@ body {
 }
 
 /* Global squircle corner shape for all rounded elements */
-*[class*="rounded-"] {
+*[class*='rounded-'] {
     corner-shape: squircle;
 }
 
@@ -242,13 +238,18 @@ input::-ms-reveal {
 /* Card & Content Transition Helpers */
 .blog-card-transition {
     view-transition-name: var(--blog-card-id);
-    transition: filter 0.2s ease, box-shadow 0.2s ease;
+    transition:
+        filter 0.2s ease,
+        box-shadow 0.2s ease;
 }
 
 .blog-image-transition {
     view-transition-name: var(--blog-image-id);
     contain: layout;
-    transition: transform 0.3s ease, filter 0.25s ease, opacity 0.25s ease;
+    transition:
+        transform 0.3s ease,
+        filter 0.25s ease,
+        opacity 0.25s ease;
 }
 
 .group:hover .blog-image-transition {
@@ -267,14 +268,16 @@ input::-ms-reveal {
 }
 
 /* Light theme: card titles use primary (deep blue) instead of secondary (sky blue) */
-[data-theme="nord"] .blog-title-transition {
+[data-theme='nord'] .blog-title-transition {
     color: oklch(var(--p) / 1);
 }
 
 /* Card Hover Effects */
 .group:hover .blog-card-transition,
 .card.group:hover.blog-card-transition {
-    box-shadow: 0 10px 25px -5px oklch(var(--bc) / 0.1), 0 4px 10px -2px oklch(var(--bc) / 0.05);
+    box-shadow:
+        0 10px 25px -5px oklch(var(--bc) / 0.1),
+        0 4px 10px -2px oklch(var(--bc) / 0.05);
 }
 
 .group:hover .blog-image-transition {
@@ -467,6 +470,3 @@ video {
 body:has(.drawer-toggle:checked) {
     overflow: hidden;
 }
-
-
-

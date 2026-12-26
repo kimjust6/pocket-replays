@@ -1,0 +1,43 @@
+<script server>
+    const { setMetaFields, setOrUpdateMeta } = require(
+        `${__hooks}/pages/utils/seo.js`
+    )
+    const { SITE_NAME, SITE_DESCRIPTION } = require(
+        `${__hooks}/pages/utils/constants.js`
+    )
+    const pageTitle = `Account Settings | ${SITE_NAME}`
+    if (data?.metadata) {
+        setMetaFields(
+            data.metadata,
+            ['title', 'og:title', 'twitter:title'],
+            pageTitle
+        )
+        setMetaFields(
+            data.metadata,
+            ['description', 'og:description', 'twitter:description'],
+            SITE_DESCRIPTION
+        )
+        setOrUpdateMeta(data.metadata, 'robots', 'noindex, nofollow')
+    }
+    data.initialRouteData = {
+        type: 'account-settings',
+        pageTitle,
+    }
+</script>
+
+<div class="mx-auto max-w-6xl px-4 py-6 space-y-4">
+    <div>
+        <h1 class="text-2xl font-bold text-base-content">Account settings</h1>
+        <div class="skeleton h-3 w-64 mt-2"></div>
+    </div>
+    <div
+        class="glass-surface rounded-xl border border-base-content/15 p-6 space-y-4"
+    >
+        <div class="skeleton h-5 w-44"></div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="skeleton h-9 w-full"></div>
+            <div class="skeleton h-9 w-full"></div>
+            <div class="skeleton h-9 w-full md:col-span-2"></div>
+        </div>
+    </div>
+</div>
