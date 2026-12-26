@@ -1,4 +1,11 @@
-export const DEFAULT_PLAYER_COLORS = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#a855f7', '#ec4899'];
+export const DEFAULT_PLAYER_COLORS = [
+    '#ef4444',
+    '#3b82f6',
+    '#10b981',
+    '#f59e0b',
+    '#a855f7',
+    '#ec4899',
+]
 
 export const TIMELINE_METRICS_OVERVIEW = [
     { key: 'armyValue', label: 'Army Value' },
@@ -8,7 +15,7 @@ export const TIMELINE_METRICS_OVERVIEW = [
     { key: 'income', label: 'Collection Rate' },
     { key: 'incomeAdvantage', label: 'Income Advantage' },
     { key: 'sq', label: 'Spending Quotient' },
-];
+]
 
 export const TIMELINE_METRICS_INSPECTOR = [
     { key: 'workers', label: 'Workers Active' },
@@ -20,29 +27,36 @@ export const TIMELINE_METRICS_INSPECTOR = [
     { key: 'foodUsed', label: 'Supply Used' },
     { key: 'resourcesLost', label: 'Resources Lost' },
     { key: 'resourcesKilled', label: 'Resources Killed' },
-];
+]
 
 export function filterBuildOrderItems(player, kindFilter = 'all') {
-    const items = player?.buildOrder || [];
-    if (!kindFilter || kindFilter === 'all') return items;
-    return items.filter((item) => item.kind === kindFilter);
+    const items = player?.buildOrder || []
+    if (!kindFilter || kindFilter === 'all') return items
+    return items.filter((item) => item.kind === kindFilter)
 }
 
 export const KIND_BADGE_CLASSES = {
     building: 'badge-info',
     upgrade: 'badge-warning',
-};
-
-export function kindBadgeClass(kind) {
-    return KIND_BADGE_CLASSES[kind] || 'badge-success';
 }
 
-export function buildSpawnMarkers(players = [], colors = DEFAULT_PLAYER_COLORS) {
+export function kindBadgeClass(kind) {
+    return KIND_BADGE_CLASSES[kind] || 'badge-success'
+}
+
+export function buildSpawnMarkers(
+    players = [],
+    colors = DEFAULT_PLAYER_COLORS
+) {
     const withSpawn = (players || []).filter(
-        (p) => p?.spawn && Number.isFinite(p.spawn.x) && Number.isFinite(p.spawn.y)
-    );
-    if (withSpawn.length === 0) return [];
-    const maxCoord = Math.max(200, ...withSpawn.map((p) => Math.max(p.spawn.x, p.spawn.y) + 16));
+        (p) =>
+            p?.spawn && Number.isFinite(p.spawn.x) && Number.isFinite(p.spawn.y)
+    )
+    if (withSpawn.length === 0) return []
+    const maxCoord = Math.max(
+        200,
+        ...withSpawn.map((p) => Math.max(p.spawn.x, p.spawn.y) + 16)
+    )
     return withSpawn.map((p, idx) => ({
         key: `spawn-${p.pid ?? idx}`,
         name: p.name,
@@ -52,27 +66,39 @@ export function buildSpawnMarkers(players = [], colors = DEFAULT_PLAYER_COLORS) 
         cy: 110 - (p.spawn.y / maxCoord) * 100,
         rawX: p.spawn.x,
         rawY: p.spawn.y,
-    }));
+    }))
 }
 
-export function buildPlayerTimelineSeries(players = [], metricKey, colors = DEFAULT_PLAYER_COLORS) {
+export function buildPlayerTimelineSeries(
+    players = [],
+    metricKey,
+    colors = DEFAULT_PLAYER_COLORS
+) {
     const activePlayers = (players || []).filter(
         (p) => Array.isArray(p?.statsTimeline) && p.statsTimeline.length > 0
-    );
-    if (activePlayers.length === 0) return [];
+    )
+    if (activePlayers.length === 0) return []
 
     if (metricKey === 'incomeAdvantage') {
         const incomeMaps = new Map(
-            activePlayers.map((o) => [o, new Map(o.statsTimeline.map((pt) => [pt.time, Number(pt.income) || 0]))])
-        );
+            activePlayers.map((o) => [
+                o,
+                new Map(
+                    o.statsTimeline.map((pt) => [
+                        pt.time,
+                        Number(pt.income) || 0,
+                    ])
+                ),
+            ])
+        )
         return activePlayers.map((p, idx) => {
             const others = activePlayers.filter((o) => {
-                if (o === p) return false;
+                if (o === p) return false
                 if (p.teamId != null && o.teamId != null) {
-                    return o.teamId !== p.teamId;
+                    return o.teamId !== p.teamId
                 }
-                return true;
-            });
+                return true
+            })
             return {
                 key: `p-${p.pid ?? idx}`,
                 label: `${p.name} (${p.raceShort || p.race || '?'})`,
@@ -81,18 +107,24 @@ export function buildPlayerTimelineSeries(players = [], metricKey, colors = DEFA
                     const oppAvgIncome =
                         others.length > 0
                             ? others.reduce((sum, o) => {
-                                  const map = incomeMaps.get(o);
-                                  const val = map?.has(pt.time) ? map.get(pt.time) : Number(o.statsTimeline[ptIdx]?.income) || 0;
-                                  return sum + val;
+                                  const map = incomeMaps.get(o)
+                                  const val = map?.has(pt.time)
+                                      ? map.get(pt.time)
+                                      : Number(
+                                            o.statsTimeline[ptIdx]?.income
+                                        ) || 0
+                                  return sum + val
                               }, 0) / others.length
-                            : 0;
+                            : 0
                     return {
                         label: pt.time,
-                        value: Math.round((Number(pt.income) || 0) - oppAvgIncome),
-                    };
+                        value: Math.round(
+                            (Number(pt.income) || 0) - oppAvgIncome
+                        ),
+                    }
                 }),
-            };
-        });
+            }
+        })
     }
 
     return activePlayers.map((p, idx) => ({
@@ -103,5 +135,5 @@ export function buildPlayerTimelineSeries(players = [], metricKey, colors = DEFA
             label: pt.time,
             value: Number(pt[metricKey]) || 0,
         })),
-    }));
+    }))
 }

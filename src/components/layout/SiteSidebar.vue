@@ -1,31 +1,37 @@
 <script setup>
-import { useRouter } from 'vue-router';
-import { useAuthStore } from '../../stores/auth';
-import AppIcon from './AppIcon.vue';
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '../../stores/auth'
+import AppIcon from './AppIcon.vue'
 
 defineProps({
     navigation: { type: Array, default: () => [] },
-});
+})
 
-const emit = defineEmits(['close']);
-const router = useRouter();
-const authStore = useAuthStore();
+const emit = defineEmits(['close'])
+const router = useRouter()
+const authStore = useAuthStore()
 
 function handleLogout() {
-    authStore.logout();
-    emit('close');
-    router.push('/');
+    authStore.logout()
+    emit('close')
+    router.push('/')
 }
 </script>
 
 <template>
     <div class="drawer-side z-50">
-        <label for="my-drawer-3" aria-label="Close sidebar navigation" class="drawer-overlay"></label>
+        <label
+            for="my-drawer-3"
+            aria-label="Close sidebar navigation"
+            class="drawer-overlay"
+        ></label>
         <nav
             aria-label="Mobile Navigation"
             class="min-h-full w-72 max-w-[82vw] bg-base-200/90 backdrop-blur-xl border-r border-base-content/10 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col gap-3 shadow-2xl"
         >
-            <div class="flex items-center justify-between pb-3 border-b border-base-content/10">
+            <div
+                class="flex items-center justify-between pb-3 border-b border-base-content/10"
+            >
                 <label
                     for="my-drawer-3"
                     aria-label="Close sidebar navigation"
@@ -34,7 +40,10 @@ function handleLogout() {
                 >
                     <AppIcon name="hamburger" />
                 </label>
-                <span class="text-xs font-semibold uppercase tracking-wider text-base-content/50 pr-2">Menu</span>
+                <span
+                    class="text-xs font-semibold uppercase tracking-wider text-base-content/50 pr-2"
+                    >Menu</span
+                >
             </div>
             <ul class="menu p-0 gap-1.5 w-full">
                 <li>
@@ -42,7 +51,10 @@ function handleLogout() {
                         to="/"
                         @click="emit('close')"
                         class="flex items-center min-h-[46px] px-4 py-3 rounded-xl text-base font-medium text-base-content hover:bg-base-content/10 hover:text-secondary active:scale-[0.98] transition-all duration-150"
-                        :class="{ 'bg-accent/15 text-accent font-semibold': $route.path === '/' }"
+                        :class="{
+                            'bg-accent/15 text-accent font-semibold':
+                                $route.path === '/',
+                        }"
                     >
                         Home
                     </router-link>
@@ -58,10 +70,17 @@ function handleLogout() {
                     </router-link>
                 </li>
             </ul>
-            <div class="mt-auto pt-3 border-t border-base-content/10 flex flex-col gap-2">
+            <div
+                class="mt-auto pt-3 border-t border-base-content/10 flex flex-col gap-2"
+            >
                 <template v-if="authStore.isAuthenticated">
-                    <div class="px-3 py-1 text-xs text-base-content/70 truncate">
-                        Signed in as <span class="font-semibold text-base-content">{{ authStore.displayName }}</span>
+                    <div
+                        class="px-3 py-1 text-xs text-base-content/70 truncate"
+                    >
+                        Signed in as
+                        <span class="font-semibold text-base-content">{{
+                            authStore.displayName
+                        }}</span>
                     </div>
                     <button
                         type="button"

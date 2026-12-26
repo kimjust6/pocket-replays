@@ -1,122 +1,130 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
-import { storeToRefs } from 'pinia';
-import { useRouter } from 'vue-router';
-import { useAuthStore } from '../stores/auth';
-import { useReplayStore } from '../stores/replays';
-import { analyzeUserAccounts } from '../services/accountAliasService';
-import { fetchUserReplays } from '../services/replayStorageService';
-import { useQueryParamTab } from '../composables/useQueryParamTab';
+import { computed, onMounted, ref } from 'vue'
+import { storeToRefs } from 'pinia'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
+import { useReplayStore } from '../stores/replays'
+import { analyzeUserAccounts } from '../services/accountAliasService'
+import { fetchUserReplays } from '../services/replayStorageService'
+import { useQueryParamTab } from '../composables/useQueryParamTab'
 
-const router = useRouter();
-const authStore = useAuthStore();
-const replayStore = useReplayStore();
-const { replays } = storeToRefs(replayStore);
+const router = useRouter()
+const authStore = useAuthStore()
+const replayStore = useReplayStore()
+const { replays } = storeToRefs(replayStore)
 
-const { activeTab } = useQueryParamTab(['account', 'bnet'], 'account');
-const manualAlias = ref('');
-const statusMessage = ref('');
-const DEFAULT_TIMEZONE = '(GMT -5:00) Eastern Time (US & Canada), Bogota, Lima';
-const timezone = ref(authStore.accountPreferences?.timezone || DEFAULT_TIMEZONE);
-const publicAccount = ref(authStore.accountPreferences?.publicAccount || 'Yes');
-const prefsSaving = ref(false);
+const { activeTab } = useQueryParamTab(['account', 'bnet'], 'account')
+const manualAlias = ref('')
+const statusMessage = ref('')
+const DEFAULT_TIMEZONE = '(GMT -5:00) Eastern Time (US & Canada), Bogota, Lima'
+const timezone = ref(authStore.accountPreferences?.timezone || DEFAULT_TIMEZONE)
+const publicAccount = ref(authStore.accountPreferences?.publicAccount || 'Yes')
+const prefsSaving = ref(false)
 
-const oldPassword = ref('');
-const newPassword = ref('');
-const newPasswordConfirm = ref('');
-const passwordError = ref('');
-const passwordSuccess = ref('');
-const passwordSaving = ref(false);
+const oldPassword = ref('')
+const newPassword = ref('')
+const newPasswordConfirm = ref('')
+const passwordError = ref('')
+const passwordSuccess = ref('')
+const passwordSaving = ref(false)
 
 onMounted(async () => {
     if (authStore.isAuthenticated && replays.value.length === 0) {
         try {
-            replayStore.setReplays(await fetchUserReplays());
+            replayStore.setReplays(await fetchUserReplays())
         } catch (_) {}
     }
-});
+})
 
 const analysis = computed(() =>
     analyzeUserAccounts(replays.value || [], authStore.accountPreferences)
-);
+)
 const unconfirmedSuggestions = computed(() =>
-    (analysis.value.suggestedAliases || []).filter((alias) => !alias.isConfirmed)
-);
+    (analysis.value.suggestedAliases || []).filter(
+        (alias) => !alias.isConfirmed
+    )
+)
 
 async function handleConfirmAlias(name) {
-    await authStore.confirmAccountAlias(name);
-    statusMessage.value = `Confirmed "${name}" as your Battle.net account.`;
+    await authStore.confirmAccountAlias(name)
+    statusMessage.value = `Confirmed "${name}" as your Battle.net account.`
 }
 
 async function handleDismissAlias(name) {
-    await authStore.dismissAccountAlias(name);
-    statusMessage.value = `Dismissed "${name}" from suggestions.`;
+    await authStore.dismissAccountAlias(name)
+    statusMessage.value = `Dismissed "${name}" from suggestions.`
 }
 
 async function handleRemoveConfirmed(identifiers, displayLabel = '') {
-    await authStore.removeConfirmedAccount(identifiers);
-    const label = displayLabel || (Array.isArray(identifiers) ? identifiers[0] : identifiers);
-    statusMessage.value = `Removed "${label}" from your confirmed accounts.`;
+    await authStore.removeConfirmedAccount(identifiers)
+    const label =
+        displayLabel ||
+        (Array.isArray(identifiers) ? identifiers[0] : identifiers)
+    statusMessage.value = `Removed "${label}" from your confirmed accounts.`
 }
 
 async function handleAddManualAlias() {
-    const clean = manualAlias.value.trim();
-    if (!clean) return;
-    await authStore.confirmAccountAlias(clean);
-    manualAlias.value = '';
-    statusMessage.value = `Added "${clean}" to your confirmed Battle.net accounts.`;
+    const clean = manualAlias.value.trim()
+    if (!clean) return
+    await authStore.confirmAccountAlias(clean)
+    manualAlias.value = ''
+    statusMessage.value = `Added "${clean}" to your confirmed Battle.net accounts.`
 }
 
 async function handleSaveDisplayPreferences() {
-    prefsSaving.value = true;
+    prefsSaving.value = true
     try {
         await authStore.updateDisplayPreferences({
             timezone: timezone.value,
             publicAccount: publicAccount.value,
-        });
-        statusMessage.value = 'Saved display preferences.';
+        })
+        statusMessage.value = 'Saved display preferences.'
     } finally {
-        prefsSaving.value = false;
+        prefsSaving.value = false
     }
 }
 
 async function handleChangePassword() {
-    passwordError.value = '';
-    passwordSuccess.value = '';
+    passwordError.value = ''
+    passwordSuccess.value = ''
 
     if (!oldPassword.value) {
-        passwordError.value = 'Current password is required.';
-        return;
+        passwordError.value = 'Current password is required.'
+        return
     }
     if (!newPassword.value || newPassword.value.length < 8) {
-        passwordError.value = 'New password must be at least 8 characters.';
-        return;
+        passwordError.value = 'New password must be at least 8 characters.'
+        return
     }
     if (newPassword.value !== newPasswordConfirm.value) {
-        passwordError.value = 'New passwords do not match.';
-        return;
+        passwordError.value = 'New passwords do not match.'
+        return
     }
 
-    passwordSaving.value = true;
+    passwordSaving.value = true
     try {
         const result = await authStore.changePassword({
             oldPassword: oldPassword.value,
             password: newPassword.value,
             passwordConfirm: newPasswordConfirm.value,
-        });
-        oldPassword.value = '';
-        newPassword.value = '';
-        newPasswordConfirm.value = '';
+        })
+        oldPassword.value = ''
+        newPassword.value = ''
+        newPasswordConfirm.value = ''
 
         if (result?.reauthenticated) {
-            passwordSuccess.value = 'Your password has been updated.';
+            passwordSuccess.value = 'Your password has been updated.'
         } else {
-            await router.push({ path: '/login', query: { passwordChanged: '1' } });
+            await router.push({
+                path: '/login',
+                query: { passwordChanged: '1' },
+            })
         }
     } catch (err) {
-        passwordError.value = authStore.error || err?.message || 'Unable to update password.';
+        passwordError.value =
+            authStore.error || err?.message || 'Unable to update password.'
     } finally {
-        passwordSaving.value = false;
+        passwordSaving.value = false
     }
 }
 </script>
@@ -126,12 +134,18 @@ async function handleChangePassword() {
         <!-- Header -->
         <div class="flex items-center justify-between">
             <div>
-                <h1 class="text-2xl font-bold text-base-content">Account settings</h1>
+                <h1 class="text-2xl font-bold text-base-content">
+                    Account settings
+                </h1>
                 <p class="text-xs text-base-content/60 mt-0.5">
-                    Manage your account, connected Battle.net players, and replay alias confirmation.
+                    Manage your account, connected Battle.net players, and
+                    replay alias confirmation.
                 </p>
             </div>
-            <router-link to="/" class="btn btn-sm btn-ghost border border-base-content/15 no-underline">
+            <router-link
+                to="/"
+                class="btn btn-sm btn-ghost border border-base-content/15 no-underline"
+            >
                 &larr; Back to Dashboard
             </router-link>
         </div>
@@ -142,12 +156,18 @@ async function handleChangePassword() {
 
         <div class="flex flex-col md:flex-row gap-4 items-start">
             <!-- Left Settings Sidebar -->
-            <aside class="w-full md:w-56 shrink-0 glass-surface rounded-xl border border-base-content/15 p-2">
+            <aside
+                class="w-full md:w-56 shrink-0 glass-surface rounded-xl border border-base-content/15 p-2"
+            >
                 <ul class="menu menu-vertical w-full gap-1 p-0 text-sm">
                     <li>
                         <button
                             type="button"
-                            :class="activeTab === 'account' ? 'bg-info/15 text-info font-semibold' : ''"
+                            :class="
+                                activeTab === 'account'
+                                    ? 'bg-info/15 text-info font-semibold'
+                                    : ''
+                            "
                             @click="activeTab = 'account'"
                         >
                             Account
@@ -156,7 +176,11 @@ async function handleChangePassword() {
                     <li>
                         <button
                             type="button"
-                            :class="activeTab === 'bnet' ? 'bg-info/15 text-info font-semibold' : ''"
+                            :class="
+                                activeTab === 'bnet'
+                                    ? 'bg-info/15 text-info font-semibold'
+                                    : ''
+                            "
                             @click="activeTab = 'bnet'"
                         >
                             <span>Battle.net accounts</span>
@@ -172,10 +196,14 @@ async function handleChangePassword() {
             </aside>
 
             <!-- Main Settings Panel -->
-            <div class="flex-1 w-full glass-surface rounded-xl border border-base-content/15 p-6 space-y-6">
+            <div
+                class="flex-1 w-full glass-surface rounded-xl border border-base-content/15 p-6 space-y-6"
+            >
                 <template v-if="activeTab === 'account'">
                     <div>
-                        <h2 class="text-lg font-bold text-base-content">Account and display</h2>
+                        <h2 class="text-lg font-bold text-base-content">
+                            Account and display
+                        </h2>
                         <p class="text-xs text-base-content/60">
                             Update your timezone and display preferences.
                         </p>
@@ -183,28 +211,55 @@ async function handleChangePassword() {
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div class="form-control">
-                            <label class="label"><span class="label-text text-xs">Email address</span></label>
+                            <label class="label"
+                                ><span class="label-text text-xs"
+                                    >Email address</span
+                                ></label
+                            >
                             <input
                                 type="email"
-                                :value="authStore.user?.email || 'Not signed in'"
+                                :value="
+                                    authStore.user?.email || 'Not signed in'
+                                "
                                 disabled
                                 class="input input-bordered input-sm bg-base-200/50"
                             />
                         </div>
                         <div class="form-control">
-                            <label class="label"><span class="label-text text-xs">Public account</span></label>
-                            <select v-model="publicAccount" class="select select-bordered select-sm">
+                            <label class="label"
+                                ><span class="label-text text-xs"
+                                    >Public account</span
+                                ></label
+                            >
+                            <select
+                                v-model="publicAccount"
+                                class="select select-bordered select-sm"
+                            >
                                 <option value="Yes">Yes</option>
                                 <option value="No">No</option>
                             </select>
                         </div>
                         <div class="form-control md:col-span-2">
-                            <label class="label"><span class="label-text text-xs">Timezone</span></label>
-                            <select v-model="timezone" class="select select-bordered select-sm">
-                                <option>(GMT -5:00) Eastern Time (US &amp; Canada), Bogota, Lima</option>
-                                <option>(GMT -8:00) Pacific Time (US &amp; Canada)</option>
+                            <label class="label"
+                                ><span class="label-text text-xs"
+                                    >Timezone</span
+                                ></label
+                            >
+                            <select
+                                v-model="timezone"
+                                class="select select-bordered select-sm"
+                            >
+                                <option>
+                                    (GMT -5:00) Eastern Time (US &amp; Canada),
+                                    Bogota, Lima
+                                </option>
+                                <option>
+                                    (GMT -8:00) Pacific Time (US &amp; Canada)
+                                </option>
                                 <option>(GMT +0:00) UTC</option>
-                                <option>(GMT +1:00) Central European Time</option>
+                                <option>
+                                    (GMT +1:00) Central European Time
+                                </option>
                                 <option>(GMT +9:00) Korea Standard Time</option>
                             </select>
                         </div>
@@ -215,7 +270,10 @@ async function handleChangePassword() {
                                 :disabled="prefsSaving"
                                 @click="handleSaveDisplayPreferences"
                             >
-                                <span v-if="prefsSaving" class="loading loading-spinner loading-xs"></span>
+                                <span
+                                    v-if="prefsSaving"
+                                    class="loading loading-spinner loading-xs"
+                                ></span>
                                 <span>Save Preferences</span>
                             </button>
                         </div>
@@ -225,23 +283,42 @@ async function handleChangePassword() {
 
                     <div class="space-y-4">
                         <div>
-                            <h3 class="text-base font-bold text-base-content">Change password</h3>
+                            <h3 class="text-base font-bold text-base-content">
+                                Change password
+                            </h3>
                             <p class="text-xs text-base-content/60">
-                                Update your account password. Must be at least 8 characters.
+                                Update your account password. Must be at least 8
+                                characters.
                             </p>
                         </div>
 
-                        <div v-if="passwordError" role="alert" class="alert alert-error py-2 text-xs">
+                        <div
+                            v-if="passwordError"
+                            role="alert"
+                            class="alert alert-error py-2 text-xs"
+                        >
                             <span>{{ passwordError }}</span>
                         </div>
-                        <div v-if="passwordSuccess" role="status" class="alert alert-success py-2 text-xs">
+                        <div
+                            v-if="passwordSuccess"
+                            role="status"
+                            class="alert alert-success py-2 text-xs"
+                        >
                             <span>{{ passwordSuccess }}</span>
                         </div>
 
-                        <form class="grid grid-cols-1 md:grid-cols-2 gap-4" @submit.prevent="handleChangePassword">
+                        <form
+                            class="grid grid-cols-1 md:grid-cols-2 gap-4"
+                            @submit.prevent="handleChangePassword"
+                        >
                             <div class="form-control md:col-span-2">
-                                <label class="label py-1" for="current-password">
-                                    <span class="label-text text-xs">Current password</span>
+                                <label
+                                    class="label py-1"
+                                    for="current-password"
+                                >
+                                    <span class="label-text text-xs"
+                                        >Current password</span
+                                    >
                                 </label>
                                 <input
                                     id="current-password"
@@ -255,7 +332,9 @@ async function handleChangePassword() {
                             </div>
                             <div class="form-control">
                                 <label class="label py-1" for="new-password">
-                                    <span class="label-text text-xs">New password</span>
+                                    <span class="label-text text-xs"
+                                        >New password</span
+                                    >
                                 </label>
                                 <input
                                     id="new-password"
@@ -269,8 +348,13 @@ async function handleChangePassword() {
                                 />
                             </div>
                             <div class="form-control">
-                                <label class="label py-1" for="confirm-new-password">
-                                    <span class="label-text text-xs">Confirm new password</span>
+                                <label
+                                    class="label py-1"
+                                    for="confirm-new-password"
+                                >
+                                    <span class="label-text text-xs"
+                                        >Confirm new password</span
+                                    >
                                 </label>
                                 <input
                                     id="confirm-new-password"
@@ -289,7 +373,10 @@ async function handleChangePassword() {
                                     class="btn btn-info btn-sm"
                                     :disabled="passwordSaving"
                                 >
-                                    <span v-if="passwordSaving" class="loading loading-spinner loading-xs"></span>
+                                    <span
+                                        v-if="passwordSaving"
+                                        class="loading loading-spinner loading-xs"
+                                    ></span>
                                     <span>Update Password</span>
                                 </button>
                             </div>
@@ -299,18 +386,29 @@ async function handleChangePassword() {
 
                 <template v-else>
                     <div>
-                        <h2 class="text-lg font-bold text-base-content">Battle.net accounts &amp; aliases</h2>
+                        <h2 class="text-lg font-bold text-base-content">
+                            Battle.net accounts &amp; aliases
+                        </h2>
                         <p class="text-xs text-base-content/60 mt-0.5">
-                            The dashboard filters replays to show only your confirmed accounts (or the primary account inferred from your uploads).
+                            The dashboard filters replays to show only your
+                            confirmed accounts (or the primary account inferred
+                            from your uploads).
                         </p>
                     </div>
 
                     <!-- Potential Aliases Detected -->
                     <div class="space-y-2">
-                        <h3 class="text-xs font-semibold uppercase tracking-wider text-base-content/70">
-                            Suggested Accounts / Potential Aliases ({{ unconfirmedSuggestions.length }})
+                        <h3
+                            class="text-xs font-semibold uppercase tracking-wider text-base-content/70"
+                        >
+                            Suggested Accounts / Potential Aliases ({{
+                                unconfirmedSuggestions.length
+                            }})
                         </h3>
-                        <p v-if="unconfirmedSuggestions.length === 0" class="text-xs text-base-content/50">
+                        <p
+                            v-if="unconfirmedSuggestions.length === 0"
+                            class="text-xs text-base-content/50"
+                        >
                             No unconfirmed alias suggestions right now.
                         </p>
                         <div v-else class="space-y-2">
@@ -320,28 +418,45 @@ async function handleChangePassword() {
                                 class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning/5 px-4 py-2.5"
                             >
                                 <div>
-                                    <div class="font-semibold text-sm text-base-content flex items-center gap-2">
+                                    <div
+                                        class="font-semibold text-sm text-base-content flex items-center gap-2"
+                                    >
                                         <span>{{ alias.name }}</span>
-                                        <span v-if="alias.toonHandle" class="font-mono text-[11px] text-base-content/50">
+                                        <span
+                                            v-if="alias.toonHandle"
+                                            class="font-mono text-[11px] text-base-content/50"
+                                        >
                                             {{ alias.toonHandle }}
                                         </span>
                                     </div>
                                     <div class="text-xs text-base-content/65">
-                                        {{ alias.reason }} &bull; {{ alias.races.join(', ') || 'Unknown race' }}
+                                        {{ alias.reason }} &bull;
+                                        {{
+                                            alias.races.join(', ') ||
+                                            'Unknown race'
+                                        }}
                                     </div>
                                 </div>
                                 <div class="flex items-center gap-2">
                                     <button
                                         type="button"
                                         class="btn btn-xs btn-info"
-                                        @click="handleConfirmAlias(alias.id || alias.name)"
+                                        @click="
+                                            handleConfirmAlias(
+                                                alias.id || alias.name
+                                            )
+                                        "
                                     >
                                         Confirm as Mine
                                     </button>
                                     <button
                                         type="button"
                                         class="btn btn-xs btn-ghost"
-                                        @click="handleDismissAlias(alias.id || alias.name)"
+                                        @click="
+                                            handleDismissAlias(
+                                                alias.id || alias.name
+                                            )
+                                        "
                                     >
                                         Dismiss
                                     </button>
@@ -352,13 +467,24 @@ async function handleChangePassword() {
 
                     <!-- Confirmed Accounts -->
                     <div class="space-y-2">
-                        <h3 class="text-xs font-semibold uppercase tracking-wider text-base-content/70">
-                            Confirmed Accounts ({{ analysis.confirmedAccounts.length }})
+                        <h3
+                            class="text-xs font-semibold uppercase tracking-wider text-base-content/70"
+                        >
+                            Confirmed Accounts ({{
+                                analysis.confirmedAccounts.length
+                            }})
                         </h3>
-                        <p v-if="analysis.confirmedAccounts.length === 0" class="text-xs text-base-content/60">
-                            No accounts explicitly confirmed yet. Using inferred primary account:
+                        <p
+                            v-if="analysis.confirmedAccounts.length === 0"
+                            class="text-xs text-base-content/60"
+                        >
+                            No accounts explicitly confirmed yet. Using inferred
+                            primary account:
                             <span class="font-semibold text-info">
-                                {{ analysis.inferredPrimary?.name || 'None (upload replays first)' }}
+                                {{
+                                    analysis.inferredPrimary?.name ||
+                                    'None (upload replays first)'
+                                }}
                             </span>
                         </p>
                         <div v-else class="overflow-x-auto">
@@ -373,16 +499,38 @@ async function handleChangePassword() {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <tr v-for="acc in analysis.confirmedAccounts" :key="acc.key">
-                                        <td class="font-semibold">{{ acc.name }}</td>
-                                        <td class="font-mono text-xs text-base-content/60">{{ acc.toonHandle || '—' }}</td>
-                                        <td class="font-mono">{{ acc.games }}</td>
-                                        <td class="text-xs">{{ acc.races.join(', ') || '—' }}</td>
+                                    <tr
+                                        v-for="acc in analysis.confirmedAccounts"
+                                        :key="acc.key"
+                                    >
+                                        <td class="font-semibold">
+                                            {{ acc.name }}
+                                        </td>
+                                        <td
+                                            class="font-mono text-xs text-base-content/60"
+                                        >
+                                            {{ acc.toonHandle || '—' }}
+                                        </td>
+                                        <td class="font-mono">
+                                            {{ acc.games }}
+                                        </td>
+                                        <td class="text-xs">
+                                            {{ acc.races.join(', ') || '—' }}
+                                        </td>
                                         <td class="text-right">
                                             <button
                                                 type="button"
                                                 class="btn btn-xs btn-ghost text-error"
-                                                @click="handleRemoveConfirmed([acc.id, ...(acc.names || [])], acc.name)"
+                                                @click="
+                                                    handleRemoveConfirmed(
+                                                        [
+                                                            acc.id,
+                                                            ...(acc.names ||
+                                                                []),
+                                                        ],
+                                                        acc.name
+                                                    )
+                                                "
                                             >
                                                 Remove
                                             </button>
@@ -394,14 +542,19 @@ async function handleChangePassword() {
                     </div>
 
                     <!-- Manual Add -->
-                    <form class="flex flex-wrap items-center gap-2 pt-2 border-t border-base-content/10" @submit.prevent="handleAddManualAlias">
+                    <form
+                        class="flex flex-wrap items-center gap-2 pt-2 border-t border-base-content/10"
+                        @submit.prevent="handleAddManualAlias"
+                    >
                         <input
                             v-model="manualAlias"
                             type="text"
                             placeholder="Add Battle.net name or alias..."
                             class="input input-bordered input-sm w-64"
                         />
-                        <button type="submit" class="btn btn-sm btn-outline">Add Account</button>
+                        <button type="submit" class="btn btn-sm btn-outline">
+                            Add Account
+                        </button>
                     </form>
                 </template>
             </div>

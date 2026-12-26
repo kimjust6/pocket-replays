@@ -1,25 +1,69 @@
 <script server>
-    const { parseRunReportRequest } = require(`${__hooks}/pages/utils/statsReport.js`);
+    const { parseRunReportRequest } = require(
+        `${__hooks}/pages/utils/statsReport.js`
+    )
 
-    let payload = {};
+    let payload = {}
     try {
-        const body = typeof request?.body === "function" ? request.body() : request?.body;
-        const formData = typeof request?.formData === "function" ? request.formData() : null;
-        payload = parseRunReportRequest(body, formData);
+        const body =
+            typeof request?.body === 'function' ? request.body() : request?.body
+        const formData =
+            typeof request?.formData === 'function' ? request.formData() : null
+        payload = parseRunReportRequest(body, formData)
     } catch (err) {
-        response.json(400, { error: "Invalid runReport request payload" });
-        return;
+        response.json(400, { error: 'Invalid runReport request payload' })
+        return
+    }
+
+    const metrics = Array.isArray(payload.metrics) ? payload.metrics : []
+    const groupBys = Array.isArray(payload.group_bys) ? payload.group_bys : []
+    const limitVal = Math.min(500, Math.max(1, Number(payload.limit) || 100))
+
+    let rows = []
+    const authId =
+        typeof auth !== 'undefined' && auth?.id ? String(auth.id) : ''
+    if (
+        authId &&
+        typeof $app !== 'undefined' &&
+        typeof $app.db === 'function'
+    ) {
+        const ALLOWED_GROUPS = {
+            mapName: 'mapName',
+            expansion: 'expansion',
+            gameType: 'gameType',
+            category: 'category',
+            region: 'region',
+        }
+        const groupCols = groupBys.map((g) => ALLOWED_GROUPS[g]).filter(Boolean)
+        const selectParts = [
+            ...groupCols,
+            'COUNT(*) AS games',
+            'COALESCE(AVG(durationSeconds), 0) AS avgDurationSeconds',
+        ]
+        const groupClause =
+            groupCols.length > 0 ? ` GROUP BY ${groupCols.join(', ')}` : ''
+        const sql = `SELECT ${selectParts.join(', ')} FROM replays WHERE user = {:user}${groupClause} ORDER BY games DESC LIMIT {:limit}`
+        try {
+            const result = []
+            $app.db()
+                .newQuery(sql)
+                .bind({ user: authId, limit: limitVal })
+                .all(result)
+            rows = result
+        } catch (_) {
+            rows = []
+        }
     }
 
     response.json(200, {
         ok: true,
         request: {
-            metrics: Array.isArray(payload.metrics) ? payload.metrics : [],
-            group_bys: Array.isArray(payload.group_bys) ? payload.group_bys : [],
+            metrics,
+            group_bys: groupBys,
             filters: payload.filters || {},
             order: Array.isArray(payload.order) ? payload.order : [],
             limit: payload.limit ?? null,
         },
-        rows: [],
-    });
+        rows,
+    })
 </script>

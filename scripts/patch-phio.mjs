@@ -3,7 +3,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const targetPath = path.resolve(__dirname, '../node_modules/phio/vendor/ftp-deploy/sftpSyncProvider.ts')
+const targetPath = path.resolve(
+    __dirname,
+    '../node_modules/phio/vendor/ftp-deploy/sftpSyncProvider.ts'
+)
 
 if (!fs.existsSync(targetPath)) {
     process.exit(0)
@@ -42,11 +45,16 @@ const replacementSnippet = [
 ].join('\n')
 
 if (!content.includes(targetSnippet)) {
-    console.warn(`[patch-phio] Skipping: expected rmdir call not found in ${targetPath}`)
+    console.warn(
+        `[patch-phio] Skipping: expected rmdir call not found in ${targetPath}`
+    )
     process.exit(0)
 }
 
-const updated = content.replace(targetSnippet, replacementSnippet).replace(/\n/g, eol)
+const updated = content
+    .replace(targetSnippet, replacementSnippet)
+    .replace(/\n/g, eol)
 fs.writeFileSync(targetPath, updated, 'utf8')
-console.log('[patch-phio] Patched phio SFTPSyncProvider.removeFolder for recursive SFTP folder deletion.')
-
+console.log(
+    '[patch-phio] Patched phio SFTPSyncProvider.removeFolder for recursive SFTP folder deletion.'
+)

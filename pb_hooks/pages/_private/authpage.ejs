@@ -1,6 +1,9 @@
 <script server>
-    const { applyStaticPageMetadata, setOrUpdateMeta } = require(`${__hooks}/pages/utils/seo.js`)
-    const isRegister = typeof authMode !== 'undefined' && authMode === 'register'
+    const { applyStaticPageMetadata, setOrUpdateMeta } = require(
+        `${__hooks}/pages/utils/seo.js`
+    )
+    const isRegister =
+        typeof authMode !== 'undefined' && authMode === 'register'
     const mode = isRegister ? 'register' : 'login'
     const pageTitle = `${isRegister ? 'Create Account' : 'Log In'} | ${data.siteName}`
     applyStaticPageMetadata(data?.metadata, mode)
@@ -12,7 +15,9 @@
     }
 </script>
 <div class="mx-auto max-w-md px-4 py-12">
-    <section class="glass-surface rounded-xl border border-base-content/15 p-6 shadow-lg">
+    <section
+        class="glass-surface rounded-xl border border-base-content/15 p-6 shadow-lg"
+    >
         <div class="tabs tabs-boxed mb-6 bg-base-200/60">
             <a
                 href="/login"
@@ -56,7 +61,11 @@
                 <label class="label py-1" for="auth-password">
                     <span class="label-text text-xs font-medium">Password</span>
                     <% if (!isRegister) { %>
-                        <a href="/login?reset=1" class="label-text-alt link link-info text-xs">Forgot password?</a>
+                    <a
+                        href="/login?reset=1"
+                        class="label-text-alt link link-info text-xs"
+                        >Forgot password?</a
+                    >
                     <% } %>
                 </label>
                 <input
@@ -73,7 +82,9 @@
             <% if (isRegister) { %>
             <div class="form-control">
                 <label class="label py-1" for="auth-password-confirm">
-                    <span class="label-text text-xs font-medium">Confirm Password</span>
+                    <span class="label-text text-xs font-medium"
+                        >Confirm Password</span
+                    >
                 </label>
                 <input
                     id="auth-password-confirm"
@@ -94,11 +105,13 @@
 
         <p class="mt-5 text-center text-xs text-base-content/70">
             <% if (isRegister) { %>
-                Already have an account?
-                <a href="/login" class="link link-info ml-1">Log in</a>
+            Already have an account?
+            <a href="/login" class="link link-info ml-1">Log in</a>
             <% } else { %>
-                New to Pocket SC2 Stats?
-                <a href="/register" class="link link-info ml-1">Create an account</a>
+            New to Pocket SC2 Stats?
+            <a href="/register" class="link link-info ml-1"
+                >Create an account</a
+            >
             <% } %>
         </p>
     </section>

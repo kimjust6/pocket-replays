@@ -1,37 +1,52 @@
-<nav id="site-navbar"
+<nav
+    id="site-navbar"
     class="navbar glass-surface w-full fixed top-0 left-0 right-0 z-40 navbar-persistent transition-transform duration-300 ease-out"
-    aria-label="Main Navigation">
+    aria-label="Main Navigation"
+>
     <div class="flex-none lg:hidden">
         <!-- hamburger icon -->
-        <label for="my-drawer-3" aria-label="Open sidebar menu"
+        <label
+            for="my-drawer-3"
+            aria-label="Open sidebar menu"
             data-prevent-focus
-            class="hamburger-btn group flex items-center justify-center w-10 h-10 rounded-xl cursor-pointer bg-transparent text-base-content hover:text-accent focus:outline-none active:scale-95 transition-all duration-200">
+            class="hamburger-btn group flex items-center justify-center w-10 h-10 rounded-xl cursor-pointer bg-transparent text-base-content hover:text-accent focus:outline-none active:scale-95 transition-all duration-200"
+        >
             <%- include('icon.ejs', { name: 'hamburger' }) %>
         </label>
     </div>
 
     <div class="menu menu-horizontal mx-2 flex-1 px-2">
-        <a href="/"
+        <a
+            href="/"
             class="font-semibold hover:text-secondary transition-colors duration-200 no-underline text-base-content"
-            aria-current="<%= data.currentPath === '/' ? 'page' : 'false' %>">Pocket SC2 Stats</a>
+            aria-current="<%= data.currentPath === '/' ? 'page' : 'false' %>"
+            >Pocket SC2 Stats</a
+        >
     </div>
     <div class="flex-none flex items-center gap-2 ml-2">
         <% [
             { href: '/login', label: 'Log in', variant: 'btn-ghost' },
             { href: '/register', label: 'Create Account', variant: 'btn-info' },
         ].forEach(function(link) { %>
-            <a href="<%= link.href %>" class="btn <%= link.variant %> btn-xs sm:btn-sm no-underline">
-                <%= link.label %>
-            </a>
+        <a
+            href="<%= link.href %>"
+            class="btn <%= link.variant %> btn-xs sm:btn-sm no-underline"
+        >
+            <%= link.label %>
+        </a>
         <% }); %>
-        <button data-prevent-focus data-toggle-theme type="button"
+        <button
+            data-prevent-focus
+            data-toggle-theme
+            type="button"
             class="flex items-center justify-center group cursor-pointer bg-transparent p-2 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-base-300 transition-all duration-200"
-            aria-label="Toggle theme">
+            aria-label="Toggle theme"
+        >
             <% [
                 { name: 'sun', id: 'theme-icon-sun', activeTheme: 'dark' },
                 { name: 'moon', id: 'theme-icon-moon', activeTheme: 'nord' },
             ].forEach(function(icon) { %>
-                <%- include('icon.ejs', {
+            <%- include('icon.ejs', {
                     name: icon.name,
                     svgId: icon.id,
                     iconClass: `h-5 w-5 fill-transparent stroke-accent group-hover:fill-accent group-hover:scale-110 transition-all duration-200 ${data.theme === icon.activeTheme ? '' : 'hidden'}`

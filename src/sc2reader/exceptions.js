@@ -4,10 +4,10 @@
 
 export class SC2ReaderError extends Error {
     constructor(message, cause = null) {
-        super(message);
-        this.name = this.constructor.name;
+        super(message)
+        this.name = this.constructor.name
         if (cause) {
-            this.cause = cause;
+            this.cause = cause
         }
     }
 }
@@ -17,12 +17,18 @@ export class MPQError extends SC2ReaderError {}
 export class ParseError extends SC2ReaderError {}
 
 export class ReadError extends SC2ReaderError {
-    constructor(message, eventType = null, position = null, replay = null, gameEvents = null) {
-        super(message);
-        this.eventType = eventType;
-        this.position = position;
-        this.replay = replay;
-        this.gameEvents = gameEvents;
+    constructor(
+        message,
+        eventType = null,
+        position = null,
+        replay = null,
+        gameEvents = null
+    ) {
+        super(message)
+        this.eventType = eventType
+        this.position = position
+        this.replay = replay
+        this.gameEvents = gameEvents
     }
 }
 

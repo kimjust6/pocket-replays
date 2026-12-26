@@ -1,8 +1,8 @@
 <script setup>
-import { computed } from 'vue';
-import AppIcon from '../layout/AppIcon.vue';
-import DateRangeInputs from './DateRangeInputs.vue';
-import { getLastNDaysBounds } from '../../services/metricsCatalog';
+import { computed } from 'vue'
+import AppIcon from '../layout/AppIcon.vue'
+import DateRangeInputs from './DateRangeInputs.vue'
+import { getLastNDaysBounds } from '../../services/metricsCatalog'
 
 const props = defineProps({
     account: { type: String, default: 'ALL' },
@@ -13,23 +13,28 @@ const props = defineProps({
     endDate: { type: String, default: '' },
     availableAccounts: { type: Array, default: () => [] },
     accountOptions: { type: Array, default: () => [] },
-});
+})
 
 const normalizedAccountOptions = computed(() => {
-    if (Array.isArray(props.accountOptions) && props.accountOptions.length > 0) {
-        return props.accountOptions;
+    if (
+        Array.isArray(props.accountOptions) &&
+        props.accountOptions.length > 0
+    ) {
+        return props.accountOptions
     }
     return (props.availableAccounts || []).map((acc) =>
-        typeof acc === 'string' ? { id: acc, label: acc } : { id: acc.id, label: acc.label || acc.name || acc.id }
-    );
-});
+        typeof acc === 'string'
+            ? { id: acc, label: acc }
+            : { id: acc.id, label: acc.label || acc.name || acc.id }
+    )
+})
 
 const RACE_OPTIONS = [
     { value: 'ALL', label: 'Race (All)' },
     { value: 'Terran', label: 'Terran' },
     { value: 'Zerg', label: 'Zerg' },
     { value: 'Protoss', label: 'Protoss' },
-];
+]
 
 const FORMAT_OPTIONS = [
     { value: '1v1', label: '1v1' },
@@ -37,13 +42,13 @@ const FORMAT_OPTIONS = [
     { value: '3v3', label: '3v3' },
     { value: '4v4', label: '4v4' },
     { value: 'ALL', label: 'All Formats' },
-];
+]
 
 const GAME_TYPE_OPTIONS = [
     { value: 'ALL', label: 'All Game Types' },
     { value: 'Ladder', label: 'Ladder' },
     { value: 'Custom', label: 'Custom' },
-];
+]
 
 const TIMELINE_PRESETS = [
     { key: '7d', label: '7D', days: 7, title: 'Last 7 days' },
@@ -51,31 +56,31 @@ const TIMELINE_PRESETS = [
     { key: '90d', label: '90D', days: 90, title: 'Last 90 days' },
     { key: '1y', label: '1Y', days: 365, title: 'Last 1 year' },
     { key: 'all', label: 'All', days: null, title: 'All dates' },
-];
+]
 
 const activeTimelinePreset = computed(() => {
-    if (!props.startDate && !props.endDate) return 'all';
+    if (!props.startDate && !props.endDate) return 'all'
     for (const preset of TIMELINE_PRESETS) {
-        if (!preset.days) continue;
-        const { startDate, endDate } = getLastNDaysBounds(preset.days);
+        if (!preset.days) continue
+        const { startDate, endDate } = getLastNDaysBounds(preset.days)
         if (props.startDate === startDate && props.endDate === endDate) {
-            return preset.key;
+            return preset.key
         }
     }
-    return 'custom';
-});
+    return 'custom'
+})
 
 function selectTimelinePreset(preset) {
-    const { startDate, endDate } = getLastNDaysBounds(preset.days);
-    emit('update:startDate', startDate);
-    emit('update:endDate', endDate);
-    emit('apply');
+    const { startDate, endDate } = getLastNDaysBounds(preset.days)
+    emit('update:startDate', startDate)
+    emit('update:endDate', endDate)
+    emit('apply')
 }
 
 function clearDateRange() {
-    emit('update:startDate', '');
-    emit('update:endDate', '');
-    emit('apply');
+    emit('update:startDate', '')
+    emit('update:endDate', '')
+    emit('apply')
 }
 
 const emit = defineEmits([
@@ -86,11 +91,13 @@ const emit = defineEmits([
     'update:startDate',
     'update:endDate',
     'apply',
-]);
+])
 </script>
 
 <template>
-    <section class="glass-surface rounded-lg border border-base-content/15 p-3 space-y-2.5">
+    <section
+        class="glass-surface rounded-lg border border-base-content/15 p-3 space-y-2.5"
+    >
         <div class="flex flex-wrap items-center gap-2.5">
             <span class="text-info px-1" title="Filters" aria-hidden="true">
                 <AppIcon name="filter" />
@@ -103,7 +110,13 @@ const emit = defineEmits([
                 @change="emit('update:account', $event.target.value)"
             >
                 <option value="ALL">All Accounts Selected</option>
-                <option v-for="acc in normalizedAccountOptions" :key="acc.id" :value="acc.id">{{ acc.label }}</option>
+                <option
+                    v-for="acc in normalizedAccountOptions"
+                    :key="acc.id"
+                    :value="acc.id"
+                >
+                    {{ acc.label }}
+                </option>
             </select>
 
             <select
@@ -112,7 +125,13 @@ const emit = defineEmits([
                 class="select select-bordered select-sm min-w-[120px]"
                 @change="emit('update:race', $event.target.value)"
             >
-                <option v-for="opt in RACE_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+                <option
+                    v-for="opt in RACE_OPTIONS"
+                    :key="opt.value"
+                    :value="opt.value"
+                >
+                    {{ opt.label }}
+                </option>
             </select>
 
             <select
@@ -121,7 +140,13 @@ const emit = defineEmits([
                 class="select select-bordered select-sm min-w-[110px]"
                 @change="emit('update:format', $event.target.value)"
             >
-                <option v-for="opt in FORMAT_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+                <option
+                    v-for="opt in FORMAT_OPTIONS"
+                    :key="opt.value"
+                    :value="opt.value"
+                >
+                    {{ opt.label }}
+                </option>
             </select>
 
             <select
@@ -130,19 +155,35 @@ const emit = defineEmits([
                 class="select select-bordered select-sm min-w-[135px]"
                 @change="emit('update:gameType', $event.target.value)"
             >
-                <option v-for="opt in GAME_TYPE_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+                <option
+                    v-for="opt in GAME_TYPE_OPTIONS"
+                    :key="opt.value"
+                    :value="opt.value"
+                >
+                    {{ opt.label }}
+                </option>
             </select>
 
-            <button type="button" class="btn btn-info btn-sm" @click="emit('apply')">
+            <button
+                type="button"
+                class="btn btn-info btn-sm"
+                @click="emit('apply')"
+            >
                 Apply filters
             </button>
         </div>
 
         <!-- Classic AWS / Azure Timeline Selector -->
-        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-base-content/10 text-xs">
+        <div
+            class="flex flex-wrap items-center gap-2 pt-2 border-t border-base-content/10 text-xs"
+        >
             <span class="text-base-content/60 font-medium px-1">Timeline</span>
 
-            <div class="join" role="group" aria-label="Quick date range presets">
+            <div
+                class="join"
+                role="group"
+                aria-label="Quick date range presets"
+            >
                 <button
                     v-for="preset in TIMELINE_PRESETS"
                     :key="preset.key"

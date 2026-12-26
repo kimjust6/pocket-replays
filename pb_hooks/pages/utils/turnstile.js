@@ -1,97 +1,111 @@
 const {
     POCKET_ADMIN_TURNSTILE_SITE_KEY,
     POCKET_ADMIN_TURNSTILE_SECRET_KEY,
-} = require("./constants.js");
-const { getHttpJson } = require("./http.js");
-const { getConfigValue } = require("./pocket.js");
+} = require('./constants.js')
+const { getHttpJson } = require('./http.js')
+const { getConfigValue } = require('./pocket.js')
 
-const TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
-const AUTH_RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
-const fallbackRateBuckets = new Map();
+const TURNSTILE_VERIFY_URL =
+    'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+const AUTH_RATE_WINDOW_MS = 15 * 60 * 1000 // 15 minutes
+const fallbackRateBuckets = new Map()
 
 function getClientIp(e) {
     try {
-        return String(e?.realIP?.() || e?.remoteIP?.() || "unknown");
+        return String(e?.realIP?.() || e?.remoteIP?.() || 'unknown')
     } catch (_) {
-        return "unknown";
+        return 'unknown'
     }
 }
 
 function getRateBucket(bucketName) {
     try {
-        if (typeof $app !== "undefined" && typeof $app?.store === "function") {
-            const store = $app.store();
-            const key = `auth_rate_${bucketName}`;
-            let bucket = store.get(key);
-            if (!bucket || typeof bucket !== "object") {
-                bucket = Object.create(null);
-                store.set(key, bucket);
+        if (typeof $app !== 'undefined' && typeof $app?.store === 'function') {
+            const store = $app.store()
+            const key = `auth_rate_${bucketName}`
+            let bucket = store.get(key)
+            if (!bucket || typeof bucket !== 'object') {
+                bucket = Object.create(null)
+                store.set(key, bucket)
             }
-            return { type: "obj", data: bucket };
+            return { type: 'obj', data: bucket }
         }
     } catch (_) {}
 
     if (!fallbackRateBuckets.has(bucketName)) {
-        fallbackRateBuckets.set(bucketName, new Map());
+        fallbackRateBuckets.set(bucketName, new Map())
     }
-    return { type: "map", data: fallbackRateBuckets.get(bucketName) };
+    return { type: 'map', data: fallbackRateBuckets.get(bucketName) }
 }
 
-const RATE_BUCKET_PRUNE_THRESHOLD = 1000;
+const RATE_BUCKET_PRUNE_THRESHOLD = 1000
 
-function isAuthRateLimited(bucketName, ip, maxAttempts, windowMs = AUTH_RATE_WINDOW_MS) {
-    const now = Date.now();
-    const cutoff = now - windowMs;
-    const bucket = getRateBucket(bucketName);
+function isAuthRateLimited(
+    bucketName,
+    ip,
+    maxAttempts,
+    windowMs = AUTH_RATE_WINDOW_MS
+) {
+    const now = Date.now()
+    const cutoff = now - windowMs
+    const bucket = getRateBucket(bucketName)
 
-    if (bucket.type === "obj") {
-        const existing = Object.prototype.hasOwnProperty.call(bucket.data, ip) ? bucket.data[ip] : null;
-        const recent = (Array.isArray(existing) ? existing : []).filter((ts) => ts > cutoff);
+    if (bucket.type === 'obj') {
+        const existing = Object.prototype.hasOwnProperty.call(bucket.data, ip)
+            ? bucket.data[ip]
+            : null
+        const recent = (Array.isArray(existing) ? existing : []).filter(
+            (ts) => ts > cutoff
+        )
         if (recent.length >= maxAttempts) {
-            bucket.data[ip] = recent;
-            return true;
+            bucket.data[ip] = recent
+            return true
         }
-        recent.push(now);
-        bucket.data[ip] = recent;
-        const keys = Object.keys(bucket.data);
+        recent.push(now)
+        bucket.data[ip] = recent
+        const keys = Object.keys(bucket.data)
         if (keys.length > RATE_BUCKET_PRUNE_THRESHOLD) {
             for (const k of keys) {
-                const list = bucket.data[k];
+                const list = bucket.data[k]
                 if (!Array.isArray(list) || !list.some((ts) => ts > cutoff)) {
-                    delete bucket.data[k];
+                    delete bucket.data[k]
                 }
             }
         }
-        return false;
+        return false
     }
 
-    const recent = (bucket.data.get(ip) || []).filter((ts) => ts > cutoff);
+    const recent = (bucket.data.get(ip) || []).filter((ts) => ts > cutoff)
     if (recent.length >= maxAttempts) {
-        bucket.data.set(ip, recent);
-        return true;
+        bucket.data.set(ip, recent)
+        return true
     }
-    recent.push(now);
-    bucket.data.set(ip, recent);
+    recent.push(now)
+    bucket.data.set(ip, recent)
     if (bucket.data.size > RATE_BUCKET_PRUNE_THRESHOLD) {
         for (const [k, timestamps] of bucket.data.entries()) {
             if (!timestamps.some((ts) => ts > cutoff)) {
-                bucket.data.delete(k);
+                bucket.data.delete(k)
             }
         }
     }
-    return false;
+    return false
 }
 
 function extractTurnstileToken(e) {
-    let token = "";
+    let token = ''
     try {
-        token = String(e?.request?.header?.get?.("X-Turnstile-Token") || "");
+        token = String(e?.request?.header?.get?.('X-Turnstile-Token') || '')
         if (!token) {
-            const info = e?.requestInfo?.();
-            token = String(info?.headers?.["x-turnstile-token"] || info?.body?.turnstileToken || "");
+            const info = e?.requestInfo?.()
+            token = String(
+                info?.headers?.['x-turnstile-token'] ||
+                    info?.body?.turnstileToken ||
+                    ''
+            )
         }
     } catch (_) {}
-    return token;
+    return token
 }
 
 /**
@@ -99,15 +113,23 @@ function extractTurnstileToken(e) {
  * @returns {string}
  */
 function getConfiguredTurnstileSiteKey() {
-    const siteKey = getConfigValue("TURNSTILE_SITE_KEY", POCKET_ADMIN_TURNSTILE_SITE_KEY);
-    const secretKey = getConfigValue("TURNSTILE_SECRET_KEY", POCKET_ADMIN_TURNSTILE_SECRET_KEY);
+    const siteKey = getConfigValue(
+        'TURNSTILE_SITE_KEY',
+        POCKET_ADMIN_TURNSTILE_SITE_KEY
+    )
+    const secretKey = getConfigValue(
+        'TURNSTILE_SECRET_KEY',
+        POCKET_ADMIN_TURNSTILE_SECRET_KEY
+    )
     if (siteKey && secretKey) {
-        return siteKey;
+        return siteKey
     }
-    if ((siteKey || secretKey) && typeof $app !== "undefined" && $app?.logger) {
-        $app.logger().warn("Turnstile is partially configured; both TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY are required.");
+    if ((siteKey || secretKey) && typeof $app !== 'undefined' && $app?.logger) {
+        $app.logger().warn(
+            'Turnstile is partially configured; both TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY are required.'
+        )
     }
-    return "";
+    return ''
 }
 
 /**
@@ -119,69 +141,80 @@ function getConfiguredTurnstileSiteKey() {
  * @param {Object} [deps]
  * @returns {{ enabled: boolean, ok: boolean, error?: string, errorCodes?: string[] }}
  */
-function verifyTurnstileToken(token, remoteIp = "", deps = {}) {
+function verifyTurnstileToken(token, remoteIp = '', deps = {}) {
     const secret =
-        typeof deps.getSecret === "function"
+        typeof deps.getSecret === 'function'
             ? deps.getSecret()
-            : getConfigValue("TURNSTILE_SECRET_KEY", POCKET_ADMIN_TURNSTILE_SECRET_KEY);
+            : getConfigValue(
+                  'TURNSTILE_SECRET_KEY',
+                  POCKET_ADMIN_TURNSTILE_SECRET_KEY
+              )
 
     if (!secret) {
-        return { enabled: false, ok: true };
+        return { enabled: false, ok: true }
     }
 
-    const cleanToken = String(token || "").trim();
+    const cleanToken = String(token || '').trim()
     if (!cleanToken) {
         return {
             enabled: true,
             ok: false,
-            error: "Please complete the Turnstile security check.",
-        };
+            error: 'Please complete the Turnstile security check.',
+        }
     }
 
-    const params = [`secret=${encodeURIComponent(secret)}`, `response=${encodeURIComponent(cleanToken)}`];
-    if (remoteIp && remoteIp !== "unknown") {
-        params.push(`remoteip=${encodeURIComponent(String(remoteIp))}`);
+    const params = [
+        `secret=${encodeURIComponent(secret)}`,
+        `response=${encodeURIComponent(cleanToken)}`,
+    ]
+    if (remoteIp && remoteIp !== 'unknown') {
+        params.push(`remoteip=${encodeURIComponent(String(remoteIp))}`)
     }
 
     const httpSend =
-        deps.httpSend || (typeof $http !== "undefined" && typeof $http.send === "function" ? $http.send.bind($http) : null);
+        deps.httpSend ||
+        (typeof $http !== 'undefined' && typeof $http.send === 'function'
+            ? $http.send.bind($http)
+            : null)
     if (!httpSend) {
         return {
             enabled: true,
             ok: false,
-            error: "Turnstile verification service is unavailable.",
-        };
+            error: 'Turnstile verification service is unavailable.',
+        }
     }
 
     try {
         const res = httpSend({
             url: TURNSTILE_VERIFY_URL,
-            method: "POST",
+            method: 'POST',
             timeout: 5,
             headers: {
-                "Content-Type": "application/x-www-form-urlencoded",
+                'Content-Type': 'application/x-www-form-urlencoded',
             },
-            body: params.join("&"),
-        });
+            body: params.join('&'),
+        })
 
-        const status = res?.statusCode ?? res?.status ?? 0;
-        const json = getHttpJson(res);
+        const status = res?.statusCode ?? res?.status ?? 0
+        const json = getHttpJson(res)
         if (status !== 200 || !json || json.success !== true) {
             return {
                 enabled: true,
                 ok: false,
-                error: "Turnstile verification failed. Please try again.",
-                errorCodes: Array.isArray(json?.["error-codes"]) ? json["error-codes"] : [],
-            };
+                error: 'Turnstile verification failed. Please try again.',
+                errorCodes: Array.isArray(json?.['error-codes'])
+                    ? json['error-codes']
+                    : [],
+            }
         }
 
-        return { enabled: true, ok: true };
+        return { enabled: true, ok: true }
     } catch (_) {
         return {
             enabled: true,
             ok: false,
-            error: "Unable to verify Turnstile challenge. Please try again.",
-        };
+            error: 'Unable to verify Turnstile challenge. Please try again.',
+        }
     }
 }
 
@@ -193,4 +226,4 @@ module.exports = {
     extractTurnstileToken,
     getConfiguredTurnstileSiteKey,
     verifyTurnstileToken,
-};
+}

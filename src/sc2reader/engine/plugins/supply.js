@@ -61,7 +61,7 @@ const UNIT_NAME_TO_SUPPLY = {
     MothershipCore: [2, 30],
     Oracle: [3, 50],
     Tempest: [4, 60],
-};
+}
 
 const SUPPLY_GEN_UNIT = {
     Overlord: [8, 0],
@@ -70,101 +70,113 @@ const SUPPLY_GEN_UNIT = {
     CommandCenter: [11, 100],
     Pylon: [8, 25],
     Nexus: [10, 100],
-};
+}
 
 /**
  * Tracks player.current_food_used and player.current_food_made over time.
  */
 export class SupplyTracker {
     constructor() {
-        this.name = 'SupplyTracker';
-        this.units_alive = {};
-        this.supply_gen = {};
+        this.name = 'SupplyTracker'
+        this.units_alive = {}
+        this.supply_gen = {}
     }
 
     handleInitGame(event, replay) {
-        this.units_alive = {};
-        this.supply_gen = {};
+        this.units_alive = {}
+        this.supply_gen = {}
         for (const player of replay.players) {
-            this.supply_gen[player.pid] = [];
-            this.units_alive[player.pid] = [];
-            player.current_food_used = {};
-            player.current_food_made = {};
-            player.time_supply_capped = 0;
+            this.supply_gen[player.pid] = []
+            this.units_alive[player.pid] = []
+            player.current_food_used = {}
+            player.current_food_made = {}
+            player.time_supply_capped = 0
         }
     }
 
     _addToUnitsAlive(event, replay) {
-        const unitName = event.unit_type_name;
-        const player = replay.player[event.control_pid];
-        if (!player) return;
+        const unitName = event.unit_type_name
+        const player = replay.player[event.control_pid]
+        if (!player) return
 
         if (unitName in UNIT_NAME_TO_SUPPLY) {
-            const [supplyCount, buildTime] = UNIT_NAME_TO_SUPPLY[unitName];
-            const timeBuilt = Math.max(0, event.second - buildTime);
-            this.units_alive[event.control_pid].push([supplyCount, event.unit_id]);
-            player.current_food_used[timeBuilt] = this.units_alive[event.control_pid].reduce(
-                (sum, x) => sum + x[0],
-                0
-            );
+            const [supplyCount, buildTime] = UNIT_NAME_TO_SUPPLY[unitName]
+            const timeBuilt = Math.max(0, event.second - buildTime)
+            this.units_alive[event.control_pid].push([
+                supplyCount,
+                event.unit_id,
+            ])
+            player.current_food_used[timeBuilt] = this.units_alive[
+                event.control_pid
+            ].reduce((sum, x) => sum + x[0], 0)
         } else if (unitName in SUPPLY_GEN_UNIT) {
-            const [supplyGenCount, buildTime] = SUPPLY_GEN_UNIT[unitName];
-            const timeComplete = event.second + buildTime;
-            this.supply_gen[event.control_pid].push([supplyGenCount, event.unit_id]);
-            player.current_food_made[timeComplete] = this.supply_gen[event.control_pid].reduce(
-                (sum, x) => sum + x[0],
-                0
-            );
+            const [supplyGenCount, buildTime] = SUPPLY_GEN_UNIT[unitName]
+            const timeComplete = event.second + buildTime
+            this.supply_gen[event.control_pid].push([
+                supplyGenCount,
+                event.unit_id,
+            ])
+            player.current_food_made[timeComplete] = this.supply_gen[
+                event.control_pid
+            ].reduce((sum, x) => sum + x[0], 0)
         }
     }
 
     _removeFromUnitsAlive(event, replay) {
-        const diedUnitId = event.unit_id;
+        const diedUnitId = event.unit_id
         for (const pidKey of Object.keys(replay.player)) {
-            const pid = Number(pidKey);
-            const player = replay.player[pid];
-            const idx = (this.units_alive[pid] || []).findIndex((x) => x[1] === diedUnitId);
+            const pid = Number(pidKey)
+            const player = replay.player[pid]
+            const idx = (this.units_alive[pid] || []).findIndex(
+                (x) => x[1] === diedUnitId
+            )
             if (idx !== -1) {
-                this.units_alive[pid].splice(idx, 1);
-                player.current_food_used[event.second] = this.units_alive[pid].reduce(
-                    (sum, x) => sum + x[0],
-                    0
-                );
+                this.units_alive[pid].splice(idx, 1)
+                player.current_food_used[event.second] = this.units_alive[
+                    pid
+                ].reduce((sum, x) => sum + x[0], 0)
             }
-            const genIdx = (this.supply_gen[pid] || []).findIndex((x) => x[1] === diedUnitId);
+            const genIdx = (this.supply_gen[pid] || []).findIndex(
+                (x) => x[1] === diedUnitId
+            )
             if (genIdx !== -1) {
-                this.supply_gen[pid].splice(genIdx, 1);
-                player.current_food_made[event.second] = this.supply_gen[pid].reduce(
-                    (sum, x) => sum + x[0],
-                    0
-                );
+                this.supply_gen[pid].splice(genIdx, 1)
+                player.current_food_made[event.second] = this.supply_gen[
+                    pid
+                ].reduce((sum, x) => sum + x[0], 0)
             }
         }
     }
 
     handleUnitInitEvent(event, replay) {
-        this._addToUnitsAlive(event, replay);
+        this._addToUnitsAlive(event, replay)
     }
 
     handleUnitBornEvent(event, replay) {
-        this._addToUnitsAlive(event, replay);
+        this._addToUnitsAlive(event, replay)
     }
 
     handleUnitDiedEvent(event, replay) {
-        if (!event.unit || !(event.unit.name in UNIT_NAME_TO_SUPPLY || event.unit.name in SUPPLY_GEN_UNIT)) {
-            return;
+        if (
+            !event.unit ||
+            !(
+                event.unit.name in UNIT_NAME_TO_SUPPLY ||
+                event.unit.name in SUPPLY_GEN_UNIT
+            )
+        ) {
+            return
         }
-        this._removeFromUnitsAlive(event, replay);
+        this._removeFromUnitsAlive(event, replay)
     }
 
     handleEndGame(event, replay) {
         for (const player of replay.players) {
             player.current_food_used = Object.entries(player.current_food_used)
                 .map(([k, v]) => [Number(k), v])
-                .sort((a, b) => a[0] - b[0]);
+                .sort((a, b) => a[0] - b[0])
             player.current_food_made = Object.entries(player.current_food_made)
                 .map(([k, v]) => [Number(k), v])
-                .sort((a, b) => a[0] - b[0]);
+                .sort((a, b) => a[0] - b[0])
         }
     }
 }

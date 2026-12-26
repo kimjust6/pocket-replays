@@ -113,7 +113,7 @@ export const UNIT_BUILD_INFO = {
     Spire: { minerals: 200, vespene: 200, time: 100 },
     NydusNetwork: { minerals: 150, vespene: 150, time: 50 },
     UltraliskCavern: { minerals: 150, vespene: 200, time: 65 },
-};
+}
 
 export const UPGRADE_BUILD_INFO = {
     // Terran Upgrades
@@ -132,9 +132,21 @@ export const UPGRADE_BUILD_INFO = {
     TerranShipWeaponsLevel1: { minerals: 100, vespene: 100, time: 160 },
     TerranShipWeaponsLevel2: { minerals: 175, vespene: 175, time: 190 },
     TerranShipWeaponsLevel3: { minerals: 250, vespene: 250, time: 220 },
-    TerranVehicleAndShipArmorsLevel1: { minerals: 100, vespene: 100, time: 160 },
-    TerranVehicleAndShipArmorsLevel2: { minerals: 175, vespene: 175, time: 190 },
-    TerranVehicleAndShipArmorsLevel3: { minerals: 250, vespene: 250, time: 220 },
+    TerranVehicleAndShipArmorsLevel1: {
+        minerals: 100,
+        vespene: 100,
+        time: 160,
+    },
+    TerranVehicleAndShipArmorsLevel2: {
+        minerals: 175,
+        vespene: 175,
+        time: 190,
+    },
+    TerranVehicleAndShipArmorsLevel3: {
+        minerals: 250,
+        vespene: 250,
+        time: 220,
+    },
     HiSecAutoTracking: { minerals: 100, vespene: 100, time: 80 },
     TerranBuildingArmor: { minerals: 150, vespene: 150, time: 140 },
     HighCapacityBarrels: { minerals: 100, vespene: 100, time: 110 },
@@ -143,7 +155,11 @@ export const UPGRADE_BUILD_INFO = {
     PersonalCloaking: { minerals: 150, vespene: 150, time: 120 },
     BansheeCloak: { minerals: 100, vespene: 100, time: 110 },
     BansheeSpeed: { minerals: 150, vespene: 150, time: 140 },
-    BattlecruiserEnableSpecializations: { minerals: 150, vespene: 150, time: 140 },
+    BattlecruiserEnableSpecializations: {
+        minerals: 150,
+        vespene: 150,
+        time: 140,
+    },
     LiberatorAGRangeUpgrade: { minerals: 150, vespene: 150, time: 110 },
 
     // Protoss Upgrades
@@ -194,16 +210,16 @@ export const UPGRADE_BUILD_INFO = {
     ZergFlyerArmorsLevel1: { minerals: 150, vespene: 150, time: 160 },
     ZergFlyerArmorsLevel2: { minerals: 225, vespene: 225, time: 190 },
     ZergFlyerArmorsLevel3: { minerals: 300, vespene: 300, time: 220 },
-};
+}
 
 export function getUnitResourceCost(unitTypeName) {
-    const info = UNIT_BUILD_INFO[unitTypeName];
-    return info ? info.minerals + info.vespene : 0;
+    const info = UNIT_BUILD_INFO[unitTypeName]
+    return info ? info.minerals + info.vespene : 0
 }
 
 export function getUpgradeResourceCost(upgradeTypeName) {
-    const info = UPGRADE_BUILD_INFO[upgradeTypeName];
-    return info ? info.minerals + info.vespene : 0;
+    const info = UPGRADE_BUILD_INFO[upgradeTypeName]
+    return info ? info.minerals + info.vespene : 0
 }
 
 /**
@@ -211,59 +227,78 @@ export function getUpgradeResourceCost(upgradeTypeName) {
  * buildings, training units, and researching upgrades.
  */
 export function buildActiveProductionIntervals(replay, pid) {
-    const intervals = [];
-    const pendingBuildings = new Map();
+    const intervals = []
+    const pendingBuildings = new Map()
 
     for (const ev of replay.tracker_events || []) {
-        if (!ev) continue;
-        const sec = Math.max(0, Number(ev.second) || 0);
+        if (!ev) continue
+        const sec = Math.max(0, Number(ev.second) || 0)
 
-        if (ev.name === 'UnitInitEvent' && ev.control_pid === pid && ev.unit_type_name) {
-            const cost = getUnitResourceCost(ev.unit_type_name);
+        if (
+            ev.name === 'UnitInitEvent' &&
+            ev.control_pid === pid &&
+            ev.unit_type_name
+        ) {
+            const cost = getUnitResourceCost(ev.unit_type_name)
             if (cost > 0) {
-                pendingBuildings.set(ev.unit_id, { start: sec, cost });
+                pendingBuildings.set(ev.unit_id, { start: sec, cost })
             }
-        } else if ((ev.name === 'UnitDoneEvent' || ev.name === 'UnitDiedEvent') && pendingBuildings.has(ev.unit_id)) {
-            const entry = pendingBuildings.get(ev.unit_id);
-            pendingBuildings.delete(ev.unit_id);
+        } else if (
+            (ev.name === 'UnitDoneEvent' || ev.name === 'UnitDiedEvent') &&
+            pendingBuildings.has(ev.unit_id)
+        ) {
+            const entry = pendingBuildings.get(ev.unit_id)
+            pendingBuildings.delete(ev.unit_id)
             if (sec > entry.start) {
-                intervals.push({ start: entry.start, end: sec, cost: entry.cost });
+                intervals.push({
+                    start: entry.start,
+                    end: sec,
+                    cost: entry.cost,
+                })
             }
-        } else if (ev.name === 'UnitBornEvent' && ev.control_pid === pid && ev.unit_type_name) {
-            if ((Number(ev.frame) || 0) === 0) continue;
-            const info = UNIT_BUILD_INFO[ev.unit_type_name];
+        } else if (
+            ev.name === 'UnitBornEvent' &&
+            ev.control_pid === pid &&
+            ev.unit_type_name
+        ) {
+            if ((Number(ev.frame) || 0) === 0) continue
+            const info = UNIT_BUILD_INFO[ev.unit_type_name]
             if (info) {
-                const cost = info.minerals + info.vespene;
-                const start = Math.max(0, sec - info.time);
+                const cost = info.minerals + info.vespene
+                const start = Math.max(0, sec - info.time)
                 if (sec > start) {
-                    intervals.push({ start, end: sec, cost });
+                    intervals.push({ start, end: sec, cost })
                 }
             }
-        } else if (ev.name === 'UpgradeCompleteEvent' && ev.pid === pid && ev.upgrade_type_name) {
-            const info = UPGRADE_BUILD_INFO[ev.upgrade_type_name];
+        } else if (
+            ev.name === 'UpgradeCompleteEvent' &&
+            ev.pid === pid &&
+            ev.upgrade_type_name
+        ) {
+            const info = UPGRADE_BUILD_INFO[ev.upgrade_type_name]
             if (info) {
-                const cost = info.minerals + info.vespene;
-                const start = Math.max(0, sec - info.time);
+                const cost = info.minerals + info.vespene
+                const start = Math.max(0, sec - info.time)
                 if (sec > start) {
-                    intervals.push({ start, end: sec, cost });
+                    intervals.push({ start, end: sec, cost })
                 }
             }
         }
     }
 
     for (const entry of pendingBuildings.values()) {
-        intervals.push({ start: entry.start, end: Infinity, cost: entry.cost });
+        intervals.push({ start: entry.start, end: Infinity, cost: entry.cost })
     }
 
-    return intervals;
+    return intervals
 }
 
 export function sumActiveProductionAt(intervals, second) {
-    let total = 0;
+    let total = 0
     for (const iv of intervals) {
         if (iv.start <= second && second < iv.end) {
-            total += iv.cost;
+            total += iv.cost
         }
     }
-    return total;
+    return total
 }

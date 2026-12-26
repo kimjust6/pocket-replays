@@ -6,22 +6,22 @@
  */
 function parseRunReportRequest(rawBody, formParams = null) {
     if (formParams && formParams.request) {
-        if (typeof formParams.request === "string") {
-            return JSON.parse(formParams.request);
+        if (typeof formParams.request === 'string') {
+            return JSON.parse(formParams.request)
         }
-        if (typeof formParams.request === "object") {
-            return formParams.request;
+        if (typeof formParams.request === 'object') {
+            return formParams.request
         }
     }
-    if (typeof rawBody === "string" && rawBody.trim()) {
-        return JSON.parse(rawBody);
+    if (typeof rawBody === 'string' && rawBody.trim()) {
+        return JSON.parse(rawBody)
     }
-    if (rawBody && typeof rawBody === "object") {
-        return rawBody;
+    if (rawBody && typeof rawBody === 'object') {
+        return rawBody
     }
-    return {};
+    return {}
 }
 
 module.exports = {
     parseRunReportRequest,
-};
+}

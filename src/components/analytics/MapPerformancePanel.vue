@@ -1,8 +1,8 @@
 <script setup>
-import { computed } from 'vue';
-import { buildMapPerformance } from '../../services/statsPerformance';
-import PerformanceHeaderCard from './PerformanceHeaderCard.vue';
-import MatchupRecordTable from './MatchupRecordTable.vue';
+import { computed } from 'vue'
+import { buildMapPerformance } from '../../services/statsPerformance'
+import PerformanceHeaderCard from './PerformanceHeaderCard.vue'
+import MatchupRecordTable from './MatchupRecordTable.vue'
 
 const props = defineProps({
     replays: { type: Array, default: () => [] },
@@ -10,14 +10,14 @@ const props = defineProps({
     accountName: { type: String, default: 'ALL' },
     ownedAccounts: { type: Array, default: () => [] },
     filterSummary: { type: String, default: '' },
-});
+})
 
 const report = computed(() =>
     buildMapPerformance(props.replays, props.filters, {
         account_name: props.accountName,
         owned_accounts: props.ownedAccounts,
     })
-);
+)
 </script>
 
 <template>
@@ -44,18 +44,32 @@ const report = computed(() =>
                 :key="mapItem.mapName"
                 class="glass-surface rounded-lg border border-base-content/15 overflow-hidden flex flex-col"
             >
-                <div class="flex items-start justify-between gap-2 px-4 py-3 border-b border-base-content/10 bg-base-200/40">
+                <div
+                    class="flex items-start justify-between gap-2 px-4 py-3 border-b border-base-content/10 bg-base-200/40"
+                >
                     <div>
-                        <h3 class="font-bold text-base text-base-content leading-tight">{{ mapItem.mapName }}</h3>
+                        <h3
+                            class="font-bold text-base text-base-content leading-tight"
+                        >
+                            {{ mapItem.mapName }}
+                        </h3>
                         <p class="text-xs text-base-content/60 mt-0.5">
-                            {{ mapItem.games }} game{{ mapItem.games === 1 ? '' : 's' }}
+                            {{ mapItem.games }} game{{
+                                mapItem.games === 1 ? '' : 's'
+                            }}
                         </p>
                     </div>
                     <div class="text-right shrink-0">
-                        <div class="font-bold text-base text-base-content">{{ mapItem.wins }}–{{ mapItem.losses }}</div>
+                        <div class="font-bold text-base text-base-content">
+                            {{ mapItem.wins }}–{{ mapItem.losses }}
+                        </div>
                         <div
                             class="text-xs font-medium"
-                            :class="mapItem.winRate >= 50 ? 'text-success' : 'text-error'"
+                            :class="
+                                mapItem.winRate >= 50
+                                    ? 'text-success'
+                                    : 'text-error'
+                            "
                         >
                             {{ mapItem.winRate }}%
                         </div>

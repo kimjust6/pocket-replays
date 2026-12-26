@@ -1,4 +1,4 @@
-const { getConfigValue } = require("./pocket.js");
+const { getConfigValue } = require('./pocket.js')
 
 /**
  * Compare two strings in constant time to avoid timing leaks on shared secrets.
@@ -7,13 +7,13 @@ const { getConfigValue } = require("./pocket.js");
  * @returns {boolean}
  */
 function constantTimeEqual(a, b) {
-    if (typeof a !== "string" || typeof b !== "string") return false;
-    const len = Math.max(a.length, b.length);
-    let diff = a.length ^ b.length;
+    if (typeof a !== 'string' || typeof b !== 'string') return false
+    const len = Math.max(a.length, b.length)
+    let diff = a.length ^ b.length
     for (let i = 0; i < len; i++) {
-        diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+        diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0)
     }
-    return diff === 0;
+    return diff === 0
 }
 
 /**
@@ -31,48 +31,53 @@ function verifyConfiguredSecret(
     e,
     envVarName,
     adminSettingKey,
-    headerNames = ["X-Webhook-Secret"],
+    headerNames = ['X-Webhook-Secret'],
     queryParamNames = []
 ) {
-    const expected = getConfigValue(envVarName, adminSettingKey);
+    const expected = getConfigValue(envVarName, adminSettingKey)
     if (!expected) {
-        return { configured: false, authorized: false };
+        return { configured: false, authorized: false }
     }
 
-    let reqInfo = null;
+    let reqInfo = null
     try {
-        reqInfo = typeof e?.requestInfo === "function" ? e.requestInfo() : null;
+        reqInfo = typeof e?.requestInfo === 'function' ? e.requestInfo() : null
     } catch (_) {}
 
-    const headers = reqInfo?.headers || {};
-    const candidates = [];
+    const headers = reqInfo?.headers || {}
+    const candidates = []
 
     headerNames.forEach((name) => {
-        const lower = name.toLowerCase();
-        if (headers[lower]) candidates.push(String(headers[lower]));
-        if (headers[name]) candidates.push(String(headers[name]));
+        const lower = name.toLowerCase()
+        if (headers[lower]) candidates.push(String(headers[lower]))
+        if (headers[name]) candidates.push(String(headers[name]))
         try {
-            const direct = e?.request?.header?.get?.(name);
-            if (direct) candidates.push(String(direct));
+            const direct = e?.request?.header?.get?.(name)
+            if (direct) candidates.push(String(direct))
         } catch (_) {}
-    });
+    })
 
-    const authHeader = headers.authorization || headers.Authorization || "";
-    if (typeof authHeader === "string" && authHeader.toLowerCase().startsWith("bearer ")) {
-        candidates.push(authHeader.slice(7).trim());
+    const authHeader = headers.authorization || headers.Authorization || ''
+    if (
+        typeof authHeader === 'string' &&
+        authHeader.toLowerCase().startsWith('bearer ')
+    ) {
+        candidates.push(authHeader.slice(7).trim())
     }
 
     if (Array.isArray(queryParamNames) && queryParamNames.length > 0) {
-        const query = reqInfo?.query || {};
+        const query = reqInfo?.query || {}
         queryParamNames.forEach((param) => {
-            if (query[param] != null && query[param] !== "") {
-                candidates.push(String(query[param]));
+            if (query[param] != null && query[param] !== '') {
+                candidates.push(String(query[param]))
             }
-        });
+        })
     }
 
-    const authorized = candidates.some((val) => constantTimeEqual(val.trim(), expected));
-    return { configured: true, authorized };
+    const authorized = candidates.some((val) =>
+        constantTimeEqual(val.trim(), expected)
+    )
+    return { configured: true, authorized }
 }
 
 /**
@@ -82,33 +87,33 @@ function verifyConfiguredSecret(
  */
 function decodeHttpBody(rawBody) {
     if (rawBody == null) {
-        return "";
+        return ''
     }
 
-    if (typeof rawBody === "string") {
-        return rawBody;
+    if (typeof rawBody === 'string') {
+        return rawBody
     }
 
-    if (typeof TextDecoder !== "undefined" && rawBody instanceof Uint8Array) {
+    if (typeof TextDecoder !== 'undefined' && rawBody instanceof Uint8Array) {
         try {
-            return new TextDecoder().decode(rawBody);
+            return new TextDecoder().decode(rawBody)
         } catch (_) {
-            return String(rawBody);
+            return String(rawBody)
         }
     }
 
     if (Array.isArray(rawBody)) {
         try {
-            if (typeof TextDecoder !== "undefined") {
-                return new TextDecoder().decode(Uint8Array.from(rawBody));
+            if (typeof TextDecoder !== 'undefined') {
+                return new TextDecoder().decode(Uint8Array.from(rawBody))
             }
         } catch (_) {
-            return rawBody.map((value) => String.fromCharCode(value)).join("");
+            return rawBody.map((value) => String.fromCharCode(value)).join('')
         }
-        return rawBody.map((value) => String.fromCharCode(value)).join("");
+        return rawBody.map((value) => String.fromCharCode(value)).join('')
     }
 
-    return String(rawBody);
+    return String(rawBody)
 }
 
 /**
@@ -117,19 +122,19 @@ function decodeHttpBody(rawBody) {
  * @returns {Object|null}
  */
 function getHttpJson(response) {
-    if (response?.json && typeof response.json === "object") {
-        return response.json;
+    if (response?.json && typeof response.json === 'object') {
+        return response.json
     }
 
-    const payload = decodeHttpBody(response?.raw ?? response?.body);
+    const payload = decodeHttpBody(response?.raw ?? response?.body)
     if (!payload.trim()) {
-        return null;
+        return null
     }
 
     try {
-        return JSON.parse(payload);
+        return JSON.parse(payload)
     } catch (_) {
-        return null;
+        return null
     }
 }
 
@@ -138,5 +143,4 @@ module.exports = {
     getHttpJson,
     constantTimeEqual,
     verifyConfiguredSecret,
-};
-
+}

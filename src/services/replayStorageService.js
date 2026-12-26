@@ -1,46 +1,62 @@
-import { pb } from './pbClient';
-import { normalizeHexColor } from './sc2Formatters';
-import { hashReplayBytesJs } from '../wasm/sc2WasmKernel';
+import { pb } from './pbClient'
+import { normalizeHexColor } from './sc2Formatters'
+import { hashReplayBytesJs } from '../wasm/sc2WasmKernel'
 import {
     sanitizeReplayFilename,
     validateParsedReplay,
     validateReplayBuffer,
     validateReplayFileMeta,
-} from './replayUploadValidator';
+} from './replayUploadValidator'
 
 export async function computeReplayHash(buffer) {
-    const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer || 0);
-    if (typeof globalThis !== 'undefined' && globalThis.crypto?.subtle?.digest) {
-        const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+    const bytes =
+        buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer || 0)
+    if (
+        typeof globalThis !== 'undefined' &&
+        globalThis.crypto?.subtle?.digest
+    ) {
+        const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes)
         return Array.from(new Uint8Array(digest))
             .map((b) => b.toString(16).padStart(2, '0'))
-            .join('');
+            .join('')
     }
     // Deterministic fallback hash when WebCrypto subtle is unavailable
-    return `${hashReplayBytesJs(bytes)}${bytes.length.toString(16).padStart(8, '0')}`;
+    return `${hashReplayBytesJs(bytes)}${bytes.length.toString(16).padStart(8, '0')}`
 }
 
 export function mapRecordToReplay(record, fileToken = '') {
-    let parsed = record?.parsedData;
+    let parsed = record?.parsedData
     if (typeof parsed === 'string') {
         try {
-            parsed = JSON.parse(parsed);
+            parsed = JSON.parse(parsed)
         } catch (_) {
-            parsed = null;
+            parsed = null
         }
     }
 
-    const base = parsed && typeof parsed === 'object' ? parsed : {};
-    const dateIso = base.date || record?.replayDate || record?.created || new Date().toISOString();
-    const isShared = Boolean(record?.isShared);
-    const canDelete = record?.canDelete !== undefined ? Boolean(record.canDelete) : !isShared;
-    const hasSharedFile = isShared && Boolean(record?.hasReplayFile || record?.replayFile) && Boolean(record?.id);
-    let downloadUrl = null;
+    const base = parsed && typeof parsed === 'object' ? parsed : {}
+    const dateIso =
+        base.date ||
+        record?.replayDate ||
+        record?.created ||
+        new Date().toISOString()
+    const isShared = Boolean(record?.isShared)
+    const canDelete =
+        record?.canDelete !== undefined ? Boolean(record.canDelete) : !isShared
+    const hasSharedFile =
+        isShared &&
+        Boolean(record?.hasReplayFile || record?.replayFile) &&
+        Boolean(record?.id)
+    let downloadUrl = null
     if (hasSharedFile) {
         downloadUrl = `/api/replays/${encodeURIComponent(record.id)}/download${
             fileToken ? `?token=${encodeURIComponent(fileToken)}` : ''
-        }`;
-    } else if (!isShared && record?.replayFile && typeof pb.files?.getURL === 'function') {
+        }`
+    } else if (
+        !isShared &&
+        record?.replayFile &&
+        typeof pb.files?.getURL === 'function'
+    ) {
         downloadUrl = pb.files.getURL(
             {
                 collectionId: record.collectionId || 'replays',
@@ -49,7 +65,7 @@ export function mapRecordToReplay(record, fileToken = '') {
             },
             record.replayFile,
             fileToken ? { token: fileToken } : undefined
-        );
+        )
     }
 
     return {
@@ -75,38 +91,52 @@ export function mapRecordToReplay(record, fileToken = '') {
         date: dateIso,
         dateDay: base.dateDay || String(dateIso).slice(0, 10),
         players: Array.isArray(base.players)
-            ? base.players.map((p) => (p && typeof p === 'object' ? { ...p, color: normalizeHexColor(p.color) } : p))
+            ? base.players.map((p) =>
+                  p && typeof p === 'object'
+                      ? { ...p, color: normalizeHexColor(p.color) }
+                      : p
+              )
             : [],
-        eventCounts: base.eventCounts || { total: 0, game: 0, tracker: 0, message: 0 },
+        eventCounts: base.eventCounts || {
+            total: 0,
+            game: 0,
+            tracker: 0,
+            message: 0,
+        },
         messages: Array.isArray(base.messages) ? base.messages : [],
-    };
+    }
 }
 
 export async function getProtectedFileToken() {
     if (typeof pb.files?.getToken !== 'function' || !pb.authStore?.isValid) {
-        return '';
+        return ''
     }
     try {
-        return (await pb.files.getToken()) || '';
+        return (await pb.files.getToken()) || ''
     } catch (_) {
-        return '';
+        return ''
     }
 }
 
-export async function fetchUserReplays() {
-    const token = pb.authStore?.token || '';
+export async function fetchUserReplays({ summary = true } = {}) {
+    const token = pb.authStore?.token || ''
     if (typeof fetch === 'function' && token) {
         try {
+            const url = summary
+                ? '/api/replays/library?summary=1'
+                : '/api/replays/library'
             const [res, fileToken] = await Promise.all([
-                fetch('/api/replays/library', {
+                fetch(url, {
                     headers: { Authorization: `Bearer ${token}` },
                 }),
                 getProtectedFileToken(),
-            ]);
+            ])
             if (res.ok) {
-                const body = await res.json().catch(() => null);
+                const body = await res.json().catch(() => null)
                 if (Array.isArray(body?.items)) {
-                    return body.items.map((record) => mapRecordToReplay(record, fileToken));
+                    return body.items.map((record) =>
+                        mapRecordToReplay(record, fileToken)
+                    )
                 }
             }
         } catch (_) {
@@ -119,106 +149,134 @@ export async function fetchUserReplays() {
             sort: 'replayDate,created',
         }),
         getProtectedFileToken(),
-    ]);
-    return records.map((record) => mapRecordToReplay(record, fileToken));
+    ])
+    return records.map((record) => mapRecordToReplay(record, fileToken))
+}
+
+export async function fetchReplayDetail(id) {
+    const cleanId = String(id || '').trim()
+    const token = pb.authStore?.token || ''
+    if (!cleanId || typeof fetch !== 'function' || !token) return null
+    try {
+        const [res, fileToken] = await Promise.all([
+            fetch(`/api/replays/${encodeURIComponent(cleanId)}`, {
+                headers: { Authorization: `Bearer ${token}` },
+            }),
+            getProtectedFileToken(),
+        ])
+        if (!res.ok) return null
+        const body = await res.json().catch(() => null)
+        return body?.item ? mapRecordToReplay(body.item, fileToken) : null
+    } catch (_) {
+        return null
+    }
 }
 
 export async function findDuplicateReplay({ userId, hash, replayKey }) {
-    if (!userId || (!hash && !replayKey)) return null;
+    if (!userId || (!hash && !replayKey)) return null
 
-    const escapeFilter = (val) => String(val || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-    const clauses = [];
-    if (hash) clauses.push(`hash = "${escapeFilter(hash)}"`);
-    if (replayKey) clauses.push(`replayKey = "${escapeFilter(replayKey)}"`);
-    const filter = `user = "${escapeFilter(userId)}" && (${clauses.join(' || ')})`;
+    const escapeFilter = (val) =>
+        String(val || '')
+            .replace(/\\/g, '\\\\')
+            .replace(/"/g, '\\"')
+    const clauses = []
+    if (hash) clauses.push(`hash = "${escapeFilter(hash)}"`)
+    if (replayKey) clauses.push(`replayKey = "${escapeFilter(replayKey)}"`)
+    const filter = `user = "${escapeFilter(userId)}" && (${clauses.join(' || ')})`
 
-    const res = await pb.collection('replays').getList(1, 1, { filter });
-    const existing = res?.items?.[0] || null;
-    return existing ? mapRecordToReplay(existing) : null;
+    const res = await pb.collection('replays').getList(1, 1, { filter })
+    const existing = res?.items?.[0] || null
+    return existing ? mapRecordToReplay(existing) : null
 }
 
-export async function saveReplayToDb({ userId, file, buffer = null, parsed, hash = '' }) {
+export async function saveReplayToDb({
+    userId,
+    file,
+    buffer = null,
+    parsed,
+    hash = '',
+}) {
     if (!userId) {
-        throw new Error('You must be signed in to save replays.');
+        throw new Error('You must be signed in to save replays.')
     }
 
-    const safeFilename = sanitizeReplayFilename(parsed?.filename || file?.name);
+    const safeFilename = sanitizeReplayFilename(parsed?.filename || file?.name)
     if (file) {
-        const meta = validateReplayFileMeta(file);
-        if (!meta.ok) throw new Error(meta.error);
+        const meta = validateReplayFileMeta(file)
+        if (!meta.ok) throw new Error(meta.error)
     }
     if (buffer) {
-        const bufCheck = validateReplayBuffer(buffer, safeFilename);
-        if (!bufCheck.ok) throw new Error(bufCheck.error);
+        const bufCheck = validateReplayBuffer(buffer, safeFilename)
+        if (!bufCheck.ok) throw new Error(bufCheck.error)
     }
 
-    let replayHash = hash;
+    let replayHash = hash
     if (!replayHash) {
         if (buffer) {
-            replayHash = await computeReplayHash(buffer);
+            replayHash = await computeReplayHash(buffer)
         } else if (file && typeof file.arrayBuffer === 'function') {
-            replayHash = await computeReplayHash(await file.arrayBuffer());
+            replayHash = await computeReplayHash(await file.arrayBuffer())
         }
     }
 
-    const parsedWithHash = { ...parsed, hash: replayHash };
-    const parsedCheck = validateParsedReplay(parsedWithHash);
+    const parsedWithHash = { ...parsed, hash: replayHash }
+    const parsedCheck = validateParsedReplay(parsedWithHash)
     if (!parsedCheck.ok) {
-        throw new Error(parsedCheck.error);
+        throw new Error(parsedCheck.error)
     }
 
     const existing = await findDuplicateReplay({
         userId,
         hash: replayHash,
         replayKey: parsed.id,
-    });
+    })
     if (existing) {
-        return { duplicate: true, replay: existing };
+        return { duplicate: true, replay: existing }
     }
 
-    const formData = new FormData();
-    formData.append('user', userId);
-    formData.append('replayKey', parsed.id);
-    formData.append('hash', replayHash);
-    formData.append('filename', safeFilename);
-    formData.append('mapName', parsed.mapName || 'Unknown Map');
-    formData.append('expansion', parsed.expansion || 'LotV');
-    formData.append('releaseString', parsed.releaseString || '');
-    formData.append('build', String(parsed.build ?? 0));
-    formData.append('gameType', parsed.gameType || '1v1');
-    formData.append('category', parsed.category || 'AutoMM');
-    formData.append('region', parsed.region || 'GLOBAL');
-    formData.append('durationSeconds', String(parsed.durationSeconds ?? 0));
-    formData.append('replayDate', parsed.date || new Date().toISOString());
-    formData.append('parsedData', parsedCheck.serialized);
+    const formData = new FormData()
+    formData.append('user', userId)
+    formData.append('replayKey', parsed.id)
+    formData.append('hash', replayHash)
+    formData.append('filename', safeFilename)
+    formData.append('mapName', parsed.mapName || 'Unknown Map')
+    formData.append('expansion', parsed.expansion || 'LotV')
+    formData.append('releaseString', parsed.releaseString || '')
+    formData.append('build', String(parsed.build ?? 0))
+    formData.append('gameType', parsed.gameType || '1v1')
+    formData.append('category', parsed.category || 'AutoMM')
+    formData.append('region', parsed.region || 'GLOBAL')
+    formData.append('durationSeconds', String(parsed.durationSeconds ?? 0))
+    formData.append('replayDate', parsed.date || new Date().toISOString())
+    formData.append('parsedData', parsedCheck.serialized)
     if (file) {
-        formData.append('replayFile', file);
+        formData.append('replayFile', file)
     }
 
-    const record = await pb.collection('replays').create(formData);
-    const fileToken = await getProtectedFileToken();
-    return { duplicate: false, replay: mapRecordToReplay(record, fileToken) };
+    const record = await pb.collection('replays').create(formData)
+    const fileToken = await getProtectedFileToken()
+    return { duplicate: false, replay: mapRecordToReplay(record, fileToken) }
 }
 
 export async function updateReplayParsedData(dbId, parsedData) {
-    if (!dbId || !parsedData) return null;
-    const cleanPayload = { ...parsedData };
+    if (!dbId || !parsedData) return null
+    const cleanPayload = { ...parsedData }
     if (cleanPayload.replayKey) {
-        cleanPayload.id = cleanPayload.replayKey;
+        cleanPayload.id = cleanPayload.replayKey
     }
-    delete cleanPayload.downloadUrl;
-    delete cleanPayload.dbId;
-    delete cleanPayload.replayFile;
-    delete cleanPayload.replayKey;
+    delete cleanPayload.downloadUrl
+    delete cleanPayload.dbId
+    delete cleanPayload.replayFile
+    delete cleanPayload.replayKey
 
     const record = await pb.collection('replays').update(dbId, {
         parsedData: JSON.stringify(cleanPayload),
-    });
-    const fileToken = await getProtectedFileToken();
-    return mapRecordToReplay(record, fileToken);
+    })
+    const fileToken = await getProtectedFileToken()
+    return mapRecordToReplay(record, fileToken)
 }
 
 export async function deleteReplayFromDb(dbId) {
-    if (!dbId) return;
-    await pb.collection('replays').delete(dbId);
+    if (!dbId) return
+    await pb.collection('replays').delete(dbId)
 }

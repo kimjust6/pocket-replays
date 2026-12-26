@@ -2,7 +2,11 @@
     const { applyStaticPageMetadata } = require(`${__hooks}/pages/utils/seo.js`)
     api.status = 404
     applyStaticPageMetadata(data?.metadata, 'notfound')
-    data.initialRouteData = { type: 'not-found', found: false, pageTitle: `404 - Page Not Found | ${data.siteName}` }
+    data.initialRouteData = {
+        type: 'not-found',
+        found: false,
+        pageTitle: `404 - Page Not Found | ${data.siteName}`,
+    }
 </script>
 
 <%- include('pagenotfound.ejs') %>

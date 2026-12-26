@@ -1,0 +1,11 @@
+node_modules/
+pb_data/
+pb_public/assets/
+pb_hooks/lib/
+pb_migrations/
+.pocketbase/
+.pocketone/
+.pockethostrc.json
+package-lock.json
+types.d.ts
+*.md

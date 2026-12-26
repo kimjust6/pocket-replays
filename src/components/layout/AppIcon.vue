@@ -1,6 +1,6 @@
 <script>
-import { h } from 'vue';
-import iconDefs from '../../../pb_public/svg/icons.json';
+import { h } from 'vue'
+import iconDefs from '../../../pb_public/svg/icons.json'
 
 export default {
     name: 'AppIcon',
@@ -11,8 +11,8 @@ export default {
     },
     setup(props) {
         return () => {
-            const def = iconDefs[String(props.name || '').toLowerCase()];
-            if (!def) return null;
+            const def = iconDefs[String(props.name || '').toLowerCase()]
+            if (!def) return null
             return h(
                 'svg',
                 {
@@ -30,8 +30,8 @@ export default {
                     'aria-hidden': 'true',
                 },
                 def.nodes.map(([tag, attrs]) => h(tag, attrs))
-            );
-        };
+            )
+        }
     },
-};
+}
 </script>

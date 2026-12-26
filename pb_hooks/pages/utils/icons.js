@@ -1,5 +1,5 @@
-const ICON_DEFS = require("../../../pb_public/svg/icons.json");
-const { escapeXml } = require("./format.js");
+const ICON_DEFS = require('../../../pb_public/svg/icons.json')
+const { escapeXml } = require('./format.js')
 
 /**
  * Render an SVG icon from `pb_public/svg/icons.json` for server-side EJS templates.
@@ -8,39 +8,41 @@ const { escapeXml } = require("./format.js");
  * @returns {string}
  */
 function renderIconSvg(name, opts = {}) {
-    const def = ICON_DEFS[String(name || "").toLowerCase()];
-    if (!def) return "";
+    const def = ICON_DEFS[String(name || '').toLowerCase()]
+    if (!def) return ''
 
     const attrs = [
-        opts.svgId ? `id="${escapeXml(opts.svgId)}"` : "",
+        opts.svgId ? `id="${escapeXml(opts.svgId)}"` : '',
         'xmlns="http://www.w3.org/2000/svg"',
-        def.width ? `width="${def.width}"` : "",
-        def.height ? `height="${def.height}"` : "",
+        def.width ? `width="${def.width}"` : '',
+        def.height ? `height="${def.height}"` : '',
         `viewBox="${def.viewBox}"`,
-        def.fill ? `fill="${def.fill}"` : "",
-        def.stroke ? `stroke="${def.stroke}"` : "",
-        def.strokeWidth ? `stroke-width="${def.strokeWidth}"` : "",
-        def.strokeLinecap ? `stroke-linecap="${def.strokeLinecap}"` : "",
-        def.strokeLinejoin ? `stroke-linejoin="${def.strokeLinejoin}"` : "",
-        (opts.iconClass || def.defaultClass) ? `class="${escapeXml(opts.iconClass || def.defaultClass)}"` : "",
+        def.fill ? `fill="${def.fill}"` : '',
+        def.stroke ? `stroke="${def.stroke}"` : '',
+        def.strokeWidth ? `stroke-width="${def.strokeWidth}"` : '',
+        def.strokeLinecap ? `stroke-linecap="${def.strokeLinecap}"` : '',
+        def.strokeLinejoin ? `stroke-linejoin="${def.strokeLinejoin}"` : '',
+        opts.iconClass || def.defaultClass
+            ? `class="${escapeXml(opts.iconClass || def.defaultClass)}"`
+            : '',
         'aria-hidden="true"',
     ]
         .filter(Boolean)
-        .join(" ");
+        .join(' ')
 
     const children = def.nodes
         .map(([tag, nodeAttrs]) => {
             const attrStr = Object.entries(nodeAttrs)
                 .map(([k, v]) => `${k}="${escapeXml(v)}"`)
-                .join(" ");
-            return `<${tag} ${attrStr} />`;
+                .join(' ')
+            return `<${tag} ${attrStr} />`
         })
-        .join("");
+        .join('')
 
-    return `<svg ${attrs}>${children}</svg>`;
+    return `<svg ${attrs}>${children}</svg>`
 }
 
 module.exports = {
     ICON_DEFS,
     renderIconSvg,
-};
+}

@@ -1,19 +1,24 @@
 // Justin Blog Service Worker - Static Asset & Image Caching Only (HTML/Theme is never cached)
-const CACHE_VERSION = 'v16';
-const STATIC_CACHE = `justin-static-${CACHE_VERSION}`;
-const IMAGES_CACHE = `justin-images-${CACHE_VERSION}`;
-const MAX_IMAGE_CACHE_ENTRIES = 100;
-const IMAGE_CACHE_TRIM_THRESHOLD = 120;
+const CACHE_VERSION = 'v16'
+const STATIC_CACHE = `justin-static-${CACHE_VERSION}`
+const IMAGES_CACHE = `justin-images-${CACHE_VERSION}`
+const MAX_IMAGE_CACHE_ENTRIES = 100
+const IMAGE_CACHE_TRIM_THRESHOLD = 120
 
 function trimCache(cacheName, maxEntries) {
-    caches.open(cacheName).then((cache) => {
-        cache.keys().then((keys) => {
-            if (keys.length > IMAGE_CACHE_TRIM_THRESHOLD) {
-                const excess = keys.slice(0, keys.length - maxEntries);
-                Promise.all(excess.map((key) => cache.delete(key))).catch(() => {});
-            }
-        });
-    }).catch(() => {});
+    caches
+        .open(cacheName)
+        .then((cache) => {
+            cache.keys().then((keys) => {
+                if (keys.length > IMAGE_CACHE_TRIM_THRESHOLD) {
+                    const excess = keys.slice(0, keys.length - maxEntries)
+                    Promise.all(excess.map((key) => cache.delete(key))).catch(
+                        () => {}
+                    )
+                }
+            })
+        })
+        .catch(() => {})
 }
 
 const PRECACHE_ASSETS = [
@@ -22,85 +27,104 @@ const PRECACHE_ASSETS = [
     '/icons/favicon-32x32.png',
     '/icons/favicon-16x16.png',
     '/icons/apple-touch-icon.png',
-    '/icons/icon-192.png'
-];
+    '/icons/icon-192.png',
+]
 
 // Install: Pre-cache core static assets
 self.addEventListener('install', (event) => {
     event.waitUntil(
-        caches.open(STATIC_CACHE).then((cache) => {
-            return cache.addAll(PRECACHE_ASSETS).catch((err) => {
-                console.warn('Pre-cache error during install:', err);
-            });
-        }).then(() => self.skipWaiting())
-    );
-});
+        caches
+            .open(STATIC_CACHE)
+            .then((cache) => {
+                return cache.addAll(PRECACHE_ASSETS).catch((err) => {
+                    console.warn('Pre-cache error during install:', err)
+                })
+            })
+            .then(() => self.skipWaiting())
+    )
+})
 
 // Activate: Clean up all previous cache versions (including any old page caches)
 self.addEventListener('activate', (event) => {
-    const currentCaches = [STATIC_CACHE, IMAGES_CACHE];
+    const currentCaches = [STATIC_CACHE, IMAGES_CACHE]
     event.waitUntil(
-        caches.keys().then((keys) => {
-            return Promise.all(
-                keys.map((key) => {
-                    if (!currentCaches.includes(key)) {
-                        return caches.delete(key);
-                    }
-                })
-            );
-        }).then(() => self.clients.claim())
-    );
-});
+        caches
+            .keys()
+            .then((keys) => {
+                return Promise.all(
+                    keys.map((key) => {
+                        if (!currentCaches.includes(key)) {
+                            return caches.delete(key)
+                        }
+                    })
+                )
+            })
+            .then(() => self.clients.claim())
+    )
+})
 
 function cacheFirst(request, cacheName, onCached) {
     return caches.match(request).then((cached) => {
-        if (cached) return cached;
+        if (cached) return cached
         return fetch(request)
             .then((networkResponse) => {
                 if (networkResponse && networkResponse.status === 200) {
-                    const responseClone = networkResponse.clone();
+                    const responseClone = networkResponse.clone()
                     caches.open(cacheName).then((cache) => {
-                        const putPromise = cache.put(request, responseClone);
+                        const putPromise = cache.put(request, responseClone)
                         if (typeof onCached === 'function') {
-                            putPromise.then(onCached);
+                            putPromise.then(onCached)
                         }
-                    });
+                    })
                 }
-                return networkResponse;
+                return networkResponse
             })
-            .catch(() => new Response('Offline', { status: 503, statusText: 'Service Unavailable' }));
-    });
+            .catch(
+                () =>
+                    new Response('Offline', {
+                        status: 503,
+                        statusText: 'Service Unavailable',
+                    })
+            )
+    })
 }
 
 // Fetch: Only cache immutable static assets and images. Never intercept or cache HTML pages.
 self.addEventListener('fetch', (event) => {
-    const request = event.request;
-    const url = new URL(request.url);
+    const request = event.request
+    const url = new URL(request.url)
 
     // Only handle same-origin GET requests
     if (request.method !== 'GET' || url.origin !== self.location.origin) {
-        return;
+        return
     }
 
     // Never cache or intercept HTML documents, navigations, or server-rendered pages
-    if (request.mode === 'navigate' || request.headers.get('accept')?.includes('text/html')) {
-        return; // Pass through directly to network
+    if (
+        request.mode === 'navigate' ||
+        request.headers.get('accept')?.includes('text/html')
+    ) {
+        return // Pass through directly to network
     }
 
     // Bypass analytics, auth, webhook, and JSON API routes (allow /api/files/ for images)
     if (
         url.pathname.startsWith('/_/') ||
         url.pathname.startsWith('/clippy/') ||
-        (url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/files/')) ||
+        (url.pathname.startsWith('/api/') &&
+            !url.pathname.startsWith('/api/files/')) ||
         url.pathname.includes('/auth-')
     ) {
-        return;
+        return
     }
 
     // 1. Immutable Hashed Vite Bundles (/assets/assets/*.js|css) -> Cache-First
-    if (url.pathname.startsWith('/assets/assets/') && (url.pathname.endsWith('.css') || url.pathname.endsWith('.js'))) {
-        event.respondWith(cacheFirst(request, STATIC_CACHE));
-        return;
+    if (
+        url.pathname.startsWith('/assets/assets/') &&
+        (url.pathname.endsWith('.css') || url.pathname.endsWith('.js'))
+    ) {
+        event.respondWith(cacheFirst(request, STATIC_CACHE))
+        return
     }
 
     // 2. Mutable Static Assets (non-hashed CSS, JS) -> Stale-While-Revalidate so deploys update cleanly
@@ -110,17 +134,27 @@ self.addEventListener('fetch', (event) => {
                 return cache.match(request).then((cached) => {
                     const networkFetch = fetch(request)
                         .then((networkResponse) => {
-                            if (networkResponse && networkResponse.status === 200) {
-                                cache.put(request, networkResponse.clone());
+                            if (
+                                networkResponse &&
+                                networkResponse.status === 200
+                            ) {
+                                cache.put(request, networkResponse.clone())
                             }
-                            return networkResponse;
+                            return networkResponse
                         })
-                        .catch(() => cached || new Response('Offline', { status: 503, statusText: 'Service Unavailable' }));
-                    return cached || networkFetch;
-                });
+                        .catch(
+                            () =>
+                                cached ||
+                                new Response('Offline', {
+                                    status: 503,
+                                    statusText: 'Service Unavailable',
+                                })
+                        )
+                    return cached || networkFetch
+                })
             })
-        );
-        return;
+        )
+        return
     }
 
     // 3. Immutable Static Assets (Fonts, Icons, Manifest) -> Cache-First
@@ -130,8 +164,8 @@ self.addEventListener('fetch', (event) => {
         url.pathname.endsWith('.ico') ||
         url.pathname.endsWith('.webmanifest')
     ) {
-        event.respondWith(cacheFirst(request, STATIC_CACHE));
-        return;
+        event.respondWith(cacheFirst(request, STATIC_CACHE))
+        return
     }
 
     // 4. Images (PocketBase /api/files/* and media) -> Cache-First with Runtime Caching
@@ -143,8 +177,10 @@ self.addEventListener('fetch', (event) => {
         url.pathname.endsWith('.jpeg')
     ) {
         event.respondWith(
-            cacheFirst(request, IMAGES_CACHE, () => trimCache(IMAGES_CACHE, MAX_IMAGE_CACHE_ENTRIES))
-        );
-        return;
+            cacheFirst(request, IMAGES_CACHE, () =>
+                trimCache(IMAGES_CACHE, MAX_IMAGE_CACHE_ENTRIES)
+            )
+        )
+        return
     }
-});
+})

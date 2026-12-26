@@ -6,29 +6,34 @@ const props = defineProps({
     showClear: { type: Boolean, default: true },
     startLabel: { type: String, default: 'Start date' },
     endLabel: { type: String, default: 'End date' },
-});
+})
 
-const emit = defineEmits(['update:startDate', 'update:endDate', 'apply', 'clear']);
+const emit = defineEmits([
+    'update:startDate',
+    'update:endDate',
+    'apply',
+    'clear',
+])
 
-const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 
 function onInput(which, event) {
-    const val = String(event?.target?.value ?? '').trim();
-    emit(which === 'start' ? 'update:startDate' : 'update:endDate', val);
+    const val = String(event?.target?.value ?? '').trim()
+    emit(which === 'start' ? 'update:startDate' : 'update:endDate', val)
 }
 
 function onBlur(which, event) {
-    const val = String(event?.target?.value ?? '').trim();
+    const val = String(event?.target?.value ?? '').trim()
     if (val && !ISO_DAY_RE.test(val)) {
-        emit(which === 'start' ? 'update:startDate' : 'update:endDate', '');
-        if (event?.target) event.target.value = '';
+        emit(which === 'start' ? 'update:startDate' : 'update:endDate', '')
+        if (event?.target) event.target.value = ''
     }
 }
 
 function handleClear() {
-    emit('update:startDate', '');
-    emit('update:endDate', '');
-    emit('clear');
+    emit('update:startDate', '')
+    emit('update:endDate', '')
+    emit('clear')
 }
 </script>
 
@@ -44,13 +49,17 @@ function handleClear() {
                 :aria-label="startLabel"
                 :value="startDate"
                 class="input input-bordered font-mono w-[108px]"
-                :class="size === 'sm' ? 'input-sm text-xs' : 'input-xs text-[11px]'"
+                :class="
+                    size === 'sm' ? 'input-sm text-xs' : 'input-xs text-[11px]'
+                "
                 @input="onInput('start', $event)"
                 @blur="onBlur('start', $event)"
                 @keydown.enter.prevent="emit('apply')"
             />
         </label>
-        <span class="text-base-content/45 text-xs" aria-hidden="true">&rarr;</span>
+        <span class="text-base-content/45 text-xs" aria-hidden="true"
+            >&rarr;</span
+        >
         <label class="flex items-center text-base-content/70">
             <span class="sr-only">{{ endLabel }}</span>
             <input
@@ -61,7 +70,9 @@ function handleClear() {
                 :aria-label="endLabel"
                 :value="endDate"
                 class="input input-bordered font-mono w-[108px]"
-                :class="size === 'sm' ? 'input-sm text-xs' : 'input-xs text-[11px]'"
+                :class="
+                    size === 'sm' ? 'input-sm text-xs' : 'input-xs text-[11px]'
+                "
                 @input="onInput('end', $event)"
                 @blur="onBlur('end', $event)"
                 @keydown.enter.prevent="emit('apply')"

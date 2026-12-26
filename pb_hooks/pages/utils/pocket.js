@@ -46,7 +46,11 @@ function getAdminSetting(key) {
  */
 function getConfigValue(envVarName, adminSettingKey = '') {
     try {
-        if (envVarName && typeof process !== 'undefined' && process?.env?.[envVarName]) {
+        if (
+            envVarName &&
+            typeof process !== 'undefined' &&
+            process?.env?.[envVarName]
+        ) {
             const trimmed = String(process.env[envVarName]).trim()
             if (trimmed) return trimmed
         }
@@ -70,7 +74,12 @@ function getConfigValue(envVarName, adminSettingKey = '') {
  * @returns {{ filterClause: string|null, filterParams: Object, sqlCondition: Object|null }}
  */
 const buildSearchFilter = (fields, query) => {
-    const words = String(query || '').trim().slice(0, 100).split(/\s+/).filter(Boolean).slice(0, 10)
+    const words = String(query || '')
+        .trim()
+        .slice(0, 100)
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 10)
     if (words.length === 0) {
         return { filterClause: null, filterParams: {}, sqlCondition: null }
     }
@@ -85,15 +94,25 @@ const buildSearchFilter = (fields, query) => {
         const key = words.length > 1 ? `qw_${i}` : 'query'
         filterParams[key] = word
         sqlParams[key] = `%${escapeLike(word)}%`
-        pbWordClauses.push(`(${fields.map((f) => `${f} ~ {:${key}}`).join(' || ')})`)
-        sqlWordClauses.push(`(${fields.map((f) => `${f} LIKE {:${key}} ESCAPE '\\'`).join(' OR ')})`)
+        pbWordClauses.push(
+            `(${fields.map((f) => `${f} ~ {:${key}}`).join(' || ')})`
+        )
+        sqlWordClauses.push(
+            `(${fields.map((f) => `${f} LIKE {:${key}} ESCAPE '\\'`).join(' OR ')})`
+        )
     })
 
     return {
-        filterClause: pbWordClauses.length > 1 ? `(${pbWordClauses.join(' && ')})` : pbWordClauses[0],
+        filterClause:
+            pbWordClauses.length > 1
+                ? `(${pbWordClauses.join(' && ')})`
+                : pbWordClauses[0],
         filterParams,
         sqlCondition: {
-            expr: sqlWordClauses.length > 1 ? `(${sqlWordClauses.join(' AND ')})` : sqlWordClauses[0],
+            expr:
+                sqlWordClauses.length > 1
+                    ? `(${sqlWordClauses.join(' AND ')})`
+                    : sqlWordClauses[0],
             params: sqlParams,
         },
     }

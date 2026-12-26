@@ -1,9 +1,9 @@
 <script setup>
-import { computed } from 'vue';
-import { buildGameLengthPerformance } from '../../services/statsPerformance';
-import PerformanceHeaderCard from './PerformanceHeaderCard.vue';
-import MatchupRecordTable from './MatchupRecordTable.vue';
-import RaceSectionCard from './RaceSectionCard.vue';
+import { computed } from 'vue'
+import { buildGameLengthPerformance } from '../../services/statsPerformance'
+import PerformanceHeaderCard from './PerformanceHeaderCard.vue'
+import MatchupRecordTable from './MatchupRecordTable.vue'
+import RaceSectionCard from './RaceSectionCard.vue'
 
 const props = defineProps({
     replays: { type: Array, default: () => [] },
@@ -11,27 +11,27 @@ const props = defineProps({
     accountName: { type: String, default: 'ALL' },
     ownedAccounts: { type: Array, default: () => [] },
     filterSummary: { type: String, default: '' },
-});
+})
 
 const report = computed(() =>
     buildGameLengthPerformance(props.replays, props.filters, {
         account_name: props.accountName,
         owned_accounts: props.ownedAccounts,
     })
-);
+)
 
 function getBarScale(buckets) {
-    let maxVal = 1;
+    let maxVal = 1
     for (const b of buckets) {
-        if (b.wins > maxVal) maxVal = b.wins;
-        if (b.losses > maxVal) maxVal = b.losses;
+        if (b.wins > maxVal) maxVal = b.wins
+        if (b.losses > maxVal) maxVal = b.losses
     }
-    return maxVal;
+    return maxVal
 }
 
 function getBarHeight(val, maxVal) {
-    const chartHeight = 110;
-    return Math.round(((Number(val) || 0) / Math.max(1, maxVal)) * chartHeight);
+    const chartHeight = 110
+    return Math.round(((Number(val) || 0) / Math.max(1, maxVal)) * chartHeight)
 }
 </script>
 
@@ -61,123 +61,184 @@ function getBarHeight(val, maxVal) {
             :win-rate="raceGroup.winRate"
         >
             <!-- Grouped Bar Chart: Wins vs Losses by Game Length -->
-                <div class="rounded-lg border border-base-content/10 bg-base-200/20 p-4">
-                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                        <div class="text-xs font-semibold text-base-content">
-                            Performance over time
-                            <span class="font-normal text-base-content/60 ml-1.5">Wins and losses by game length</span>
-                        </div>
-                        <div class="flex items-center gap-4 text-xs text-base-content/70">
-                            <span class="inline-flex items-center gap-1.5">
-                                <span class="w-2.5 h-2.5 rounded-full bg-info inline-block"></span>
-                                Wins
-                            </span>
-                            <span class="inline-flex items-center gap-1.5">
-                                <span class="w-2.5 h-2.5 rounded-full bg-base-content/40 inline-block"></span>
-                                Losses
-                            </span>
-                        </div>
-                    </div>
-
-                    <div class="overflow-x-auto">
-                        <svg
-                            :viewBox="`0 0 ${Math.max(360, raceGroup.buckets.length * 130)} 155`"
-                            class="w-full h-40 min-w-[320px]"
-                            role="img"
-                            :aria-label="`Wins and losses by game length for ${raceGroup.race}`"
+            <div
+                class="rounded-lg border border-base-content/10 bg-base-200/20 p-4"
+            >
+                <div
+                    class="flex flex-wrap items-center justify-between gap-2 mb-3"
+                >
+                    <div class="text-xs font-semibold text-base-content">
+                        Performance over time
+                        <span class="font-normal text-base-content/60 ml-1.5"
+                            >Wins and losses by game length</span
                         >
-                            <line
-                                x1="20"
-                                y1="125"
-                                :x2="Math.max(340, raceGroup.buckets.length * 130 - 20)"
-                                y2="125"
-                                stroke="currentColor"
-                                stroke-opacity="0.2"
-                                stroke-width="1"
-                            />
-                            <g
-                                v-for="(bucket, idx) in raceGroup.buckets"
-                                :key="bucket.index"
-                                :transform="`translate(${40 + idx * 125}, 0)`"
-                            >
-                                <!-- Wins bar -->
-                                <rect
-                                    x="10"
-                                    :y="125 - getBarHeight(bucket.wins, getBarScale(raceGroup.buckets))"
-                                    width="26"
-                                    :height="getBarHeight(bucket.wins, getBarScale(raceGroup.buckets))"
-                                    rx="3"
-                                    class="fill-info"
-                                />
-                                <text
-                                    x="23"
-                                    :y="120 - getBarHeight(bucket.wins, getBarScale(raceGroup.buckets))"
-                                    text-anchor="middle"
-                                    class="fill-base-content text-[10px]"
-                                    v-if="bucket.wins > 0"
-                                >
-                                    {{ bucket.wins }}
-                                </text>
-                                <!-- Losses bar -->
-                                <rect
-                                    x="44"
-                                    :y="125 - getBarHeight(bucket.losses, getBarScale(raceGroup.buckets))"
-                                    width="26"
-                                    :height="getBarHeight(bucket.losses, getBarScale(raceGroup.buckets))"
-                                    rx="3"
-                                    class="fill-base-content/35"
-                                />
-                                <text
-                                    x="57"
-                                    :y="120 - getBarHeight(bucket.losses, getBarScale(raceGroup.buckets))"
-                                    text-anchor="middle"
-                                    class="fill-base-content/75 text-[10px]"
-                                    v-if="bucket.losses > 0"
-                                >
-                                    {{ bucket.losses }}
-                                </text>
-                                <!-- X-axis label -->
-                                <text
-                                    x="40"
-                                    y="144"
-                                    text-anchor="middle"
-                                    class="fill-base-content/70 text-[11px]"
-                                >
-                                    {{ bucket.shortLabel }}
-                                </text>
-                            </g>
-                        </svg>
+                    </div>
+                    <div
+                        class="flex items-center gap-4 text-xs text-base-content/70"
+                    >
+                        <span class="inline-flex items-center gap-1.5">
+                            <span
+                                class="w-2.5 h-2.5 rounded-full bg-info inline-block"
+                            ></span>
+                            Wins
+                        </span>
+                        <span class="inline-flex items-center gap-1.5">
+                            <span
+                                class="w-2.5 h-2.5 rounded-full bg-base-content/40 inline-block"
+                            ></span>
+                            Losses
+                        </span>
                     </div>
                 </div>
 
-                <!-- Interval Breakdown Cards -->
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    <article
-                        v-for="bucket in raceGroup.buckets"
-                        :key="bucket.index"
-                        class="rounded-lg border border-base-content/15 bg-base-200/30 overflow-hidden"
+                <div class="overflow-x-auto">
+                    <svg
+                        :viewBox="`0 0 ${Math.max(360, raceGroup.buckets.length * 130)} 155`"
+                        class="w-full h-40 min-w-[320px]"
+                        role="img"
+                        :aria-label="`Wins and losses by game length for ${raceGroup.race}`"
                     >
-                        <div class="flex items-start justify-between gap-2 px-4 py-3 border-b border-base-content/10">
-                            <div>
-                                <div class="font-bold text-sm text-base-content">{{ bucket.label }}</div>
-                                <div class="text-xs text-base-content/60">
-                                    {{ bucket.games }} game{{ bucket.games === 1 ? '' : 's' }}
-                                </div>
+                        <line
+                            x1="20"
+                            y1="125"
+                            :x2="
+                                Math.max(
+                                    340,
+                                    raceGroup.buckets.length * 130 - 20
+                                )
+                            "
+                            y2="125"
+                            stroke="currentColor"
+                            stroke-opacity="0.2"
+                            stroke-width="1"
+                        />
+                        <g
+                            v-for="(bucket, idx) in raceGroup.buckets"
+                            :key="bucket.index"
+                            :transform="`translate(${40 + idx * 125}, 0)`"
+                        >
+                            <!-- Wins bar -->
+                            <rect
+                                x="10"
+                                :y="
+                                    125 -
+                                    getBarHeight(
+                                        bucket.wins,
+                                        getBarScale(raceGroup.buckets)
+                                    )
+                                "
+                                width="26"
+                                :height="
+                                    getBarHeight(
+                                        bucket.wins,
+                                        getBarScale(raceGroup.buckets)
+                                    )
+                                "
+                                rx="3"
+                                class="fill-info"
+                            />
+                            <text
+                                x="23"
+                                :y="
+                                    120 -
+                                    getBarHeight(
+                                        bucket.wins,
+                                        getBarScale(raceGroup.buckets)
+                                    )
+                                "
+                                text-anchor="middle"
+                                class="fill-base-content text-[10px]"
+                                v-if="bucket.wins > 0"
+                            >
+                                {{ bucket.wins }}
+                            </text>
+                            <!-- Losses bar -->
+                            <rect
+                                x="44"
+                                :y="
+                                    125 -
+                                    getBarHeight(
+                                        bucket.losses,
+                                        getBarScale(raceGroup.buckets)
+                                    )
+                                "
+                                width="26"
+                                :height="
+                                    getBarHeight(
+                                        bucket.losses,
+                                        getBarScale(raceGroup.buckets)
+                                    )
+                                "
+                                rx="3"
+                                class="fill-base-content/35"
+                            />
+                            <text
+                                x="57"
+                                :y="
+                                    120 -
+                                    getBarHeight(
+                                        bucket.losses,
+                                        getBarScale(raceGroup.buckets)
+                                    )
+                                "
+                                text-anchor="middle"
+                                class="fill-base-content/75 text-[10px]"
+                                v-if="bucket.losses > 0"
+                            >
+                                {{ bucket.losses }}
+                            </text>
+                            <!-- X-axis label -->
+                            <text
+                                x="40"
+                                y="144"
+                                text-anchor="middle"
+                                class="fill-base-content/70 text-[11px]"
+                            >
+                                {{ bucket.shortLabel }}
+                            </text>
+                        </g>
+                    </svg>
+                </div>
+            </div>
+
+            <!-- Interval Breakdown Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <article
+                    v-for="bucket in raceGroup.buckets"
+                    :key="bucket.index"
+                    class="rounded-lg border border-base-content/15 bg-base-200/30 overflow-hidden"
+                >
+                    <div
+                        class="flex items-start justify-between gap-2 px-4 py-3 border-b border-base-content/10"
+                    >
+                        <div>
+                            <div class="font-bold text-sm text-base-content">
+                                {{ bucket.label }}
                             </div>
-                            <div class="text-right">
-                                <div class="font-bold text-sm text-base-content">{{ bucket.wins }}–{{ bucket.losses }}</div>
-                                <div class="text-xs text-base-content/70">{{ bucket.winRate }}%</div>
+                            <div class="text-xs text-base-content/60">
+                                {{ bucket.games }} game{{
+                                    bucket.games === 1 ? '' : 's'
+                                }}
                             </div>
                         </div>
+                        <div class="text-right">
+                            <div class="font-bold text-sm text-base-content">
+                                {{ bucket.wins }}–{{ bucket.losses }}
+                            </div>
+                            <div class="text-xs text-base-content/70">
+                                {{ bucket.winRate }}%
+                            </div>
+                        </div>
+                    </div>
 
-                        <MatchupRecordTable
-                            :matchups="bucket.matchups"
-                            :wins="bucket.wins"
-                            :losses="bucket.losses"
-                            :win-rate="bucket.winRate"
-                        />
-                    </article>
-                </div>
+                    <MatchupRecordTable
+                        :matchups="bucket.matchups"
+                        :wins="bucket.wins"
+                        :losses="bucket.losses"
+                        :win-rate="bucket.winRate"
+                    />
+                </article>
+            </div>
         </RaceSectionCard>
     </div>
 </template>

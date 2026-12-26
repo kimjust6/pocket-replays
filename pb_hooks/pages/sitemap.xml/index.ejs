@@ -1,9 +1,11 @@
 <script server>
-    const { getBaseUrl, escapeXml } = require(`${__hooks}/pages/utils/format.js`);
-    const { STATIC_PAGES } = require(`${__hooks}/pages/utils/constants.js`);
-    const baseUrl = getBaseUrl();
+    const { getBaseUrl, escapeXml } = require(
+        `${__hooks}/pages/utils/format.js`
+    )
+    const { STATIC_PAGES } = require(`${__hooks}/pages/utils/constants.js`)
+    const baseUrl = getBaseUrl()
 
-    response.header('Content-Type', 'application/xml; charset=utf-8');
+    response.header('Content-Type', 'application/xml; charset=utf-8')
 
     const urls = [
         { loc: `${baseUrl}/`, changefreq: 'weekly', priority: '1.0' },
@@ -12,16 +14,17 @@
             changefreq: 'monthly',
             priority: '0.5',
         })),
-    ];
+    ]
 
     const xml = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
         ...urls.map(
-            (u) => `  <url>\n    <loc>${escapeXml(u.loc)}</loc>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`
+            (u) =>
+                `  <url>\n    <loc>${escapeXml(u.loc)}</loc>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`
         ),
         '</urlset>',
-    ].join('\n');
+    ].join('\n')
 
-    response.write(xml);
+    response.write(xml)
 </script>

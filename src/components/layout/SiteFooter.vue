@@ -1,88 +1,88 @@
 <script setup>
-import { computed, ref } from 'vue';
-import TurnstileWidget from '../auth/TurnstileWidget.vue';
-import { submitFeedback } from '../../services/feedbackService';
+import { computed, ref } from 'vue'
+import TurnstileWidget from '../auth/TurnstileWidget.vue'
+import { submitFeedback } from '../../services/feedbackService'
 
 const props = defineProps({
     navigation: { type: Array, default: () => [] },
     socials: { type: Array, default: () => [] },
     currentYear: { type: Number, required: true },
     turnstileSiteKey: { type: String, default: '' },
-});
+})
 
-const showFeedbackModal = ref(false);
-const feedbackType = ref('suggestion');
-const subject = ref('');
-const message = ref('');
-const stepsToReproduce = ref('');
-const actualBehavior = ref('');
-const expectedBehavior = ref('');
-const environment = ref('');
-const contactEmail = ref('');
-const turnstileToken = ref('');
-const turnstileRef = ref(null);
-const submitting = ref(false);
-const errorMessage = ref('');
-const successMessage = ref('');
+const showFeedbackModal = ref(false)
+const feedbackType = ref('suggestion')
+const subject = ref('')
+const message = ref('')
+const stepsToReproduce = ref('')
+const actualBehavior = ref('')
+const expectedBehavior = ref('')
+const environment = ref('')
+const contactEmail = ref('')
+const turnstileToken = ref('')
+const turnstileRef = ref(null)
+const submitting = ref(false)
+const errorMessage = ref('')
+const successMessage = ref('')
 
-const turnstileEnabled = computed(() => Boolean(props.turnstileSiteKey));
-const isBugReport = computed(() => feedbackType.value === 'bug');
+const turnstileEnabled = computed(() => Boolean(props.turnstileSiteKey))
+const isBugReport = computed(() => feedbackType.value === 'bug')
 
 function openFeedbackModal() {
-    errorMessage.value = '';
-    successMessage.value = '';
-    showFeedbackModal.value = true;
+    errorMessage.value = ''
+    successMessage.value = ''
+    showFeedbackModal.value = true
 }
 
 function closeFeedbackModal() {
-    showFeedbackModal.value = false;
-    errorMessage.value = '';
-    turnstileToken.value = '';
+    showFeedbackModal.value = false
+    errorMessage.value = ''
+    turnstileToken.value = ''
 }
 
 function setFeedbackType(nextType) {
-    feedbackType.value = nextType;
-    errorMessage.value = '';
-    successMessage.value = '';
+    feedbackType.value = nextType
+    errorMessage.value = ''
+    successMessage.value = ''
 }
 
 async function handleSubmit() {
-    errorMessage.value = '';
-    successMessage.value = '';
+    errorMessage.value = ''
+    successMessage.value = ''
 
-    const cleanSubject = subject.value.trim();
-    const cleanMessage = message.value.trim();
-    const cleanSteps = stepsToReproduce.value.trim();
-    const cleanActual = actualBehavior.value.trim();
-    const cleanExpected = expectedBehavior.value.trim();
-    const cleanEnv = environment.value.trim();
-    const cleanEmail = contactEmail.value.trim();
+    const cleanSubject = subject.value.trim()
+    const cleanMessage = message.value.trim()
+    const cleanSteps = stepsToReproduce.value.trim()
+    const cleanActual = actualBehavior.value.trim()
+    const cleanExpected = expectedBehavior.value.trim()
+    const cleanEnv = environment.value.trim()
+    const cleanEmail = contactEmail.value.trim()
 
     if (!cleanSubject) {
-        errorMessage.value = 'Please enter a subject.';
-        return;
+        errorMessage.value = 'Please enter a subject.'
+        return
     }
 
     if (isBugReport.value) {
         if (!cleanSteps) {
-            errorMessage.value = 'Please provide steps to reproduce the bug.';
-            return;
+            errorMessage.value = 'Please provide steps to reproduce the bug.'
+            return
         }
         if (!cleanActual) {
-            errorMessage.value = 'Please describe what actually happened.';
-            return;
+            errorMessage.value = 'Please describe what actually happened.'
+            return
         }
     } else if (!cleanMessage) {
-        errorMessage.value = 'Please enter details for your suggestion.';
-        return;
+        errorMessage.value = 'Please enter details for your suggestion.'
+        return
     }
 
     if (turnstileEnabled.value && !turnstileToken.value) {
-        errorMessage.value = 'Please complete the Turnstile security check.';
-        return;
+        errorMessage.value = 'Please complete the Turnstile security check.'
+        return
     }
 
-    submitting.value = true;
+    submitting.value = true
     try {
         const res = await submitFeedback({
             type: feedbackType.value,
@@ -95,21 +95,22 @@ async function handleSubmit() {
             contactEmail: cleanEmail,
             pageUrl: typeof window !== 'undefined' ? window.location.href : '',
             turnstileToken: turnstileToken.value,
-        });
-        successMessage.value = res?.message || 'Thank you! Your feedback has been submitted.';
-        subject.value = '';
-        message.value = '';
-        stepsToReproduce.value = '';
-        actualBehavior.value = '';
-        expectedBehavior.value = '';
-        environment.value = '';
-        contactEmail.value = '';
-        turnstileRef.value?.reset?.();
+        })
+        successMessage.value =
+            res?.message || 'Thank you! Your feedback has been submitted.'
+        subject.value = ''
+        message.value = ''
+        stepsToReproduce.value = ''
+        actualBehavior.value = ''
+        expectedBehavior.value = ''
+        environment.value = ''
+        contactEmail.value = ''
+        turnstileRef.value?.reset?.()
     } catch (err) {
-        errorMessage.value = err?.message || 'Unable to submit feedback.';
-        turnstileRef.value?.reset?.();
+        errorMessage.value = err?.message || 'Unable to submit feedback.'
+        turnstileRef.value?.reset?.()
     } finally {
-        submitting.value = false;
+        submitting.value = false
     }
 }
 </script>
@@ -120,7 +121,9 @@ async function handleSubmit() {
             class="py-10 border-base-300 text-center text-sm text-base-content flex flex-col items-center justify-center px-14 gap-4"
         >
             <nav aria-label="Footer navigation">
-                <ul class="text-base-content text-sm flex gap-6 flex-row flex-wrap justify-center items-center">
+                <ul
+                    class="text-base-content text-sm flex gap-6 flex-row flex-wrap justify-center items-center"
+                >
                     <li v-for="item in navigation" :key="item.url">
                         <router-link
                             :to="item.url"
@@ -152,7 +155,9 @@ async function handleSubmit() {
                     </li>
                 </ul>
             </nav>
-            <p class="opacity-60">&copy; {{ currentYear }} Pocket SC2 Stats. All rights reserved.</p>
+            <p class="opacity-60">
+                &copy; {{ currentYear }} Pocket SC2 Stats. All rights reserved.
+            </p>
         </div>
     </footer>
 
@@ -166,7 +171,9 @@ async function handleSubmit() {
     >
         <div class="modal-box max-w-xl max-h-[90vh] overflow-y-auto text-left">
             <div class="flex items-center justify-between gap-2 mb-4">
-                <h3 id="feedback-modal-title" class="font-bold text-lg">Suggestion or Bug Report</h3>
+                <h3 id="feedback-modal-title" class="font-bold text-lg">
+                    Suggestion or Bug Report
+                </h3>
                 <button
                     type="button"
                     class="btn btn-sm btn-circle btn-ghost"
@@ -187,7 +194,11 @@ async function handleSubmit() {
                             type="button"
                             data-testid="feedback-type-suggestion"
                             class="btn btn-sm join-item flex-1"
-                            :class="feedbackType === 'suggestion' ? 'btn-primary' : 'btn-outline'"
+                            :class="
+                                feedbackType === 'suggestion'
+                                    ? 'btn-primary'
+                                    : 'btn-outline'
+                            "
                             @click="setFeedbackType('suggestion')"
                         >
                             Suggestion
@@ -196,7 +207,11 @@ async function handleSubmit() {
                             type="button"
                             data-testid="feedback-type-bug"
                             class="btn btn-sm join-item flex-1"
-                            :class="feedbackType === 'bug' ? 'btn-error' : 'btn-outline'"
+                            :class="
+                                feedbackType === 'bug'
+                                    ? 'btn-error'
+                                    : 'btn-outline'
+                            "
                             @click="setFeedbackType('bug')"
                         >
                             Bug Report
@@ -228,7 +243,9 @@ async function handleSubmit() {
                 <template v-if="isBugReport">
                     <div class="form-control">
                         <label for="feedback-steps" class="label py-1">
-                            <span class="label-text font-medium">Steps to Reproduce</span>
+                            <span class="label-text font-medium"
+                                >Steps to Reproduce</span
+                            >
                         </label>
                         <textarea
                             id="feedback-steps"
@@ -243,7 +260,9 @@ async function handleSubmit() {
 
                     <div class="form-control">
                         <label for="feedback-actual" class="label py-1">
-                            <span class="label-text font-medium">What happened? (Actual Behavior)</span>
+                            <span class="label-text font-medium"
+                                >What happened? (Actual Behavior)</span
+                            >
                         </label>
                         <textarea
                             id="feedback-actual"
@@ -258,7 +277,9 @@ async function handleSubmit() {
 
                     <div class="form-control">
                         <label for="feedback-expected" class="label py-1">
-                            <span class="label-text font-medium">What did you expect to happen? (Optional)</span>
+                            <span class="label-text font-medium"
+                                >What did you expect to happen? (Optional)</span
+                            >
                         </label>
                         <textarea
                             id="feedback-expected"
@@ -272,7 +293,9 @@ async function handleSubmit() {
 
                     <div class="form-control">
                         <label for="feedback-env" class="label py-1">
-                            <span class="label-text font-medium">Browser / Replay / Context (Optional)</span>
+                            <span class="label-text font-medium"
+                                >Browser / Replay / Context (Optional)</span
+                            >
                         </label>
                         <input
                             id="feedback-env"
@@ -287,7 +310,9 @@ async function handleSubmit() {
 
                 <div v-else class="form-control">
                     <label for="feedback-message" class="label py-1">
-                        <span class="label-text font-medium">Suggestion Details</span>
+                        <span class="label-text font-medium"
+                            >Suggestion Details</span
+                        >
                     </label>
                     <textarea
                         id="feedback-message"
@@ -302,7 +327,9 @@ async function handleSubmit() {
 
                 <div class="form-control">
                     <label for="feedback-email" class="label py-1">
-                        <span class="label-text font-medium">Contact Email (optional)</span>
+                        <span class="label-text font-medium"
+                            >Contact Email (optional)</span
+                        >
                     </label>
                     <input
                         id="feedback-email"
@@ -321,22 +348,39 @@ async function handleSubmit() {
                     :site-key="turnstileSiteKey"
                 />
 
-                <div v-if="errorMessage" role="alert" class="alert alert-error text-xs py-2">
+                <div
+                    v-if="errorMessage"
+                    role="alert"
+                    class="alert alert-error text-xs py-2"
+                >
                     <span>{{ errorMessage }}</span>
                 </div>
-                <div v-if="successMessage" role="status" class="alert alert-success text-xs py-2">
+                <div
+                    v-if="successMessage"
+                    role="status"
+                    class="alert alert-success text-xs py-2"
+                >
                     <span>{{ successMessage }}</span>
                 </div>
 
                 <div class="modal-action mt-4">
-                    <button type="button" class="btn btn-sm btn-ghost" @click="closeFeedbackModal">Cancel</button>
+                    <button
+                        type="button"
+                        class="btn btn-sm btn-ghost"
+                        @click="closeFeedbackModal"
+                    >
+                        Cancel
+                    </button>
                     <button
                         type="submit"
                         data-testid="submit-feedback-btn"
                         class="btn btn-sm btn-primary"
                         :disabled="submitting"
                     >
-                        <span v-if="submitting" class="loading loading-spinner loading-xs" />
+                        <span
+                            v-if="submitting"
+                            class="loading loading-spinner loading-xs"
+                        />
                         Submit
                     </button>
                 </div>

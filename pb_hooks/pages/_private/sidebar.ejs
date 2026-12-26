@@ -1,45 +1,65 @@
 <div class="drawer-side z-50">
-    <label for="my-drawer-3" aria-label="Close sidebar navigation" class="drawer-overlay"></label>
-    <nav aria-label="Mobile Navigation"
-        class="min-h-full w-72 max-w-[82vw] bg-base-200/90 backdrop-blur-xl border-r border-base-content/10 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col gap-3 shadow-2xl">
-        <div class="flex items-center justify-between pb-3 border-b border-base-content/10">
+    <label
+        for="my-drawer-3"
+        aria-label="Close sidebar navigation"
+        class="drawer-overlay"
+    ></label>
+    <nav
+        aria-label="Mobile Navigation"
+        class="min-h-full w-72 max-w-[82vw] bg-base-200/90 backdrop-blur-xl border-r border-base-content/10 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col gap-3 shadow-2xl"
+    >
+        <div
+            class="flex items-center justify-between pb-3 border-b border-base-content/10"
+        >
             <label
                 for="my-drawer-3"
                 aria-label="Close sidebar navigation"
                 data-prevent-focus
-                class="hamburger-btn group flex items-center justify-center w-11 h-11 rounded-xl cursor-pointer bg-transparent text-base-content hover:text-accent focus:outline-none active:scale-95 transition-all duration-200">
+                class="hamburger-btn group flex items-center justify-center w-11 h-11 rounded-xl cursor-pointer bg-transparent text-base-content hover:text-accent focus:outline-none active:scale-95 transition-all duration-200"
+            >
                 <%- include('icon.ejs', { name: 'hamburger' }) %>
             </label>
-            <span class="text-xs font-semibold uppercase tracking-wider text-base-content/50 pr-2">Menu</span>
+            <span
+                class="text-xs font-semibold uppercase tracking-wider text-base-content/50 pr-2"
+                >Menu</span
+            >
         </div>
         <ul class="menu p-0 gap-1.5 w-full">
             <li>
-                <a href="/"
+                <a
+                    href="/"
                     data-close-drawer
-                    class="flex items-center min-h-[46px] px-4 py-3 rounded-xl text-base font-medium hover:bg-base-content/10 hover:text-secondary active:scale-[0.98] transition-all duration-150 <%= data.currentPath === '/' ? 'bg-accent/15 text-accent font-semibold' : 'text-base-content' %>">
+                    class="flex items-center min-h-[46px] px-4 py-3 rounded-xl text-base font-medium hover:bg-base-content/10 hover:text-secondary active:scale-[0.98] transition-all duration-150 <%= data.currentPath === '/' ? 'bg-accent/15 text-accent font-semibold' : 'text-base-content' %>"
+                >
                     Home
                 </a>
             </li>
             <% data.navigation.forEach(function(item) { %>
-                <li>
-                    <a href="<%= item.url %>"
-                        data-close-drawer
-                        class="flex items-center min-h-[46px] px-4 py-3 rounded-xl text-base font-medium hover:bg-base-content/10 hover:text-secondary active:scale-[0.98] transition-all duration-150 <%= data.currentPath === item.url ? 'bg-accent/15 text-accent font-semibold' : 'text-base-content' %>">
-                        <%= item.title %>
-                    </a>
-                </li>
+            <li>
+                <a
+                    href="<%= item.url %>"
+                    data-close-drawer
+                    class="flex items-center min-h-[46px] px-4 py-3 rounded-xl text-base font-medium hover:bg-base-content/10 hover:text-secondary active:scale-[0.98] transition-all duration-150 <%= data.currentPath === item.url ? 'bg-accent/15 text-accent font-semibold' : 'text-base-content' %>"
+                >
+                    <%= item.title %>
+                </a>
+            </li>
             <% }); %>
         </ul>
-        <div class="mt-auto pt-3 border-t border-base-content/10 flex flex-col gap-2">
+        <div
+            class="mt-auto pt-3 border-t border-base-content/10 flex flex-col gap-2"
+        >
             <% [
                 { href: '/login', label: 'Log in', variant: 'btn-ghost' },
                 { href: '/register', label: 'Create Account', variant: 'btn-info' },
             ].forEach(function(link) { %>
-                <a href="<%= link.href %>"
-                    data-close-drawer
-                    class="btn <%= link.variant %> btn-sm w-full no-underline">
-                    <%= link.label %>
-                </a>
+            <a
+                href="<%= link.href %>"
+                data-close-drawer
+                class="btn <%= link.variant %> btn-sm w-full no-underline"
+            >
+                <%= link.label %>
+            </a>
             <% }); %>
         </div>
     </nav>

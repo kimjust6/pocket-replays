@@ -12,7 +12,9 @@ if (!username) {
 
 if (missing.length) {
     console.error(`Missing required env vars: ${missing.join(', ')}`)
-    console.error('Create a .env file in the repo root (or set them in your shell) and try again.')
+    console.error(
+        'Create a .env file in the repo root (or set them in your shell) and try again.'
+    )
     process.exit(1)
 }
 
@@ -34,7 +36,7 @@ const result = spawnSync(
     {
         stdio: 'inherit',
         shell: process.platform === 'win32',
-    },
+    }
 )
 
 process.exit(result.status ?? 1)

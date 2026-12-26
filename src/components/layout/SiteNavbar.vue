@@ -1,91 +1,95 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { useAuthStore } from '../../stores/auth';
-import AppIcon from './AppIcon.vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '../../stores/auth'
+import AppIcon from './AppIcon.vue'
 
 defineProps({
     navigation: { type: Array, default: () => [] },
     currentTheme: { type: String, default: 'dark' },
-});
+})
 
-defineEmits(['toggle-theme']);
+defineEmits(['toggle-theme'])
 
-const route = useRoute();
-const router = useRouter();
-const authStore = useAuthStore();
-const isHidden = ref(false);
+const route = useRoute()
+const router = useRouter()
+const authStore = useAuthStore()
+const isHidden = ref(false)
 
 const ACCOUNT_MENU_ITEMS = [
     { to: '/', label: 'Dashboard' },
     { to: '/?tab=replays', label: 'My Replays' },
     { to: '/account/settings', label: 'Account Settings' },
-];
+]
 
 function handleLogout() {
-    authStore.logout();
-    if (route.path === '/login' || route.path === '/register') return;
-    router.push('/');
+    authStore.logout()
+    if (route.path === '/login' || route.path === '/register') return
+    router.push('/')
 }
-let lastScrollY = 0;
-let ticking = false;
+let lastScrollY = 0
+let ticking = false
 
 function updateNavbarVisibility() {
-    ticking = false;
-    const currentY = Math.max(0, window.scrollY || window.pageYOffset || 0);
-    const drawer = document.getElementById('my-drawer-3');
-    if (window.innerWidth >= 1024 || (drawer && drawer.checked) || currentY <= 64) {
-        isHidden.value = false;
-        lastScrollY = currentY;
-        return;
+    ticking = false
+    const currentY = Math.max(0, window.scrollY || window.pageYOffset || 0)
+    const drawer = document.getElementById('my-drawer-3')
+    if (
+        window.innerWidth >= 1024 ||
+        (drawer && drawer.checked) ||
+        currentY <= 64
+    ) {
+        isHidden.value = false
+        lastScrollY = currentY
+        return
     }
 
-    const delta = currentY - lastScrollY;
-    if (Math.abs(delta) < 8) return;
+    const delta = currentY - lastScrollY
+    if (Math.abs(delta) < 8) return
 
-    isHidden.value = delta > 0;
-    lastScrollY = currentY;
+    isHidden.value = delta > 0
+    lastScrollY = currentY
 }
 
 function onScroll() {
     if (!ticking) {
-        ticking = true;
-        window.requestAnimationFrame(updateNavbarVisibility);
+        ticking = true
+        window.requestAnimationFrame(updateNavbarVisibility)
     }
 }
 
 watch(
     isHidden,
     (hidden) => {
-        if (typeof document === 'undefined') return;
+        if (typeof document === 'undefined') return
         if (hidden) {
-            document.documentElement.setAttribute('data-navbar-hidden', 'true');
+            document.documentElement.setAttribute('data-navbar-hidden', 'true')
         } else {
-            document.documentElement.removeAttribute('data-navbar-hidden');
+            document.documentElement.removeAttribute('data-navbar-hidden')
         }
     },
     { immediate: true }
-);
+)
 
 watch(
     () => route.fullPath,
     () => {
-        isHidden.value = false;
-        lastScrollY = Math.max(0, window.scrollY || window.pageYOffset || 0);
+        isHidden.value = false
+        lastScrollY = Math.max(0, window.scrollY || window.pageYOffset || 0)
     }
-);
+)
 
 onMounted(() => {
-    lastScrollY = Math.max(0, window.scrollY || window.pageYOffset || 0);
-    window.addEventListener('scroll', onScroll, { passive: true });
-});
+    lastScrollY = Math.max(0, window.scrollY || window.pageYOffset || 0)
+    window.addEventListener('scroll', onScroll, { passive: true })
+})
 
 onBeforeUnmount(() => {
-    window.removeEventListener('scroll', onScroll);
+    window.removeEventListener('scroll', onScroll)
     if (typeof document !== 'undefined') {
-        document.documentElement.removeAttribute('data-navbar-hidden');
+        document.documentElement.removeAttribute('data-navbar-hidden')
     }
-});
+})
 </script>
 
 <template>
@@ -128,22 +132,39 @@ onBeforeUnmount(() => {
                         tabindex="0"
                         class="dropdown-content menu bg-base-200 rounded-box z-50 mt-2 w-56 p-2 shadow-xl border border-base-content/15 text-xs"
                     >
-                        <li class="menu-title text-[11px] uppercase tracking-wider text-base-content/60 px-2 py-1 truncate">
+                        <li
+                            class="menu-title text-[11px] uppercase tracking-wider text-base-content/60 px-2 py-1 truncate"
+                        >
                             {{ authStore.displayName || 'My Account' }}
                         </li>
                         <li v-for="item in ACCOUNT_MENU_ITEMS" :key="item.to">
-                            <router-link :to="item.to" class="no-underline">{{ item.label }}</router-link>
+                            <router-link :to="item.to" class="no-underline">{{
+                                item.label
+                            }}</router-link>
                         </li>
-                        <li class="my-1 border-t border-base-content/10" role="separator"></li>
-                        <li><button type="button" @click="handleLogout">Sign out</button></li>
+                        <li
+                            class="my-1 border-t border-base-content/10"
+                            role="separator"
+                        ></li>
+                        <li>
+                            <button type="button" @click="handleLogout">
+                                Sign out
+                            </button>
+                        </li>
                     </ul>
                 </div>
             </template>
             <template v-else>
-                <router-link to="/login" class="btn btn-ghost btn-xs sm:btn-sm no-underline">
+                <router-link
+                    to="/login"
+                    class="btn btn-ghost btn-xs sm:btn-sm no-underline"
+                >
                     Log in
                 </router-link>
-                <router-link to="/register" class="btn btn-info btn-xs sm:btn-sm no-underline">
+                <router-link
+                    to="/register"
+                    class="btn btn-info btn-xs sm:btn-sm no-underline"
+                >
                     Create Account
                 </router-link>
             </template>
@@ -154,8 +175,16 @@ onBeforeUnmount(() => {
                 class="flex items-center justify-center group cursor-pointer bg-transparent p-2 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-base-300 transition-all duration-200"
                 aria-label="Toggle theme"
             >
-                <AppIcon name="sun" svg-id="theme-icon-sun" v-show="currentTheme === 'dark'" />
-                <AppIcon name="moon" svg-id="theme-icon-moon" v-show="currentTheme === 'nord'" />
+                <AppIcon
+                    name="sun"
+                    svg-id="theme-icon-sun"
+                    v-show="currentTheme === 'dark'"
+                />
+                <AppIcon
+                    name="moon"
+                    svg-id="theme-icon-moon"
+                    v-show="currentTheme === 'nord'"
+                />
             </button>
         </div>
     </nav>
