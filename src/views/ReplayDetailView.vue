@@ -8,6 +8,7 @@ import {
     SAMPLE_REPLAYS,
     formatDuration,
     loadSampleReplay,
+    normalizeHexColor,
 } from '../services/sc2Formatters'
 import { parseReplayInBackground } from '../services/replayWorkerClient'
 import {
@@ -100,7 +101,17 @@ const { activeTab: activeTimelineMetric } = useQueryParamTab(
     'armyValue',
     'metric'
 )
-const selectedPlayerIdx = ref(0)
+const selectedPlayerParam = useQueryParamString(
+    'player',
+    '0',
+    (v) => /^\d+$/.test(v)
+)
+const selectedPlayerIdx = computed({
+    get: () => Number(selectedPlayerParam.value) || 0,
+    set: (v) => {
+        selectedPlayerParam.value = String(Math.max(0, Number(v) || 0))
+    },
+})
 const { activeTab: buildFilter } = useQueryParamTab(
     ['all', 'building', 'unit', 'upgrade'],
     'all',
@@ -172,6 +183,14 @@ const chartSeriesByKey = computed(() => {
     return out
 })
 
+function safePlayerColor(raw, idx = 0) {
+    return (
+        normalizeHexColor(raw) ||
+        PLAYER_COLORS[idx % PLAYER_COLORS.length] ||
+        '#ef4444'
+    )
+}
+
 const spawnMarkers = computed(() => buildSpawnMarkers(players.value))
 
 const heroUnitTeams = computed(() => {
@@ -182,14 +201,14 @@ const heroUnitTeams = computed(() => {
             teamMap.set(teamNum, {
                 teamId: teamNum,
                 label: `Team ${teamNum}`,
-                color: p.color || PLAYER_COLORS[idx % PLAYER_COLORS.length],
+                color: safePlayerColor(p.color, idx),
                 entries: [],
             })
         }
         if (p.heroUnit) {
             teamMap.get(teamNum).entries.push({
                 player: p,
-                color: p.color || PLAYER_COLORS[idx % PLAYER_COLORS.length],
+                color: safePlayerColor(p.color, idx),
                 hero: p.heroUnit,
             })
         }
@@ -292,7 +311,8 @@ async function hydrateTimelineIfMissing() {
         ) {
             updateReplayParsedData(current.dbId, merged).catch(() => {})
         }
-    } catch (_) {
+    } catch (err) {
+        console.warn('Failed to hydrate replay timeline in background', err)
     } finally {
         hydratingTimeline.value = false
     }

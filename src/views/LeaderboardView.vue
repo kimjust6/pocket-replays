@@ -1,8 +1,19 @@
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { fetchUploadLeaderboard } from '../services/replayStorageService'
+import { useQueryParamString } from '../composables/useQueryParamTab'
 
-const limit = ref(50)
+const limitParam = useQueryParamString('limit', '50', (v) => {
+    const n = Number(v)
+    return Number.isInteger(n) && n >= 1 && n <= 100
+})
+const limit = computed({
+    get: () => Number(limitParam.value) || 50,
+    set: (v) => {
+        const n = Math.min(100, Math.max(1, Math.floor(Number(v) || 50)))
+        limitParam.value = String(n)
+    },
+})
 const loading = ref(true)
 const error = ref('')
 const highlightedMe = ref(false)

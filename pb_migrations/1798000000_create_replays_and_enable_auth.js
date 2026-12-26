@@ -10,27 +10,37 @@ migrate((app) => {
     return null;
   };
 
-  // 1. Enable public account creation and self-scoped access on built-in users collection
+  // 1. Configure built-in users collection (self-scoped rules + accountPreferences)
   const users = findCollectionSafe(["_pb_users_auth_", "users"]);
+  const usersColId = users ? users.id : "_pb_users_auth_";
   if (users) {
     users.listRule = "id = @request.auth.id";
     users.viewRule = "id = @request.auth.id";
     users.createRule = "";
     users.updateRule = "id = @request.auth.id";
     users.deleteRule = "id = @request.auth.id";
+    if (!users.fields.getByName("accountPreferences")) {
+      users.fields.add(
+        new JSONField({
+          name: "accountPreferences",
+          maxSize: 65536,
+        })
+      );
+    }
     app.save(users);
   }
 
-  // 2. Create replays collection for storing user-uploaded .SC2Replay files and parsed stats
-  if (!findCollectionSafe(["replays"])) {
-    const replays = new Collection({
+  // 2. Create or update replays collection for user-uploaded .SC2Replay files and parsed stats
+  let replays = findCollectionSafe(["replays"]);
+  if (!replays) {
+    replays = new Collection({
       name: "replays",
       type: "base",
       fields: [
         {
           name: "user",
           type: "relation",
-          collectionId: "_pb_users_auth_",
+          collectionId: usersColId,
           maxSelect: 1,
           minSelect: 0,
           required: true,
@@ -40,6 +50,11 @@ migrate((app) => {
           name: "replayKey",
           type: "text",
           required: true,
+        },
+        {
+          name: "hash",
+          type: "text",
+          required: false,
         },
         {
           name: "filename",
@@ -53,7 +68,7 @@ migrate((app) => {
           maxSize: 20971520,
           mimeTypes: [],
           thumbs: [],
-          protected: false,
+          protected: true,
         },
         {
           name: "mapName",
@@ -112,6 +127,8 @@ migrate((app) => {
       indexes: [
         "CREATE UNIQUE INDEX `idx_replays_user_key` ON `replays` (`user`, `replayKey`)",
         "CREATE INDEX `idx_replays_user_date` ON `replays` (`user`, `replayDate`, `created`)",
+        "CREATE UNIQUE INDEX `idx_replays_user_hash` ON `replays` (`user`, `hash`) WHERE `hash` != ''",
+        "CREATE INDEX `idx_replays_leaderboard` ON `replays` (`user`, `category`, `gameType`, `expansion`, `durationSeconds`, `created`)",
       ],
       listRule: "@request.auth.id != '' && user = @request.auth.id",
       viewRule: "@request.auth.id != '' && user = @request.auth.id",
@@ -120,6 +137,32 @@ migrate((app) => {
       deleteRule: "@request.auth.id != '' && user = @request.auth.id",
     });
     app.save(replays);
+  } else {
+    let changed = false;
+    if (!replays.fields.getByName("hash")) {
+      replays.fields.add(new TextField({ name: "hash", required: false }));
+      changed = true;
+    }
+    const fileField = replays.fields.getByName("replayFile");
+    if (fileField && !fileField.protected) {
+      fileField.protected = true;
+      changed = true;
+    }
+    const indexes = Array.isArray(replays.indexes) ? [...replays.indexes] : [];
+    const requiredIndexes = [
+      ["idx_replays_user_hash", "CREATE UNIQUE INDEX `idx_replays_user_hash` ON `replays` (`user`, `hash`) WHERE `hash` != ''"],
+      ["idx_replays_leaderboard", "CREATE INDEX `idx_replays_leaderboard` ON `replays` (`user`, `category`, `gameType`, `expansion`, `durationSeconds`, `created`)"],
+    ];
+    for (const [idxName, ddl] of requiredIndexes) {
+      if (!indexes.some((idx) => String(idx).includes(idxName))) {
+        indexes.push(ddl);
+        changed = true;
+      }
+    }
+    if (changed) {
+      replays.indexes = indexes;
+      app.save(replays);
+    }
   }
 }, (app) => {
   try {
@@ -132,16 +175,14 @@ migrate((app) => {
   try {
     const users = app.findCollectionByNameOrId("_pb_users_auth_") || app.findCollectionByNameOrId("users");
     if (users) {
-      unmarshal(
-        {
-          listRule: null,
-          viewRule: null,
-          createRule: null,
-          updateRule: null,
-          deleteRule: null,
-        },
-        users
-      );
+      if (users.fields.getByName("accountPreferences")) {
+        users.fields.removeByName("accountPreferences");
+      }
+      users.listRule = null;
+      users.viewRule = null;
+      users.createRule = null;
+      users.updateRule = null;
+      users.deleteRule = null;
       app.save(users);
     }
   } catch (_) {}

@@ -847,7 +847,15 @@ function handleWrappedProfileRequest(e, deps = {}) {
                             ) || []
                     }
                 }
-            } catch (_) {}
+            } catch (err) {
+                if (typeof app.logger === 'function') {
+                    app.logger().warn(
+                        'Failed to query shared replays for wrapped profile',
+                        'error',
+                        err
+                    )
+                }
+            }
         }
 
         const replayRecords = collectUserLibraryReplays(

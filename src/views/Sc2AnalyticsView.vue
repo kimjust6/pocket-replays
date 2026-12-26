@@ -14,6 +14,7 @@ import { useReplayLibrary } from '../composables/useReplayLibrary'
 import { useAnalyticsFilters } from '../composables/useAnalyticsFilters'
 import {
     replaceQueryParams,
+    useQueryParamString,
     useQueryParamTab,
 } from '../composables/useQueryParamTab'
 import { extractBattleNetId } from '../services/accountAliasService'
@@ -64,7 +65,7 @@ const STATS_TAB_IDS = [
 ]
 
 // Panel controls
-const selectedReplayId = ref('LAST')
+const selectedReplayId = useQueryParamString('replay', 'LAST')
 const inspectedReplay = ref(null)
 const { activeTab: activeStatsTab } = useQueryParamTab(
     STATS_TAB_IDS,

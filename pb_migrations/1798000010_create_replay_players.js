@@ -10,19 +10,11 @@ migrate((app) => {
     return null;
   };
 
-  // 1. Ensure (user, hash) index on replays for fast O(log N) duplicate lookups
-  const replays = findCollectionSafe(["replays"]);
-  if (replays) {
-    const indexes = Array.isArray(replays.indexes) ? [...replays.indexes] : [];
-    const hashIdx = "CREATE INDEX `idx_replays_user_hash` ON `replays` (`user`, `hash`)";
-    if (!indexes.some((idx) => idx.includes("idx_replays_user_hash"))) {
-      indexes.push(hashIdx);
-      replays.indexes = indexes;
-      app.save(replays);
-    }
-  }
+  const users = findCollectionSafe(["_pb_users_auth_", "users"]);
+  const usersColId = users ? users.id : "_pb_users_auth_";
 
-  // 2. Create normalized replay_players collection for indexed cross-user Battle.net ID queries
+  // 1. Create normalized replay_players collection for indexed cross-user Battle.net ID queries
+  const replays = findCollectionSafe(["replays"]);
   if (!findCollectionSafe(["replay_players"]) && replays) {
     const replayPlayers = new Collection({
       name: "replay_players",
@@ -40,7 +32,7 @@ migrate((app) => {
         {
           name: "owner",
           type: "relation",
-          collectionId: "_pb_users_auth_",
+          collectionId: usersColId,
           maxSelect: 1,
           minSelect: 0,
           required: true,

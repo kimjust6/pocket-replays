@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useQueryParamTab } from '../../composables/useQueryParamTab'
 import { filterReplayEntries } from '../../services/reportEngine'
 import {
     getFavoredStatus,
@@ -19,8 +20,22 @@ const props = defineProps({
 const emit = defineEmits(['inspect'])
 
 const searchQuery = ref('')
-const sortKey = ref('date')
-const sortDesc = ref(true)
+const { activeTab: sortKey } = useQueryParamTab(
+    ['date', 'map', 'length', 'apm', 'spm', 'sq', 'chat'],
+    'date',
+    'sort'
+)
+const { activeTab: sortDir } = useQueryParamTab(
+    ['desc', 'asc'],
+    'desc',
+    'dir'
+)
+const sortDesc = computed({
+    get: () => sortDir.value === 'desc',
+    set: (v) => {
+        sortDir.value = v ? 'desc' : 'asc'
+    },
+})
 
 // Advanced filter builder state
 const showFilterBuilder = ref(false)

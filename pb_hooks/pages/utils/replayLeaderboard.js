@@ -260,7 +260,15 @@ function resolveTopAliasesForUsers(app, entryRows, deps = {}) {
                 result.set(uid, chosen.name)
             }
         }
-    } catch (_) {}
+    } catch (err) {
+        if (app && typeof app.logger === 'function') {
+            app.logger().warn(
+                'Failed to resolve top aliases for leaderboard users',
+                'error',
+                err
+            )
+        }
+    }
 
     return result
 }

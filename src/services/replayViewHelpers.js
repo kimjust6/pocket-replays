@@ -1,3 +1,5 @@
+import { normalizeHexColor } from './sc2Formatters'
+
 export const DEFAULT_PLAYER_COLORS = [
     '#ef4444',
     '#3b82f6',
@@ -61,7 +63,10 @@ export function buildSpawnMarkers(
         key: `spawn-${p.pid ?? idx}`,
         name: p.name,
         raceShort: p.raceShort || '?',
-        color: p.color || colors[idx % colors.length],
+        color:
+            normalizeHexColor(p.color) ||
+            normalizeHexColor(colors[idx % colors.length]) ||
+            '#ef4444',
         cx: 10 + (p.spawn.x / maxCoord) * 100,
         cy: 110 - (p.spawn.y / maxCoord) * 100,
         rawX: p.spawn.x,
@@ -102,7 +107,10 @@ export function buildPlayerTimelineSeries(
             return {
                 key: `p-${p.pid ?? idx}`,
                 label: `${p.name} (${p.raceShort || p.race || '?'})`,
-                color: p.color || colors[idx % colors.length],
+                color:
+            normalizeHexColor(p.color) ||
+            normalizeHexColor(colors[idx % colors.length]) ||
+            '#ef4444',
                 points: p.statsTimeline.map((pt, ptIdx) => {
                     const oppAvgIncome =
                         others.length > 0
@@ -130,7 +138,10 @@ export function buildPlayerTimelineSeries(
     return activePlayers.map((p, idx) => ({
         key: `p-${p.pid ?? idx}`,
         label: `${p.name} (${p.raceShort || p.race || '?'})`,
-        color: p.color || colors[idx % colors.length],
+        color:
+            normalizeHexColor(p.color) ||
+            normalizeHexColor(colors[idx % colors.length]) ||
+            '#ef4444',
         points: p.statsTimeline.map((pt) => ({
             label: pt.time,
             value: Number(pt[metricKey]) || 0,
