@@ -52,7 +52,7 @@ function handleLogout() {
                         @click="emit('close')"
                         class="flex items-center min-h-[46px] px-4 py-3 rounded-xl text-base font-medium text-base-content hover:bg-base-content/10 hover:text-secondary active:scale-[0.98] transition-all duration-150"
                         :class="{
-                            'bg-accent/15 text-accent font-semibold':
+                            'bg-base-content/10 text-base-content font-semibold':
                                 $route.path === '/',
                         }"
                     >
@@ -64,7 +64,7 @@ function handleLogout() {
                         :to="item.url"
                         @click="emit('close')"
                         class="flex items-center min-h-[46px] px-4 py-3 rounded-xl text-base font-medium text-base-content hover:bg-base-content/10 hover:text-secondary active:scale-[0.98] transition-all duration-150"
-                        active-class="bg-accent/15 text-accent font-semibold"
+                        active-class="bg-base-content/10 text-base-content font-semibold"
                     >
                         {{ item.title }}
                     </router-link>

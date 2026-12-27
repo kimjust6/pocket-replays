@@ -121,7 +121,7 @@ onBeforeUnmount(() => {
                 to="/leaderboard"
                 class="hidden sm:inline-flex btn btn-ghost btn-xs sm:btn-sm no-underline font-medium hover:text-secondary"
                 :class="{
-                    'text-accent font-semibold bg-accent/10':
+                    'text-base-content font-semibold bg-base-content/10':
                         $route.path === '/leaderboard',
                 }"
                 :aria-current="$route.path === '/leaderboard' ? 'page' : null"

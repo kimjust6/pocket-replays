@@ -630,7 +630,7 @@ onMounted(() => {
                     class="tab tab-md font-medium"
                     :class="
                         activeTab === tab.id
-                            ? 'tab-active text-accent font-semibold'
+                            ? 'tab-active text-base-content font-semibold'
                             : 'text-base-content/75'
                     "
                     @click="activeTab = tab.id"

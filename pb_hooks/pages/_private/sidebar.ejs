@@ -29,7 +29,7 @@
                 <a
                     href="/"
                     data-close-drawer
-                    class="flex items-center min-h-[46px] px-4 py-3 rounded-xl text-base font-medium hover:bg-base-content/10 hover:text-secondary active:scale-[0.98] transition-all duration-150 <%= data.currentPath === '/' ? 'bg-accent/15 text-accent font-semibold' : 'text-base-content' %>"
+                    class="flex items-center min-h-[46px] px-4 py-3 rounded-xl text-base font-medium hover:bg-base-content/10 hover:text-secondary active:scale-[0.98] transition-all duration-150 <%= data.currentPath === '/' ? 'bg-base-content/10 text-base-content font-semibold' : 'text-base-content' %>"
                 >
                     Home
                 </a>
@@ -39,7 +39,7 @@
                 <a
                     href="<%= item.url %>"
                     data-close-drawer
-                    class="flex items-center min-h-[46px] px-4 py-3 rounded-xl text-base font-medium hover:bg-base-content/10 hover:text-secondary active:scale-[0.98] transition-all duration-150 <%= data.currentPath === item.url ? 'bg-accent/15 text-accent font-semibold' : 'text-base-content' %>"
+                    class="flex items-center min-h-[46px] px-4 py-3 rounded-xl text-base font-medium hover:bg-base-content/10 hover:text-secondary active:scale-[0.98] transition-all duration-150 <%= data.currentPath === item.url ? 'bg-base-content/10 text-base-content font-semibold' : 'text-base-content' %>"
                 >
                     <%= item.title %>
                 </a>

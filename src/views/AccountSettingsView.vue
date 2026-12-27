@@ -212,14 +212,15 @@ async function handleChangePassword() {
             <aside
                 class="w-full md:w-56 shrink-0 glass-panel rounded-xl p-2"
             >
-                <ul class="menu menu-vertical w-full gap-1 p-0 text-sm">
+                <ul class="flex flex-col w-full gap-1 p-0 text-sm">
                     <li>
                         <button
                             type="button"
+                            class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left font-medium transition-all duration-150"
                             :class="
                                 activeTab === 'account'
-                                    ? 'bg-accent/15 text-accent font-semibold'
-                                    : ''
+                                    ? 'bg-base-content/10 text-base-content font-semibold'
+                                    : 'text-base-content/75 hover:bg-base-content/5 hover:text-base-content'
                             "
                             @click="activeTab = 'account'"
                         >
@@ -229,10 +230,11 @@ async function handleChangePassword() {
                     <li>
                         <button
                             type="button"
+                            class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left font-medium transition-all duration-150"
                             :class="
                                 activeTab === 'bnet'
-                                    ? 'bg-accent/15 text-accent font-semibold'
-                                    : ''
+                                    ? 'bg-base-content/10 text-base-content font-semibold'
+                                    : 'text-base-content/75 hover:bg-base-content/5 hover:text-base-content'
                             "
                             @click="activeTab = 'bnet'"
                         >

@@ -603,7 +603,7 @@ onMounted(() => {
                     Statistics
                 </div>
                 <ul
-                    class="menu menu-horizontal lg:menu-vertical w-full gap-1 p-0 overflow-x-auto flex-nowrap"
+                    class="flex flex-row lg:flex-col w-full gap-1 p-0 overflow-x-auto flex-nowrap"
                 >
                     <li
                         v-for="tab in STATS_TABS"
@@ -612,11 +612,11 @@ onMounted(() => {
                     >
                         <button
                             type="button"
-                            class="w-full text-left text-xs sm:text-sm font-medium rounded-lg transition-all duration-150"
+                            class="w-full px-3 py-2 text-left text-xs sm:text-sm font-medium rounded-lg transition-all duration-150 whitespace-nowrap"
                             :class="
                                 activeStatsTab === tab.id
-                                    ? 'bg-accent/15 text-accent font-semibold shadow-xs'
-                                    : 'text-base-content/80 hover:bg-base-content/5 hover:text-secondary'
+                                    ? 'bg-base-content/10 text-base-content font-semibold'
+                                    : 'text-base-content/75 hover:bg-base-content/5 hover:text-base-content'
                             "
                             @click="activeStatsTab = tab.id"
                         >
