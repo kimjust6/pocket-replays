@@ -1,5 +1,5 @@
 {
-  "remote": "https://sc2.pockethost.io",
+  "remote": "https://sc2.jkim.win",
   "files": {
     "package.json": "036c7ce59c50398831b60def00a6f6b78125c8264c8a4f09e573925f034eed8b",
     "pb_hooks/lib/pocketbase-types.ts": "a4cc007f1f5f30f82ed08b5c7a70fe7480a03080a5bde30cfd3d057af853c137",

@@ -3,5 +3,12 @@
   "sftpHost": "192.168.68.71",
   "sftpPort": 2222,
   "controlPanelUrl": "https://pocket.jkim.win",
-  "includeEnv": true
+  "includeEnv": true,
+  "slug": "sc2",
+  "dir": "sc2",
+  "host": "127.0.0.1",
+  "port": 2222,
+  "httpUrl": "http://127.0.0.1:8080",
+  "restart": true,
+  "clean": true
 }
