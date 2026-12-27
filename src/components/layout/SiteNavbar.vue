@@ -115,7 +115,7 @@ onBeforeUnmount(() => {
                 class="font-semibold hover:text-secondary transition-colors duration-200 no-underline text-base-content"
                 :aria-current="$route.path === '/' ? 'page' : null"
             >
-                Pocket SC2 Stats
+                SC2 Replay Vault
             </router-link>
             <router-link
                 to="/leaderboard"

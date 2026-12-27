@@ -1,6 +1,6 @@
 {
-    "name": "Pocket SC2 Stats",
-    "short_name": "SC2 Stats",
+    "name": "SC2 Replay Vault",
+    "short_name": "SC2 Vault",
     "description": "StarCraft II replay parsing and match analytics.",
     "start_url": "/",
     "display": "standalone",

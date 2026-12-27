@@ -1,6 +1,6 @@
 # AGENTS.md - Project Best Practices & Guidelines
 
-Guidelines and coding standards for AI agents working in this **Pocket SC2 Stats** (`pocket-sc2-stats`) codebase (PocketBase + PocketPages + Vue 3 + Vite).
+Guidelines and coding standards for AI agents working in this **SC2 Replay Vault** (`sc2-replay-vault`) codebase (PocketBase + PocketPages + Vue 3 + Vite).
 
 ## Architecture & Code Structure
 

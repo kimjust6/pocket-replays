@@ -50,7 +50,7 @@ const FEATURES = [
             <p
                 class="text-sm sm:text-base text-base-content/75 max-w-2xl leading-relaxed"
             >
-                Pocket SC2 Stats parses StarCraft II replays directly in your
+                SC2 Replay Vault parses StarCraft II replays directly in your
                 browser—giving you Spending Quotient, economy and army
                 timelines, build orders, hero unit breakdowns, and long-term
                 ladder trends.

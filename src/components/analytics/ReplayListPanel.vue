@@ -7,6 +7,7 @@ import {
     getLeagueMatchupLabel,
 } from '../../services/statsPerformance'
 import { usePaginatedList } from '../../composables/usePaginatedList'
+import { downloadAllReplays } from '../../services/replayStorageService'
 
 const props = defineProps({
     replays: { type: Array, default: () => [] },
@@ -298,9 +299,46 @@ function exportCsv() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `pocket-sc2-replays-${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = `sc2-replay-vault-replays-${new Date().toISOString().slice(0, 10)}.csv`
     a.click()
     URL.revokeObjectURL(url)
+}
+
+const downloadingAll = ref(false)
+const downloadProgress = ref({ completed: 0, total: 0 })
+const downloadError = ref('')
+
+const downloadableReplays = computed(() => {
+    const source =
+        Array.isArray(props.replays) && props.replays.length > 0
+            ? props.replays
+            : entries.value.map((e) => e.replay)
+    return source.filter((r) => r && (r.downloadUrl || (!r.dbId && r.filename)))
+})
+
+async function handleDownloadAll() {
+    if (downloadingAll.value || downloadableReplays.value.length === 0) return
+    downloadingAll.value = true
+    downloadError.value = ''
+    downloadProgress.value = {
+        completed: 0,
+        total: downloadableReplays.value.length,
+    }
+    try {
+        const res = await downloadAllReplays(downloadableReplays.value, {
+            onProgress: (p) => {
+                downloadProgress.value = p
+            },
+        })
+        if (res.failed > 0) {
+            downloadError.value = `Downloaded ${res.downloaded} replays (${res.failed} failed).`
+        }
+    } catch (err) {
+        downloadError.value =
+            err?.message || 'Failed to download replay archive.'
+    } finally {
+        downloadingAll.value = false
+    }
 }
 
 const PAGE_SIZE = 25
@@ -382,7 +420,27 @@ onBeforeUnmount(() => {
                     {{ filterSummary }}
                 </p>
             </div>
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                <button
+                    type="button"
+                    class="btn btn-xs btn-outline btn-info"
+                    :disabled="
+                        downloadingAll || downloadableReplays.length === 0
+                    "
+                    title="Download all stored .SC2Replay files as a .zip"
+                    @click="handleDownloadAll"
+                >
+                    <span
+                        v-if="downloadingAll"
+                        class="loading loading-spinner loading-xs"
+                    ></span>
+                    <span v-if="downloadingAll">
+                        Downloading {{ downloadProgress.completed }}/{{
+                            downloadProgress.total
+                        }}…
+                    </span>
+                    <span v-else>Download All (.zip)</span>
+                </button>
                 <button
                     type="button"
                     class="btn btn-xs btn-outline"
@@ -401,6 +459,14 @@ onBeforeUnmount(() => {
                 </div>
             </div>
         </section>
+
+        <div
+            v-if="downloadError"
+            role="alert"
+            class="alert alert-warning py-2 text-xs"
+        >
+            <span>{{ downloadError }}</span>
+        </div>
 
         <section
             class="glass-surface rounded-lg border border-base-content/15 p-4 space-y-3"

@@ -5,7 +5,10 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useReplayStore } from '../stores/replays'
 import { analyzeUserAccounts } from '../services/accountAliasService'
-import { fetchUserReplays } from '../services/replayStorageService'
+import {
+    downloadAllReplays,
+    fetchUserReplays,
+} from '../services/replayStorageService'
 import { useQueryParamTab } from '../composables/useQueryParamTab'
 
 const router = useRouter()
@@ -37,6 +40,46 @@ const newPasswordConfirm = ref('')
 const passwordError = ref('')
 const passwordSuccess = ref('')
 const passwordSaving = ref(false)
+const downloadingAll = ref(false)
+const downloadProgress = ref({ completed: 0, total: 0 })
+const downloadMessage = ref('')
+const downloadError = ref('')
+
+async function handleDownloadAllReplays() {
+    if (downloadingAll.value) return
+    downloadingAll.value = true
+    downloadMessage.value = ''
+    downloadError.value = ''
+    try {
+        let list = replays.value
+        if (authStore.isAuthenticated && list.length === 0) {
+            list = await fetchUserReplays()
+            replayStore.setReplays(list)
+        }
+        const downloadable = (list || []).filter(
+            (r) => r && (r.downloadUrl || (!r.dbId && r.filename))
+        )
+        if (downloadable.length === 0) {
+            downloadError.value = 'No downloadable replay files found.'
+            return
+        }
+        downloadProgress.value = { completed: 0, total: downloadable.length }
+        const res = await downloadAllReplays(downloadable, {
+            onProgress: (p) => {
+                downloadProgress.value = p
+            },
+        })
+        downloadMessage.value =
+            res.failed > 0
+                ? `Downloaded ${res.downloaded} replays (${res.failed} failed).`
+                : `Downloaded ${res.downloaded} replay${res.downloaded === 1 ? '' : 's'} as a .zip archive.`
+    } catch (err) {
+        downloadError.value =
+            err?.message || 'Unable to download replay archive.'
+    } finally {
+        downloadingAll.value = false
+    }
+}
 
 onMounted(async () => {
     if (authStore.isAuthenticated && replays.value.length === 0) {
@@ -391,6 +434,52 @@ async function handleChangePassword() {
                                 </button>
                             </div>
                         </form>
+                    </div>
+
+                    <div class="divider my-0"></div>
+
+                    <!-- Replay Library Export -->
+                    <div class="space-y-3">
+                        <div>
+                            <h3 class="text-sm font-semibold text-base-content">
+                                Export Replay Library
+                            </h3>
+                            <p class="text-xs text-base-content/60 mt-0.5">
+                                Download all stored .SC2Replay files in your
+                                library as a single .zip archive.
+                            </p>
+                        </div>
+                        <div
+                            v-if="downloadError"
+                            role="alert"
+                            class="alert alert-error py-2 text-xs"
+                        >
+                            <span>{{ downloadError }}</span>
+                        </div>
+                        <div
+                            v-if="downloadMessage"
+                            role="status"
+                            class="alert alert-success py-2 text-xs"
+                        >
+                            <span>{{ downloadMessage }}</span>
+                        </div>
+                        <button
+                            type="button"
+                            class="btn btn-outline btn-info btn-sm"
+                            :disabled="downloadingAll"
+                            @click="handleDownloadAllReplays"
+                        >
+                            <span
+                                v-if="downloadingAll"
+                                class="loading loading-spinner loading-xs"
+                            ></span>
+                            <span v-if="downloadingAll">
+                                Downloading {{ downloadProgress.completed }}/{{
+                                    downloadProgress.total
+                                }}…
+                            </span>
+                            <span v-else>Download All Replays (.zip)</span>
+                        </button>
                     </div>
                 </template>
 

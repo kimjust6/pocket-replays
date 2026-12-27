@@ -230,17 +230,17 @@ describe('seo helpers', () => {
 
     it('builds JSON-LD graph with WebSite, Person, BreadcrumbList, and WebApplication on root', () => {
         const graph = buildJsonLdGraph({
-            baseUrl: 'https://myblog.jkim.win',
+            baseUrl: 'https://sc2.jkim.win',
             currentPath: '/',
-            siteName: 'Pocket SC2 Stats',
+            siteName: 'SC2 Replay Vault',
             siteDescription: 'StarCraft II replay parsing and match analytics.',
             authorName: 'Justin Kim',
             authorUrl: 'https://www.jkim.win',
             socials: [{ url: 'https://github.com/kimjust6' }],
             metadata: [
                 { name: 'og:type', content: 'website' },
-                { name: 'og:title', content: 'Pocket SC2 Stats' },
-                { name: 'og:url', content: 'https://myblog.jkim.win/' },
+                { name: 'og:title', content: 'SC2 Replay Vault' },
+                { name: 'og:url', content: 'https://sc2.jkim.win/' },
             ],
         })
         assert.equal(graph['@context'], 'https://schema.org')
@@ -253,9 +253,9 @@ describe('seo helpers', () => {
         ])
 
         const faqGraph = buildJsonLdGraph({
-            baseUrl: 'https://myblog.jkim.win',
+            baseUrl: 'https://sc2.jkim.win',
             currentPath: '/faq',
-            siteName: 'Pocket SC2 Stats',
+            siteName: 'SC2 Replay Vault',
             metadata: [{ name: 'og:title', content: 'FAQ' }],
         })
         assert.deepEqual(

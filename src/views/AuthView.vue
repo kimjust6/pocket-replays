@@ -432,7 +432,7 @@ async function handleSubmit() {
                 </template>
                 <template v-else>
                     <p>
-                        New to Pocket SC2 Stats?
+                        New to SC2 Replay Vault?
                         <router-link to="/register" class="link link-info ml-1"
                             >Create an account</router-link
                         >

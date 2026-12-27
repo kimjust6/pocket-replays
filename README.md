@@ -1,4 +1,4 @@
-# Pocket SC2 Stats
+# SC2 Replay Vault
 
 A browser-based **StarCraft II** replay parser and match analytics platform built with **PocketBase**, **PocketPages**, **Vue 3**, **Pinia**, **Tailwind CSS**, and **DaisyUI**.
 

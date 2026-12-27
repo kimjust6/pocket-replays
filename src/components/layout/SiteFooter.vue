@@ -156,7 +156,7 @@ async function handleSubmit() {
                 </ul>
             </nav>
             <p class="opacity-60">
-                &copy; {{ currentYear }} Pocket SC2 Stats. All rights reserved.
+                &copy; {{ currentYear }} SC2 Replay Vault. All rights reserved.
             </p>
         </div>
     </footer>

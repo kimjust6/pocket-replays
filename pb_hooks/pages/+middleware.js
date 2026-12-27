@@ -121,7 +121,7 @@ module.exports = function (api) {
             {
                 name: 'keywords',
                 content:
-                    'StarCraft 2, SC2, replay analyzer, APM, spending quotient, match analytics, Pocket SC2 Stats',
+                    'StarCraft 2, SC2, replay analyzer, APM, spending quotient, match analytics, SC2 Replay Vault',
             },
 
             // Twitter Card metadata

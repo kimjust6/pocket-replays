@@ -25,9 +25,9 @@ const POCKET_ADMIN_TURNSTILE_SITE_KEY = 'TURNSTILE_SITE_KEY'
 const POCKET_ADMIN_TURNSTILE_SECRET_KEY = 'SECRET_TURNSTILE_SECRET_KEY'
 
 const GA_MEASUREMENT_ID = 'G-6P8M4DJNQL'
-const SITE_NAME = 'Pocket SC2 Stats'
+const SITE_NAME = 'SC2 Replay Vault'
 const SITE_DESCRIPTION = 'StarCraft II replay parsing and match analytics.'
-const DEFAULT_BASE_URL = 'https://myblog.jkim.win'
+const DEFAULT_BASE_URL = 'https://sc2.jkim.win'
 const AUTHOR_NAME = 'Justin Kim'
 const AUTHOR_URL = 'https://www.jkim.win'
 const TWITTER_HANDLE = '@MatchaLatteTea'
@@ -111,7 +111,7 @@ const STATIC_PAGES = {
         sections: [
             {
                 title: 'What is this site?',
-                body: 'Pocket SC2 Stats is a browser-based StarCraft II replay analyzer for inspecting player APM, matchups, game events, and chat logs.',
+                body: 'SC2 Replay Vault is a browser-based StarCraft II replay analyzer for inspecting player APM, matchups, game events, and chat logs.',
             },
             {
                 title: 'Are my replay files uploaded to a server?',

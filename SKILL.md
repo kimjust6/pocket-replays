@@ -3,7 +3,7 @@
 > [!NOTE]
 > **How this file differs from `AGENTS.md` and `.agents/skills/*/SKILL.md`:**
 > - **[AGENTS.md](AGENTS.md)** contains **always-on** project rules, coding standards, privacy requirements, and verification commands.
-> - **This file (`SKILL.md`)** is an **on-demand project reference** for **Pocket SC2 Stats** (`pocket-sc2-stats`)—documenting architecture, modules, routes, schemas, and commands.
+> - **This file (`SKILL.md`)** is an **on-demand project reference** for **SC2 Replay Vault** (`sc2-replay-vault`)—documenting architecture, modules, routes, schemas, and commands.
 
 ---
 

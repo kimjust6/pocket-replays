@@ -127,7 +127,7 @@ describe('SC2 Analytics UI, reportEngine & layout components', () => {
             },
         })
 
-        expect(wrapper.text()).toContain('Pocket SC2 Stats')
+        expect(wrapper.text()).toContain('SC2 Replay Vault')
         await wrapper.find('button[aria-label="Toggle theme"]').trigger('click')
         expect(wrapper.emitted('toggle-theme')).toBeTruthy()
 
@@ -153,7 +153,7 @@ describe('SC2 Analytics UI, reportEngine & layout components', () => {
             },
         })
 
-        expect(wrapper.text()).toContain('Pocket SC2 Stats')
+        expect(wrapper.text()).toContain('SC2 Replay Vault')
         expect(wrapper.text()).toContain('FAQ')
         expect(wrapper.text()).toContain('Privacy')
         expect(wrapper.text()).toContain('GitHub')

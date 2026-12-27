@@ -1,5 +1,5 @@
 {
-    "name": "pocket-sc2-stats",
+    "name": "sc2-replay-vault",
     "private": true,
     "version": "0.0.2",
     "scripts": {
@@ -17,7 +17,7 @@
         "format:check": "prettier --check .",
         "test": "node --test tests/*.test.js && vitest run"
     },
-    "description": "Pocket SC2 Stats - StarCraft II replay parsing and match analytics.",
+    "description": "SC2 Replay Vault - StarCraft II replay parsing and match analytics.",
     "author": {
         "name": "Justin Kim",
         "github": "kimjust6"

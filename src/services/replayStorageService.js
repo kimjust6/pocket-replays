@@ -1,6 +1,7 @@
 import { pb } from './pbClient'
 import { normalizeHexColor } from './sc2Formatters'
 import { hashReplayBytesJs } from '../wasm/sc2WasmKernel'
+import { buildZipBlob } from './zipBuilder'
 import {
     sanitizeReplayFilename,
     validateParsedReplay,
@@ -423,4 +424,116 @@ export async function updateReplayParsedData(
 export async function deleteReplayFromDb(dbId, { pbClient = pb } = {}) {
     if (!dbId) return
     await pbClient.collection('replays').delete(dbId)
+}
+
+function appendFileToken(url, fileToken) {
+    if (!url || !fileToken) return url
+    if (!/\/api\/(files|replays)\//i.test(url)) return url
+    const cleaned = url.replace(/([?&])token=[^&]*(&?)/, (_, p1, p2) =>
+        p2 ? p1 : ''
+    )
+    return `${cleaned}${cleaned.includes('?') ? '&' : '?'}token=${encodeURIComponent(fileToken)}`
+}
+
+/**
+ * Fetch all downloadable .SC2Replay files for a replay list, bundle them into a .zip,
+ * and trigger a browser download.
+ */
+export async function downloadAllReplays(
+    replays = [],
+    {
+        pbClient = pb,
+        fetchFn = typeof fetch === 'function' ? fetch : null,
+        concurrency = 4,
+        onProgress = null,
+        triggerDownload = true,
+    } = {}
+) {
+    const candidates = (Array.isArray(replays) ? replays : [])
+        .map((r) => {
+            if (!r) return null
+            const url =
+                r.downloadUrl ||
+                (!r.dbId && r.filename
+                    ? `/replays/${encodeURIComponent(r.filename)}`
+                    : '')
+            if (!url) return null
+            const filename =
+                r.filename ||
+                `${r.mapName || 'replay'}-${r.id || 'match'}.SC2Replay`
+            return { url, filename }
+        })
+        .filter(Boolean)
+
+    if (candidates.length === 0) {
+        return { total: 0, downloaded: 0, failed: 0, blob: null }
+    }
+    if (typeof fetchFn !== 'function') {
+        throw new Error('Fetch is unavailable in this environment.')
+    }
+
+    const fileToken = pbClient?.authStore?.isValid
+        ? await getProtectedFileToken({ pbClient })
+        : ''
+
+    const total = candidates.length
+    let completed = 0
+    let failed = 0
+    let nextIndex = 0
+    const zipEntries = []
+
+    const workerCount = Math.max(1, Math.min(concurrency, total))
+    await Promise.all(
+        Array.from({ length: workerCount }, async () => {
+            while (nextIndex < total) {
+                const item = candidates[nextIndex++]
+                const targetUrl = appendFileToken(item.url, fileToken)
+                try {
+                    const res = await fetchFn(targetUrl)
+                    if (!res || !res.ok) {
+                        failed += 1
+                    } else {
+                        const buf = await res.arrayBuffer()
+                        zipEntries.push({
+                            name: item.filename,
+                            data: new Uint8Array(buf),
+                        })
+                    }
+                } catch (_) {
+                    failed += 1
+                } finally {
+                    completed += 1
+                    if (typeof onProgress === 'function') {
+                        onProgress({ completed, total, failed })
+                    }
+                }
+            }
+        })
+    )
+
+    if (zipEntries.length === 0) {
+        throw new Error('Failed to download replay files.')
+    }
+
+    const blob = buildZipBlob(zipEntries)
+    if (
+        triggerDownload &&
+        typeof document !== 'undefined' &&
+        typeof URL !== 'undefined' &&
+        typeof URL.createObjectURL === 'function'
+    ) {
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `sc2-replay-vault-replays-${new Date().toISOString().slice(0, 10)}.zip`
+        a.click()
+        URL.revokeObjectURL(url)
+    }
+
+    return {
+        total,
+        downloaded: zipEntries.length,
+        failed,
+        blob,
+    }
 }
