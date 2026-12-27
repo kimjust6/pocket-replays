@@ -1,14 +1,10 @@
 {
-  "instance": "sc2",
-  "sftpHost": "192.168.68.71",
-  "sftpPort": 2222,
-  "controlPanelUrl": "https://pocket.jkim.win",
-  "includeEnv": true,
   "slug": "sc2",
-  "dir": "sc2",
-  "host": "127.0.0.1",
+  "dir": ".",
+  "host": "192.168.68.71",
   "port": 2222,
-  "httpUrl": "http://127.0.0.1:8080",
+  "httpUrl": "https://pocket.jkim.win",
+  "includeEnv": true,
   "restart": true,
   "clean": true
 }
