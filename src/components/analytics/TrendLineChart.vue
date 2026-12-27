@@ -386,7 +386,7 @@ function onSvgMouseMove(event) {
             <button
                 v-if="expandable"
                 type="button"
-                class="btn btn-ghost btn-xs absolute right-1 top-0 z-10 opacity-60 group-hover:opacity-100 focus:opacity-100 text-base-content/70 hover:text-info"
+                class="btn btn-ghost btn-xs absolute right-1 top-0 z-10 opacity-60 group-hover:opacity-100 focus:opacity-100 text-base-content/70 hover:text-primary dark:hover:text-secondary"
                 aria-label="Expand chart"
                 title="Expand chart"
                 @click.stop="openEnlarged"
@@ -596,14 +596,14 @@ function onSvgMouseMove(event) {
         <Teleport to="body">
             <div
                 v-if="enlarged"
-                class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+                class="fixed inset-0 z-50 flex items-center justify-center bg-base-300/70 dark:bg-black/70 backdrop-blur-sm p-4"
                 role="dialog"
                 aria-modal="true"
                 :aria-label="`${title || seriesLabel} enlarged chart`"
                 @click.self="closeEnlarged"
             >
                 <div
-                    class="glass-surface w-full max-w-6xl rounded-xl border border-base-content/20 bg-base-200/95 p-5 shadow-2xl space-y-3"
+                    class="glass-panel w-full max-w-6xl rounded-xl p-5 shadow-2xl space-y-3"
                 >
                     <div
                         class="flex flex-wrap items-center justify-between gap-2 border-b border-base-content/10 pb-2"

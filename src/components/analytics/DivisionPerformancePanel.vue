@@ -62,7 +62,7 @@ function leagueBadgeClass(league) {
                         class="btn btn-xs join-item"
                         :class="
                             perspective === 'player'
-                                ? 'btn-info'
+                                ? 'btn-primary'
                                 : 'btn-ghost border border-base-content/15'
                         "
                         @click="perspective = 'player'"
@@ -74,7 +74,7 @@ function leagueBadgeClass(league) {
                         class="btn btn-xs join-item"
                         :class="
                             perspective === 'opponent'
-                                ? 'btn-info'
+                                ? 'btn-primary'
                                 : 'btn-ghost border border-base-content/15'
                         "
                         @click="perspective = 'opponent'"

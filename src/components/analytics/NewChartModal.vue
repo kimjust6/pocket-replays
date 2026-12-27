@@ -252,7 +252,7 @@ function submit() {
                 </button>
                 <button
                     type="button"
-                    class="btn btn-info btn-sm"
+                    class="btn btn-primary btn-sm"
                     @click="submit"
                 >
                     {{ editingWidget ? 'Save Changes' : 'Add Chart' }}

@@ -80,7 +80,7 @@ function getBarHeight(val, maxVal) {
                     >
                         <span class="inline-flex items-center gap-1.5">
                             <span
-                                class="w-2.5 h-2.5 rounded-full bg-info inline-block"
+                                class="w-2.5 h-2.5 rounded-full bg-primary inline-block"
                             ></span>
                             Wins
                         </span>

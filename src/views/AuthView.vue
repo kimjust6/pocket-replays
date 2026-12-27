@@ -204,9 +204,9 @@ async function handleSubmit() {
 <template>
     <div class="mx-auto max-w-md px-4 py-12">
         <section
-            class="glass-surface rounded-xl border border-base-content/15 p-6 shadow-lg"
+            class="glass-card rounded-xl p-6 shadow-xl"
         >
-            <div class="tabs tabs-boxed mb-6 bg-base-200/60">
+            <div class="tabs tabs-boxed mb-6 bg-base-200/70">
                 <router-link
                     to="/login"
                     class="tab flex-1 no-underline"
@@ -311,7 +311,7 @@ async function handleSubmit() {
                         <button
                             v-if="!isRegister && !isResetConfirm"
                             type="button"
-                            class="label-text-alt link link-info text-xs"
+                            class="label-text-alt link link-primary hover:text-secondary text-xs"
                             @click="setResetStep('request')"
                         >
                             Forgot password?
@@ -364,7 +364,7 @@ async function handleSubmit() {
 
                 <button
                     type="submit"
-                    class="btn btn-info btn-sm w-full mt-2"
+                    class="btn btn-primary btn-sm w-full mt-2"
                     :disabled="authStore.loading"
                 >
                     <span
@@ -386,7 +386,7 @@ async function handleSubmit() {
                         Remember your password?
                         <button
                             type="button"
-                            class="link link-info ml-1"
+                            class="link link-primary hover:text-secondary ml-1"
                             @click="setResetStep('none')"
                         >
                             Back to Log In
@@ -396,7 +396,7 @@ async function handleSubmit() {
                         Already have a reset token?
                         <button
                             type="button"
-                            class="link link-info ml-1"
+                            class="link link-primary hover:text-secondary ml-1"
                             @click="setResetStep('confirm')"
                         >
                             Enter reset token
@@ -407,7 +407,7 @@ async function handleSubmit() {
                     <p>
                         <button
                             type="button"
-                            class="link link-info"
+                            class="link link-primary hover:text-secondary"
                             @click="setResetStep('none')"
                         >
                             Back to Log In
@@ -415,7 +415,7 @@ async function handleSubmit() {
                         &bull;
                         <button
                             type="button"
-                            class="link link-info"
+                            class="link link-primary hover:text-secondary"
                             @click="setResetStep('request')"
                         >
                             Request new reset link
@@ -425,7 +425,9 @@ async function handleSubmit() {
                 <template v-else-if="isRegister">
                     <p>
                         Already have an account?
-                        <router-link to="/login" class="link link-info ml-1"
+                        <router-link
+                            to="/login"
+                            class="link link-primary hover:text-secondary ml-1"
                             >Log in</router-link
                         >
                     </p>
@@ -433,7 +435,9 @@ async function handleSubmit() {
                 <template v-else>
                     <p>
                         New to SC2 Replay Vault?
-                        <router-link to="/register" class="link link-info ml-1"
+                        <router-link
+                            to="/register"
+                            class="link link-primary hover:text-secondary ml-1"
                             >Create an account</router-link
                         >
                     </p>

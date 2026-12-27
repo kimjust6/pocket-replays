@@ -36,8 +36,8 @@ const GAME_TYPE_META = [
     {
         key: '1v1',
         label: '1v1',
-        colorClass: 'bg-info',
-        badgeClass: 'badge-info',
+        colorClass: 'bg-primary',
+        badgeClass: 'badge-primary',
     },
     {
         key: '2v2',
@@ -79,7 +79,7 @@ const CATEGORY_META = [
 ]
 
 const EXPANSION_META = [
-    { key: 'LotV', label: 'LotV', colorClass: 'bg-info' },
+    { key: 'LotV', label: 'LotV', colorClass: 'bg-primary' },
     { key: 'HotS', label: 'HotS', colorClass: 'bg-secondary' },
     { key: 'WoL', label: 'WoL', colorClass: 'bg-warning' },
     { key: 'other', label: 'Other', colorClass: 'bg-base-content/35' },
@@ -135,7 +135,7 @@ function buildSegments(counts = {}, total = 0, metaList = []) {
 
 function rankBadgeClass(rank) {
     if (rank === 1) return 'badge-warning font-bold'
-    if (rank === 2) return 'badge-info font-bold'
+    if (rank === 2) return 'badge-primary font-bold'
     if (rank === 3) return 'badge-accent font-bold'
     return 'badge-ghost'
 }
@@ -251,7 +251,7 @@ onMounted(() => {
 <template>
     <section class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
         <div
-            class="glass-surface rounded-2xl border border-base-content/15 p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
+            class="glass-panel rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
         >
             <div>
                 <h1 class="text-2xl sm:text-3xl font-bold text-base-content">
@@ -302,7 +302,7 @@ onMounted(() => {
             v-if="currentUser"
             type="button"
             data-testid="my-leaderboard-card"
-            class="w-full text-left glass-surface rounded-2xl border border-info/40 bg-info/10 hover:bg-info/15 transition-colors p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 cursor-pointer"
+            class="w-full text-left glass-card rounded-2xl border-primary/40 bg-primary/10 hover:bg-primary/15 transition-colors p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 cursor-pointer"
             @click="jumpToMyRank"
         >
             <div class="flex items-center gap-3">
@@ -321,7 +321,7 @@ onMounted(() => {
                         <span class="font-bold text-base text-base-content">
                             {{ currentUser.displayName }}
                         </span>
-                        <span class="badge badge-info badge-xs">You</span>
+                        <span class="badge badge-primary badge-xs">You</span>
                     </div>
                     <div class="text-xs text-base-content/70 mt-0.5">
                         <template v-if="currentUser.totalReplays > 0">
@@ -356,14 +356,14 @@ onMounted(() => {
                 </span>
                 <span
                     v-if="currentUser.totalReplays > 0"
-                    class="text-xs font-semibold text-info ml-1"
+                    class="text-xs font-semibold text-primary dark:text-secondary ml-1"
                 >
                     Jump to your rank ↓
                 </span>
                 <router-link
                     v-else
                     to="/"
-                    class="btn btn-xs btn-info no-underline"
+                    class="btn btn-xs btn-primary no-underline"
                     @click.stop
                 >
                     Upload Replays
@@ -565,11 +565,11 @@ onMounted(() => {
         </div>
 
         <div
-            class="glass-surface rounded-2xl border border-base-content/15 overflow-hidden"
+            class="glass-panel rounded-2xl overflow-hidden"
         >
             <div v-if="loading && entries.length === 0" class="p-8 text-center">
                 <span
-                    class="loading loading-spinner loading-md text-info"
+                    class="loading loading-spinner loading-md text-primary dark:text-secondary"
                 ></span>
                 <p class="text-sm text-base-content/60 mt-2">
                     Loading upload leaderboard...
@@ -589,7 +589,7 @@ onMounted(() => {
                 </p>
                 <router-link
                     to="/"
-                    class="btn btn-sm btn-info mt-2 no-underline"
+                    class="btn btn-sm btn-primary mt-2 no-underline"
                 >
                     Go to Dashboard
                 </router-link>
@@ -619,8 +619,8 @@ onMounted(() => {
                             "
                             :key="entry.userId || entry.rank"
                             :class="{
-                                'bg-info/10': entry.isCurrentUser,
-                                'ring-2 ring-info transition-all':
+                                'bg-primary/10': entry.isCurrentUser,
+                                'ring-2 ring-primary transition-all':
                                     highlightedMe && entry.isCurrentUser,
                             }"
                         >
@@ -637,7 +637,7 @@ onMounted(() => {
                                     <router-link
                                         v-if="entry.userId"
                                         :to="`/profile/${entry.userId}`"
-                                        class="font-semibold text-base-content hover:text-info hover:underline no-underline"
+                                        class="font-semibold text-base-content hover:text-primary dark:hover:text-secondary hover:underline no-underline"
                                     >
                                         {{ entry.displayName }}
                                     </router-link>
@@ -752,9 +752,9 @@ onMounted(() => {
                         <tr
                             v-if="pinnedCurrentUser"
                             id="leaderboard-row-me"
-                            class="bg-info/10"
+                            class="bg-primary/10"
                             :class="{
-                                'ring-2 ring-info transition-all':
+                                'ring-2 ring-primary transition-all':
                                     highlightedMe,
                             }"
                         >

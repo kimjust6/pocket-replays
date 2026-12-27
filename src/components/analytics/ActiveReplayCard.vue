@@ -111,7 +111,7 @@ const emit = defineEmits(['update:selectedReplayId', 'inspect'])
                                         name: 'replay-detail',
                                         params: { id: activeReplay.id },
                                     }"
-                                    class="btn btn-ghost btn-xs text-info no-underline hover:bg-info/15"
+                                    class="btn btn-ghost btn-xs text-primary dark:text-secondary no-underline hover:bg-primary/10"
                                 >
                                     Replay Stats &rarr;
                                 </router-link>

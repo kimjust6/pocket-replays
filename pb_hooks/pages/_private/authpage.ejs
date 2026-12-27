@@ -16,7 +16,7 @@
 </script>
 <div class="mx-auto max-w-md px-4 py-12">
     <section
-        class="glass-surface rounded-xl border border-base-content/15 p-6 shadow-lg"
+        class="glass-card rounded-xl p-6 shadow-xl"
     >
         <div class="tabs tabs-boxed mb-6 bg-base-200/60">
             <a
@@ -63,7 +63,7 @@
                     <% if (!isRegister) { %>
                     <a
                         href="/login?reset=1"
-                        class="label-text-alt link link-info text-xs"
+                        class="label-text-alt link link-primary hover:text-secondary text-xs"
                         >Forgot password?</a
                     >
                     <% } %>
@@ -98,7 +98,7 @@
             </div>
             <% } %>
 
-            <button type="submit" class="btn btn-info btn-sm w-full mt-2">
+            <button type="submit" class="btn btn-primary btn-sm w-full mt-2">
                 <span><%= isRegister ? 'Create Account' : 'Log In' %></span>
             </button>
         </form>
@@ -106,10 +106,10 @@
         <p class="mt-5 text-center text-xs text-base-content/70">
             <% if (isRegister) { %>
             Already have an account?
-            <a href="/login" class="link link-info ml-1">Log in</a>
+            <a href="/login" class="link link-primary hover:text-secondary ml-1">Log in</a>
             <% } else { %>
             New to SC2 Replay Vault?
-            <a href="/register" class="link link-info ml-1"
+            <a href="/register" class="link link-primary hover:text-secondary ml-1"
                 >Create an account</a
             >
             <% } %>

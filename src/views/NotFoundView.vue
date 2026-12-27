@@ -24,10 +24,10 @@ onMounted(() => {
         class="flex min-h-[calc(100vh-12rem)] flex-col items-center justify-center px-6 py-16 text-center"
     >
         <div
-            class="glass-surface rounded-2xl border border-base-content/15 px-8 py-10 max-w-md w-full shadow-xl space-y-4"
+            class="glass-card rounded-2xl px-8 py-10 max-w-md w-full shadow-xl space-y-4"
         >
             <div
-                class="text-xs font-semibold uppercase tracking-widest text-info"
+                class="text-xs font-semibold uppercase tracking-widest text-accent"
             >
                 Error 404
             </div>
@@ -39,7 +39,7 @@ onMounted(() => {
             </p>
             <router-link
                 to="/"
-                class="btn btn-info btn-sm sm:btn-md no-underline"
+                class="btn btn-primary btn-sm sm:btn-md no-underline"
                 >Go Back to Home</router-link
             >
         </div>

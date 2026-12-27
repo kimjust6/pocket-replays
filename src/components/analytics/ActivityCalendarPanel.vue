@@ -241,7 +241,7 @@ const weekdayWinRateSeries = computed(() => [
                             class="btn btn-xs join-item"
                             :class="
                                 viewMode === 'month'
-                                    ? 'btn-info'
+                                    ? 'btn-primary'
                                     : 'btn-ghost border border-base-content/15'
                             "
                             @click="viewMode = 'month'"
@@ -253,7 +253,7 @@ const weekdayWinRateSeries = computed(() => [
                             class="btn btn-xs join-item"
                             :class="
                                 viewMode === 'year'
-                                    ? 'btn-info'
+                                    ? 'btn-primary'
                                     : 'btn-ghost border border-base-content/15'
                             "
                             @click="viewMode = 'year'"
@@ -356,7 +356,7 @@ const weekdayWinRateSeries = computed(() => [
                     v-for="m in yearMonths"
                     :key="m.ym"
                     type="button"
-                    class="rounded-lg border border-base-content/15 bg-base-200/35 p-3 text-left space-y-2 hover:border-info/50 hover:bg-base-200/60 transition-colors cursor-pointer"
+                    class="rounded-lg border border-secondary/20 bg-base-200/40 p-3 text-left space-y-2 hover:border-secondary/60 hover:bg-base-300/60 transition-colors cursor-pointer"
                     @click="openMonth(m.ym)"
                 >
                     <div class="flex items-baseline justify-between gap-2">

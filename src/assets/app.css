@@ -4,7 +4,7 @@
 
 @layer components {
     .glass-surface {
-        @apply dark:bg-base-300/75 bg-base-200/80 backdrop-blur-xl shadow-sm;
+        @apply bg-base-300/60 dark:bg-base-300/70 backdrop-blur-xl shadow-sm;
     }
 
     .tabular-nums {
@@ -13,6 +13,10 @@
 
     .glass-card {
         @apply dark:bg-base-300/85 bg-base-300/90 hover:bg-base-300 dark:hover:bg-base-300 transition-[background-color,border-color,box-shadow] duration-300 border border-secondary/20 hover:border-secondary/50;
+    }
+
+    .glass-panel {
+        @apply dark:bg-base-300/80 bg-base-300/75 backdrop-blur-xl border border-secondary/20 shadow-sm;
     }
 
     .blog-grid-card {
@@ -30,9 +34,16 @@
 }
 
 html {
+    font-size: 106.25%;
     scroll-padding-top: 4rem;
     scroll-behavior: smooth;
     scrollbar-gutter: stable;
+}
+
+@media (min-width: 768px) {
+    html {
+        font-size: 112.5%;
+    }
 }
 
 /* Modern Sleek Scrollbar — pure bar without arrows */

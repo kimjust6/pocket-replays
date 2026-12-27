@@ -423,7 +423,7 @@ onBeforeUnmount(() => {
             <div class="flex flex-wrap items-center gap-2 sm:gap-3">
                 <button
                     type="button"
-                    class="btn btn-xs btn-outline btn-info"
+                    class="btn btn-xs btn-outline btn-primary"
                     :disabled="
                         downloadingAll || downloadableReplays.length === 0
                     "
@@ -484,7 +484,7 @@ onBeforeUnmount(() => {
                         class="btn btn-xs"
                         :class="
                             showFilterBuilder || filterRules.length > 0
-                                ? 'btn-info'
+                                ? 'btn-primary'
                                 : 'btn-ghost border border-base-content/15'
                         "
                         @click="
@@ -554,7 +554,7 @@ onBeforeUnmount(() => {
                     </div>
                     <button
                         type="button"
-                        class="btn btn-xs btn-ghost text-info"
+                        class="btn btn-xs btn-ghost text-primary dark:text-secondary"
                         @click="addFilterRule"
                     >
                         + Add Rule
@@ -791,7 +791,7 @@ onBeforeUnmount(() => {
                 <button
                     v-if="hasMore"
                     type="button"
-                    class="btn btn-xs btn-ghost text-info"
+                    class="btn btn-xs btn-ghost text-primary dark:text-secondary"
                     @click="loadMore"
                 >
                     Load more

@@ -210,7 +210,7 @@ async function handleChangePassword() {
         <div class="flex flex-col md:flex-row gap-4 items-start">
             <!-- Left Settings Sidebar -->
             <aside
-                class="w-full md:w-56 shrink-0 glass-surface rounded-xl border border-base-content/15 p-2"
+                class="w-full md:w-56 shrink-0 glass-panel rounded-xl p-2"
             >
                 <ul class="menu menu-vertical w-full gap-1 p-0 text-sm">
                     <li>
@@ -218,7 +218,7 @@ async function handleChangePassword() {
                             type="button"
                             :class="
                                 activeTab === 'account'
-                                    ? 'bg-info/15 text-info font-semibold'
+                                    ? 'bg-accent/15 text-accent font-semibold'
                                     : ''
                             "
                             @click="activeTab = 'account'"
@@ -231,7 +231,7 @@ async function handleChangePassword() {
                             type="button"
                             :class="
                                 activeTab === 'bnet'
-                                    ? 'bg-info/15 text-info font-semibold'
+                                    ? 'bg-accent/15 text-accent font-semibold'
                                     : ''
                             "
                             @click="activeTab = 'bnet'"
@@ -250,7 +250,7 @@ async function handleChangePassword() {
 
             <!-- Main Settings Panel -->
             <div
-                class="flex-1 w-full glass-surface rounded-xl border border-base-content/15 p-6 space-y-6"
+                class="flex-1 w-full glass-panel rounded-xl p-6 space-y-6"
             >
                 <template v-if="activeTab === 'account'">
                     <div>
@@ -423,7 +423,7 @@ async function handleChangePassword() {
                             <div class="md:col-span-2">
                                 <button
                                     type="submit"
-                                    class="btn btn-info btn-sm"
+                                    class="btn btn-primary btn-sm"
                                     :disabled="passwordSaving"
                                 >
                                     <span
@@ -465,7 +465,7 @@ async function handleChangePassword() {
                         </div>
                         <button
                             type="button"
-                            class="btn btn-outline btn-info btn-sm"
+                            class="btn btn-outline btn-primary btn-sm"
                             :disabled="downloadingAll"
                             @click="handleDownloadAllReplays"
                         >
@@ -539,7 +539,7 @@ async function handleChangePassword() {
                                 <div class="flex items-center gap-2">
                                     <button
                                         type="button"
-                                        class="btn btn-xs btn-info"
+                                        class="btn btn-xs btn-primary"
                                         @click="
                                             handleConfirmAlias(
                                                 alias.id || alias.name
@@ -579,7 +579,7 @@ async function handleChangePassword() {
                         >
                             No accounts explicitly confirmed yet. Using inferred
                             primary account:
-                            <span class="font-semibold text-info">
+                            <span class="font-semibold text-primary dark:text-secondary">
                                 {{
                                     analysis.inferredPrimary?.name ||
                                     'None (upload replays first)'

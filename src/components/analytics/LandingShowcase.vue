@@ -34,18 +34,18 @@ const FEATURES = [
     <div class="mx-auto max-w-6xl px-4 py-8 space-y-8">
         <!-- Hero -->
         <section
-            class="glass-surface rounded-2xl border border-base-content/15 p-6 sm:p-10 shadow-lg space-y-5"
+            class="glass-card rounded-2xl p-6 sm:p-10 shadow-xl space-y-5"
         >
             <div
-                class="inline-flex items-center gap-2 rounded-full border border-info/30 bg-info/10 px-3 py-1 text-xs font-semibold text-info"
+                class="inline-flex items-center gap-2 rounded-full border border-accent/30 bg-accent/10 px-3 py-1 text-xs font-semibold text-accent"
             >
                 StarCraft II Replay Analytics
             </div>
             <h1
                 class="text-3xl sm:text-4xl font-bold tracking-tight text-base-content max-w-3xl leading-tight"
             >
-                Turn every <span class="text-info">.SC2Replay</span> into clear,
-                actionable match insights.
+                Turn every <span class="text-accent">.SC2Replay</span> into
+                clear, actionable match insights.
             </h1>
             <p
                 class="text-sm sm:text-base text-base-content/75 max-w-2xl leading-relaxed"
@@ -58,19 +58,19 @@ const FEATURES = [
             <div class="flex flex-wrap items-center gap-3 pt-1">
                 <router-link
                     to="/register"
-                    class="btn btn-info btn-sm sm:btn-md no-underline"
+                    class="btn btn-primary btn-sm sm:btn-md no-underline"
                 >
                     Create Free Account
                 </router-link>
                 <router-link
                     to="/login"
-                    class="btn btn-outline btn-sm sm:btn-md no-underline"
+                    class="btn btn-outline btn-sm sm:btn-md border-secondary/40 hover:border-secondary no-underline"
                 >
                     Log In
                 </router-link>
                 <button
                     type="button"
-                    class="btn btn-ghost btn-sm sm:btn-md border border-base-content/15"
+                    class="btn btn-ghost btn-sm sm:btn-md border border-secondary/25 hover:border-secondary/60"
                     @click="emit('explore-demo')"
                 >
                     Explore Demo Dashboard &rarr;
@@ -83,12 +83,12 @@ const FEATURES = [
             <article
                 v-for="feat in FEATURES"
                 :key="feat.title"
-                class="glass-surface rounded-xl border border-base-content/15 p-5 space-y-2"
+                class="glass-card rounded-xl p-5 space-y-2 blog-card-transition"
             >
-                <h2 class="text-sm font-bold text-base-content">
+                <h2 class="text-sm font-bold text-primary dark:text-secondary">
                     {{ feat.title }}
                 </h2>
-                <p class="text-xs text-base-content/70 leading-relaxed">
+                <p class="text-xs text-base-content/75 leading-relaxed">
                     {{ feat.description }}
                 </p>
             </article>
@@ -96,10 +96,10 @@ const FEATURES = [
 
         <!-- Recent / Featured Games -->
         <section
-            class="glass-surface rounded-xl border border-base-content/15 overflow-hidden"
+            class="glass-panel rounded-xl overflow-hidden"
         >
             <div
-                class="flex flex-wrap items-center justify-between gap-2 border-b border-base-content/10 px-4 py-3 bg-base-200/40"
+                class="flex flex-wrap items-center justify-between gap-2 border-b border-secondary/20 px-4 py-3 bg-base-300/60"
             >
                 <div>
                     <h2 class="text-sm font-bold text-base-content">
@@ -189,7 +189,7 @@ const FEATURES = [
                             <td class="text-right">
                                 <button
                                     type="button"
-                                    class="btn btn-ghost btn-xs text-info hover:bg-info/15"
+                                    class="btn btn-ghost btn-xs text-primary dark:text-secondary hover:bg-primary/10"
                                     @click="emit('inspect', r)"
                                 >
                                     Inspect &rarr;

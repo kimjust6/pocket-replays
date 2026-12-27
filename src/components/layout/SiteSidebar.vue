@@ -27,7 +27,7 @@ function handleLogout() {
         ></label>
         <nav
             aria-label="Mobile Navigation"
-            class="min-h-full w-72 max-w-[82vw] bg-base-200/90 backdrop-blur-xl border-r border-base-content/10 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col gap-3 shadow-2xl"
+            class="min-h-full w-72 max-w-[82vw] bg-base-300/90 backdrop-blur-xl border-r border-secondary/20 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col gap-3 shadow-2xl"
         >
             <div
                 class="flex items-center justify-between pb-3 border-b border-base-content/10"
@@ -101,7 +101,7 @@ function handleLogout() {
                     <router-link
                         to="/register"
                         @click="emit('close')"
-                        class="btn btn-info btn-sm w-full no-underline"
+                        class="btn btn-primary btn-sm w-full no-underline"
                     >
                         Create Account
                     </router-link>

@@ -154,7 +154,7 @@ function toggleMetric(key) {
             <div class="modal-action">
                 <button
                     type="button"
-                    class="btn btn-info btn-sm"
+                    class="btn btn-primary btn-sm"
                     @click="emit('close')"
                 >
                     Done

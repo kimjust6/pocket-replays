@@ -93,7 +93,7 @@ const {
                         class="btn btn-xs join-item"
                         :class="
                             mode === 'opponents'
-                                ? 'btn-info'
+                                ? 'btn-primary'
                                 : 'btn-ghost border border-base-content/15'
                         "
                         @click="mode = 'opponents'"
@@ -105,7 +105,7 @@ const {
                         class="btn btn-xs join-item"
                         :class="
                             mode === 'playmates'
-                                ? 'btn-info'
+                                ? 'btn-primary'
                                 : 'btn-ghost border border-base-content/15'
                         "
                         @click="mode = 'playmates'"
@@ -243,7 +243,7 @@ const {
                 <button
                     v-if="hasMore"
                     type="button"
-                    class="btn btn-xs btn-ghost text-info"
+                    class="btn btn-xs btn-ghost text-primary dark:text-secondary"
                     @click="showMore"
                 >
                     Load more

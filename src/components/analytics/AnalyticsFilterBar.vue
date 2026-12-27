@@ -96,10 +96,10 @@ const emit = defineEmits([
 
 <template>
     <section
-        class="glass-surface rounded-lg border border-base-content/15 p-3 space-y-2.5"
+        class="glass-panel rounded-lg p-3 space-y-2.5"
     >
         <div class="flex flex-wrap items-center gap-2.5">
-            <span class="text-info px-1" title="Filters" aria-hidden="true">
+            <span class="text-accent px-1" title="Filters" aria-hidden="true">
                 <AppIcon name="filter" />
             </span>
 
@@ -166,7 +166,7 @@ const emit = defineEmits([
 
             <button
                 type="button"
-                class="btn btn-info btn-sm"
+                class="btn btn-primary btn-sm"
                 @click="emit('apply')"
             >
                 Apply filters
@@ -192,7 +192,7 @@ const emit = defineEmits([
                     class="btn btn-xs join-item"
                     :class="
                         activeTimelinePreset === preset.key
-                            ? 'btn-info font-semibold'
+                            ? 'btn-primary font-semibold'
                             : 'btn-ghost border border-base-content/15'
                     "
                     @click="selectTimelinePreset(preset)"

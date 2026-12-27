@@ -42,9 +42,9 @@ watch(
             <section
                 v-for="sec in sections"
                 :key="sec.title"
-                class="glass-surface rounded-xl border border-base-content/15 p-5 space-y-2"
+                class="glass-card rounded-xl p-5 space-y-2 blog-card-transition"
             >
-                <h2 class="text-lg font-semibold text-info">{{ sec.title }}</h2>
+                <h2 class="text-lg font-semibold text-primary dark:text-secondary">{{ sec.title }}</h2>
                 <p
                     class="text-sm sm:text-base text-base-content/85 leading-relaxed"
                 >

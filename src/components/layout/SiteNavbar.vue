@@ -119,9 +119,10 @@ onBeforeUnmount(() => {
             </router-link>
             <router-link
                 to="/leaderboard"
-                class="hidden sm:inline-flex btn btn-ghost btn-xs sm:btn-sm no-underline font-medium"
+                class="hidden sm:inline-flex btn btn-ghost btn-xs sm:btn-sm no-underline font-medium hover:text-secondary"
                 :class="{
-                    'text-info bg-info/10': $route.path === '/leaderboard',
+                    'text-accent font-semibold bg-accent/10':
+                        $route.path === '/leaderboard',
                 }"
                 :aria-current="$route.path === '/leaderboard' ? 'page' : null"
             >
@@ -141,7 +142,7 @@ onBeforeUnmount(() => {
                     </button>
                     <ul
                         tabindex="0"
-                        class="dropdown-content menu bg-base-200 rounded-box z-50 mt-2 w-56 p-2 shadow-xl border border-base-content/15 text-xs"
+                        class="dropdown-content menu bg-base-300/95 backdrop-blur-xl rounded-box z-50 mt-2 w-56 p-2 shadow-xl border border-secondary/25 text-xs"
                     >
                         <li
                             class="menu-title text-[11px] uppercase tracking-wider text-base-content/60 px-2 py-1 truncate"
@@ -174,7 +175,7 @@ onBeforeUnmount(() => {
                 </router-link>
                 <router-link
                     to="/register"
-                    class="btn btn-info btn-xs sm:btn-sm no-underline"
+                    class="btn btn-primary btn-xs sm:btn-sm no-underline"
                 >
                     Create Account
                 </router-link>

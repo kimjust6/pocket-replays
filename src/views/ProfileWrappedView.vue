@@ -195,11 +195,11 @@ onMounted(() => {
 <template>
     <section class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
         <div
-            class="glass-surface rounded-2xl border border-base-content/15 p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-gradient-to-br from-info/15 via-base-200/40 to-secondary/15"
+            class="glass-panel rounded-2xl p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-gradient-to-br from-primary/15 via-base-200/40 to-accent/15"
         >
             <div class="space-y-1">
                 <div class="flex items-center gap-2">
-                    <span class="badge badge-info badge-sm font-semibold">
+                    <span class="badge badge-accent badge-sm font-semibold">
                         Profile
                     </span>
                     <span
@@ -260,7 +260,7 @@ onMounted(() => {
                 <button
                     v-if="wrapped.hasData"
                     type="button"
-                    class="btn btn-sm btn-info"
+                    class="btn btn-sm btn-primary"
                     @click="toggleStoryMode"
                 >
                     {{ storyMode ? 'Grid View' : 'Play Story' }}
@@ -277,8 +277,8 @@ onMounted(() => {
             </div>
         </div>
 
-        <div v-if="loading" class="glass-surface rounded-2xl p-12 text-center">
-            <span class="loading loading-spinner loading-lg text-info"></span>
+        <div v-if="loading" class="glass-panel rounded-2xl p-12 text-center">
+            <span class="loading loading-spinner loading-lg text-primary dark:text-secondary"></span>
             <p class="text-sm text-base-content/60 mt-3">
                 Loading player profile...
             </p>
@@ -295,7 +295,7 @@ onMounted(() => {
                 Upload `.SC2Replay` files on the dashboard or switch the year
                 selector above to view profile statistics.
             </p>
-            <router-link to="/" class="btn btn-sm btn-info no-underline">
+            <router-link to="/" class="btn btn-sm btn-primary no-underline">
                 Go to Dashboard
             </router-link>
         </div>
@@ -303,7 +303,7 @@ onMounted(() => {
         <!-- Interactive Story Mode -->
         <div
             v-else-if="storyMode"
-            class="glass-surface rounded-2xl border border-base-content/15 p-6 sm:p-10 space-y-6 bg-gradient-to-br from-primary/15 via-base-200/50 to-accent/15"
+            class="glass-panel rounded-2xl p-6 sm:p-10 space-y-6 bg-gradient-to-br from-primary/15 via-base-200/50 to-accent/15"
         >
             <div class="grid grid-cols-6 gap-2">
                 <button
@@ -313,7 +313,7 @@ onMounted(() => {
                     :aria-label="`Go to slide ${idx}`"
                     class="h-1.5 rounded-full transition-all"
                     :class="
-                        idx - 1 <= storyIndex ? 'bg-info' : 'bg-base-content/20'
+                        idx - 1 <= storyIndex ? 'bg-accent' : 'bg-base-content/20'
                     "
                     @click="storyIndex = idx - 1"
                 ></button>
@@ -322,7 +322,7 @@ onMounted(() => {
             <div class="min-h-[260px] flex flex-col justify-center space-y-4">
                 <template v-if="storyIndex === 0">
                     <div
-                        class="text-xs uppercase tracking-widest text-info font-bold"
+                        class="text-xs uppercase tracking-widest text-accent font-bold"
                     >
                         Your Playstyle Persona
                     </div>
@@ -434,7 +434,7 @@ onMounted(() => {
 
                 <template v-else>
                     <div
-                        class="text-xs uppercase tracking-widest text-info font-bold"
+                        class="text-xs uppercase tracking-widest text-accent font-bold"
                     >
                         Rivals & Marathon Games
                     </div>
@@ -483,7 +483,7 @@ onMounted(() => {
                 </span>
                 <button
                     type="button"
-                    class="btn btn-sm btn-info"
+                    class="btn btn-sm btn-primary"
                     @click="nextSlide"
                 >
                     {{ storyIndex === totalSlides - 1 ? 'Finish' : 'Next' }}
@@ -496,11 +496,11 @@ onMounted(() => {
             <!-- Hero Persona + Headline Stats -->
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <div
-                    class="lg:col-span-2 glass-surface rounded-2xl border border-base-content/15 p-6 bg-gradient-to-br from-primary/15 via-base-200/30 to-info/15 flex flex-col justify-between gap-4"
+                    class="lg:col-span-2 glass-panel rounded-2xl p-6 bg-gradient-to-br from-primary/15 via-base-200/30 to-accent/10 flex flex-col justify-between gap-4"
                 >
                     <div>
                         <div
-                            class="text-xs uppercase tracking-widest text-info font-bold"
+                            class="text-xs uppercase tracking-widest text-accent font-bold"
                         >
                             Playstyle Archetype
                         </div>
@@ -583,7 +583,7 @@ onMounted(() => {
                                 Peak APM
                             </div>
                             <div
-                                class="text-2xl font-black font-mono text-info"
+                                class="text-2xl font-black font-mono text-primary dark:text-secondary"
                             >
                                 {{ wrapped.peakApm.value }}
                             </div>
@@ -646,7 +646,7 @@ onMounted(() => {
                                 </span>
                             </div>
                             <progress
-                                class="progress progress-info w-full"
+                                class="progress progress-primary w-full"
                                 :value="r.share"
                                 max="100"
                             ></progress>

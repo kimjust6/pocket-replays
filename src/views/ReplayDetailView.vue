@@ -472,7 +472,7 @@ onMounted(() => {
 
         <div
             v-else-if="!replay"
-            class="glass-surface rounded-xl border border-base-content/15 p-10 text-center space-y-3"
+            class="glass-panel rounded-xl p-10 text-center space-y-3"
         >
             <h1 class="text-2xl font-bold text-base-content">
                 Replay not found
@@ -480,7 +480,7 @@ onMounted(() => {
             <p class="text-sm text-base-content/70">
                 The requested replay could not be found in your loaded library.
             </p>
-            <router-link to="/" class="btn btn-info btn-sm no-underline"
+            <router-link to="/" class="btn btn-primary btn-sm no-underline"
                 >Return to Dashboard</router-link
             >
         </div>
@@ -488,14 +488,14 @@ onMounted(() => {
         <template v-else>
             <!-- Match Header Banner (modeled after Sc2ReplayStats match-head) -->
             <section
-                class="rounded-xl border border-base-content/15 p-5 sm:p-6 shadow-lg bg-gradient-to-r from-base-300/95 via-base-200/85 to-base-300/95"
+                class="glass-panel rounded-xl p-5 sm:p-6 shadow-lg bg-gradient-to-r from-base-300/95 via-base-200/85 to-base-300/95"
             >
                 <div
                     class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
                 >
                     <div class="min-w-0 space-y-1">
                         <div
-                            class="text-xs font-semibold uppercase tracking-wider text-info"
+                            class="text-xs font-semibold uppercase tracking-wider text-accent"
                         >
                             {{ replay.gameType }} &middot; {{ replay.category }}
                         </div>
@@ -581,7 +581,7 @@ onMounted(() => {
                             :class="
                                 winnerRevealed
                                     ? 'btn-success'
-                                    : 'btn-outline btn-info'
+                                    : 'btn-outline btn-primary'
                             "
                             :aria-pressed="winnerRevealed"
                             @click="winnerRevealed = !winnerRevealed"
@@ -630,7 +630,7 @@ onMounted(() => {
                     class="tab tab-md font-medium"
                     :class="
                         activeTab === tab.id
-                            ? 'tab-active text-info font-semibold'
+                            ? 'tab-active text-accent font-semibold'
                             : 'text-base-content/75'
                     "
                     @click="activeTab = tab.id"
@@ -670,7 +670,7 @@ onMounted(() => {
                                 class="btn btn-xs"
                                 :class="
                                     activeTimelineMetric === m.key
-                                        ? 'btn-info'
+                                        ? 'btn-primary'
                                         : 'btn-ghost border border-base-content/15'
                                 "
                                 @click="activeTimelineMetric = m.key"
@@ -786,7 +786,7 @@ onMounted(() => {
                                 </div>
                                 <div
                                     class="font-mono text-sm font-semibold"
-                                    :class="{ 'text-info': stat.highlight }"
+                                    :class="{ 'text-primary dark:text-secondary': stat.highlight }"
                                 >
                                     {{ stat.value }}
                                 </div>
@@ -913,7 +913,7 @@ onMounted(() => {
                                 class="btn btn-xs join-item"
                                 :class="
                                     selectedHeroTeam === 'all'
-                                        ? 'btn-info'
+                                        ? 'btn-primary'
                                         : 'btn-ghost border border-base-content/15'
                                 "
                                 @click="selectedHeroTeam = 'all'"
@@ -928,7 +928,7 @@ onMounted(() => {
                                 :class="
                                     String(selectedHeroTeam) ===
                                     String(team.teamId)
-                                        ? 'btn-info'
+                                        ? 'btn-primary'
                                         : 'btn-ghost border border-base-content/15'
                                 "
                                 @click="selectedHeroTeam = team.teamId"
@@ -1130,7 +1130,7 @@ onMounted(() => {
                                 class="btn btn-xs"
                                 :class="
                                     selectedPlayerIdx === idx
-                                        ? 'btn-info'
+                                        ? 'btn-primary'
                                         : 'btn-ghost border border-base-content/15'
                                 "
                                 @click="selectedPlayerIdx = idx"
@@ -1151,7 +1151,7 @@ onMounted(() => {
                                 class="btn btn-xs join-item"
                                 :class="
                                     buildFilter === kind.id
-                                        ? 'btn-info'
+                                        ? 'btn-primary'
                                         : 'btn-ghost border border-base-content/15'
                                 "
                                 @click="buildFilter = kind.id"

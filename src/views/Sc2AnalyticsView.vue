@@ -580,9 +580,9 @@ onMounted(() => {
             class="fixed inset-0 z-50 flex items-center justify-center bg-base-300/80 backdrop-blur-sm pointer-events-none"
         >
             <div
-                class="rounded-2xl border-2 border-dashed border-info bg-base-200/95 px-10 py-8 text-center shadow-2xl"
+                class="rounded-2xl border-2 border-dashed border-accent bg-base-300/95 px-10 py-8 text-center shadow-2xl"
             >
-                <div class="text-lg font-bold text-info">
+                <div class="text-lg font-bold text-accent">
                     Drop .SC2Replay files to analyze
                 </div>
                 <p class="mt-1 text-xs text-base-content/70">
@@ -595,7 +595,7 @@ onMounted(() => {
             <!-- Left Statistics Sidebar -->
             <aside
                 aria-label="Statistics navigation"
-                class="w-full lg:w-52 shrink-0 glass-surface rounded-xl border border-base-content/15 p-2 lg:sticky lg:top-20"
+                class="w-full lg:w-52 shrink-0 glass-panel rounded-xl p-2 lg:sticky lg:top-20"
             >
                 <div
                     class="hidden lg:block px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-base-content/55"
@@ -615,8 +615,8 @@ onMounted(() => {
                             class="w-full text-left text-xs sm:text-sm font-medium rounded-lg transition-all duration-150"
                             :class="
                                 activeStatsTab === tab.id
-                                    ? 'bg-info/15 text-info font-semibold shadow-xs'
-                                    : 'text-base-content/80 hover:bg-base-content/5 hover:text-base-content'
+                                    ? 'bg-accent/15 text-accent font-semibold shadow-xs'
+                                    : 'text-base-content/80 hover:bg-base-content/5 hover:text-secondary'
                             "
                             @click="activeStatsTab = tab.id"
                         >
@@ -682,7 +682,7 @@ onMounted(() => {
                     >
                         <button
                             type="button"
-                            class="btn btn-info btn-sm"
+                            class="btn btn-primary btn-sm"
                             @click="openNewChartModal"
                         >
                             New Chart
@@ -693,7 +693,7 @@ onMounted(() => {
                             :class="
                                 editLayout
                                     ? 'btn-warning'
-                                    : 'btn-info btn-outline'
+                                    : 'btn-primary btn-outline'
                             "
                             @click="editLayout = !editLayout"
                         >
@@ -755,7 +755,7 @@ onMounted(() => {
                 <div
                     v-if="backgroundQueueCount > 0"
                     role="status"
-                    class="flex items-center gap-2 text-xs text-info py-1"
+                    class="flex items-center gap-2 text-xs text-primary dark:text-secondary py-1"
                 >
                     <span class="loading loading-spinner loading-xs"></span>
                     <span
@@ -836,10 +836,10 @@ onMounted(() => {
 
                     <!-- Panel 2: Summary KPI Grid -->
                     <section
-                        class="glass-surface rounded-xl border border-base-content/15 overflow-hidden"
+                        class="glass-panel rounded-xl overflow-hidden"
                     >
                         <div
-                            class="flex flex-wrap items-center gap-2 border-b border-base-content/10 px-4 py-2.5 bg-base-200/40"
+                            class="flex flex-wrap items-center gap-2 border-b border-secondary/20 px-4 py-2.5 bg-base-300/50"
                         >
                             <span
                                 class="text-xs font-semibold uppercase tracking-wider text-base-content/70 mr-1"
@@ -879,7 +879,7 @@ onMounted(() => {
                                     class="text-2xl font-bold tabular-nums tracking-tight"
                                     :class="
                                         kpi.highlight
-                                            ? 'text-info'
+                                            ? 'text-accent'
                                             : 'text-base-content'
                                     "
                                 >
@@ -901,11 +901,11 @@ onMounted(() => {
                         <article
                             v-for="widget in chartWidgets"
                             :key="widget.id"
-                            class="glass-surface rounded-xl border border-base-content/15 overflow-hidden flex flex-col transition-colors hover:border-base-content/25"
+                            class="glass-card rounded-xl overflow-hidden flex flex-col blog-card-transition"
                             :class="chartSpanClass(widget.size)"
                         >
                             <div
-                                class="border-b border-base-content/10 px-3 py-2 bg-base-200/40 space-y-1.5"
+                                class="border-b border-secondary/20 px-3 py-2 bg-base-300/50 space-y-1.5"
                             >
                                 <div
                                     class="flex items-center justify-between gap-2"
@@ -923,7 +923,7 @@ onMounted(() => {
                                                 widget.startDate ||
                                                 widget.endDate
                                             "
-                                            class="badge badge-info badge-outline badge-xs shrink-0"
+                                            class="badge badge-accent badge-outline badge-xs shrink-0"
                                         >
                                             Custom
                                         </span>
