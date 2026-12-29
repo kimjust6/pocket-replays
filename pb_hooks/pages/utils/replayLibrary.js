@@ -252,6 +252,45 @@ function mergeHeavyReplayDetails(parsed, details) {
     return merged
 }
 
+function clearLeaderboardAndWrappedCaches() {
+    if (globalThis.__sc2WrappedCache instanceof Map) {
+        globalThis.__sc2WrappedCache.clear()
+    }
+    globalThis.__sc2LeaderboardCache = null
+    if (globalThis.__sc2LeaderboardUserCache instanceof Map) {
+        globalThis.__sc2LeaderboardUserCache.clear()
+    }
+}
+
+function cleanupReplayChildRecords(app, rec) {
+    if (!app || !rec || typeof app.delete !== 'function') return
+    const replayId = String(readRecordField(rec, 'id')).trim()
+    if (!replayId) return
+
+    for (const colName of ['replay_players', 'replay_details']) {
+        try {
+            if (
+                typeof app.findCollectionByNameOrId === 'function' &&
+                !app.findCollectionByNameOrId(colName)
+            ) {
+                continue
+            }
+            const rows =
+                app.findRecordsByFilter(
+                    colName,
+                    'replay = {:replay}',
+                    '',
+                    0,
+                    0,
+                    { replay: replayId }
+                ) || []
+            for (const row of rows) {
+                app.delete(row)
+            }
+        } catch (_) {}
+    }
+}
+
 function serializeReplaySummary(
     rec,
     { isShared = false, summaryOnly = false, parsedCache = null } = {}
@@ -1036,6 +1075,8 @@ module.exports = {
     collectUserLibraryReplays,
     syncReplayPlayersIndex,
     syncReplayDetailsRecord,
+    clearLeaderboardAndWrappedCaches,
+    cleanupReplayChildRecords,
     loadReplayDetailsRecord,
     handleReplayLibraryRequest,
     handleReplayDetailRequest,

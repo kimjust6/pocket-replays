@@ -213,41 +213,51 @@ onRecordCreateRequest((e) => {
 }, 'replays')
 
 // Keep normalized replay_players and replay_details synchronized on replay create/update
-function clearLeaderboardAndWrappedCaches() {
-    if (globalThis.__sc2WrappedCache instanceof Map) {
-        globalThis.__sc2WrappedCache.clear()
-    }
-    globalThis.__sc2LeaderboardCache = null
-    if (globalThis.__sc2LeaderboardUserCache instanceof Map) {
-        globalThis.__sc2LeaderboardUserCache.clear()
-    }
-}
-
 onRecordAfterCreateSuccess((e) => {
-    const { syncReplayPlayersIndex, syncReplayDetailsRecord } = require(
-        `${__hooks}/pages/utils/replayValidation.js`
-    )
+    const {
+        syncReplayPlayersIndex,
+        syncReplayDetailsRecord,
+        clearLeaderboardAndWrappedCaches,
+    } = require(`${__hooks}/pages/utils/replayValidation.js`)
     syncReplayPlayersIndex($app, e.record)
     syncReplayDetailsRecord($app, e.record)
     clearLeaderboardAndWrappedCaches()
 }, 'replays')
 
 onRecordAfterUpdateSuccess((e) => {
-    const { syncReplayPlayersIndex, syncReplayDetailsRecord } = require(
-        `${__hooks}/pages/utils/replayValidation.js`
-    )
+    const {
+        syncReplayPlayersIndex,
+        syncReplayDetailsRecord,
+        clearLeaderboardAndWrappedCaches,
+    } = require(`${__hooks}/pages/utils/replayValidation.js`)
     syncReplayPlayersIndex($app, e.record)
     syncReplayDetailsRecord($app, e.record)
     clearLeaderboardAndWrappedCaches()
 }, 'replays')
 
+if (typeof onRecordDelete === 'function') {
+    onRecordDelete((e) => {
+        const { cleanupReplayChildRecords } = require(
+            `${__hooks}/pages/utils/replayValidation.js`
+        )
+        cleanupReplayChildRecords(e.app || $app, e.record)
+        return e.next()
+    }, 'replays')
+}
+
 if (typeof onRecordAfterDeleteSuccess === 'function') {
     onRecordAfterDeleteSuccess((e) => {
+        const { clearLeaderboardAndWrappedCaches } = require(
+            `${__hooks}/pages/utils/replayValidation.js`
+        )
         clearLeaderboardAndWrappedCaches()
     }, 'replays')
 }
 
 onRecordAfterUpdateSuccess((e) => {
+    const { clearLeaderboardAndWrappedCaches } = require(
+        `${__hooks}/pages/utils/replayValidation.js`
+    )
     clearLeaderboardAndWrappedCaches()
 }, 'users')
 

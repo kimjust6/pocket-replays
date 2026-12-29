@@ -53,8 +53,8 @@ const isDragging = ref(false)
 const showDemoDashboard = useQueryParamTab(['0', '1'], '0', 'demo').activeTab
 
 const STATS_TAB_IDS = [
-    'dashboard',
     'replays',
+    'dashboard',
     'division',
     'maps',
     'game-length',
@@ -69,7 +69,7 @@ const selectedReplayId = useQueryParamString('replay', 'LAST')
 const inspectedReplay = ref(null)
 const { activeTab: activeStatsTab } = useQueryParamTab(
     STATS_TAB_IDS,
-    'dashboard'
+    'replays'
 )
 const { activeTab: summaryRange } = useQueryParamTab(
     DATE_RANGE_OPTIONS.map((r) => r.value),
@@ -244,8 +244,8 @@ function formatKpiValue(kpi) {
 }
 
 const STATS_TABS = [
-    { id: 'dashboard', label: 'Dashboard' },
     { id: 'replays', label: 'Replays' },
+    { id: 'dashboard', label: 'Dashboard' },
     { id: 'division', label: 'Division' },
     { id: 'maps', label: 'Maps' },
     { id: 'game-length', label: 'Game Length' },

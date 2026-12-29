@@ -490,6 +490,10 @@ describe('collection & zendesk helpers', () => {
             onRecordAfterUpdateSuccess: registerHook(
                 'onRecordAfterUpdateSuccess'
             ),
+            onRecordDelete: registerHook('onRecordDelete'),
+            onRecordAfterDeleteSuccess: registerHook(
+                'onRecordAfterDeleteSuccess'
+            ),
             cronAdd: (_n, _c, handler) =>
                 captured.push({
                     name: `cronAdd:${_n}`,
@@ -565,6 +569,31 @@ describe('collection & zendesk helpers', () => {
             assert.equal(fn(makeEvent()), 'ok')
         }
 
+        const lifecycleHooks = [
+            'onRecordAfterCreateSuccess',
+            'onRecordAfterUpdateSuccess',
+            'onRecordDelete',
+            'onRecordAfterDeleteSuccess',
+        ]
+        for (const hookName of lifecycleHooks) {
+            const entries = captured.filter((c) => c.name === hookName)
+            assert.ok(entries.length > 0, `Expected ${hookName} to be registered`)
+            for (const entry of entries) {
+                const isolatedContext = {
+                    __hooks: hooksDir,
+                    require,
+                    $app: {
+                        findCollectionByNameOrId: () => null,
+                        findFirstRecordByFilter: () => null,
+                        findRecordsByFilter: () => [],
+                        delete: () => {},
+                    },
+                }
+                const fn = vm.runInNewContext(`(${entry.src})`, isolatedContext)
+                assert.doesNotThrow(() => fn(makeEvent()))
+            }
+        }
+
         // Verify routerUse sets private, no-store on protected replay / tokenized file requests
         const routerUseEntry = captured.find((c) => c.name === 'routerUse')
         assert.ok(routerUseEntry, 'Expected routerUse to be registered')
@@ -631,6 +660,121 @@ describe('collection & zendesk helpers', () => {
                 },
             })
         )
+    })
+
+    it('validates uploaded .SC2Replay MPQ user-data headers when mpqOffset exceeds 64 bytes', () => {
+        const fs = require('node:fs')
+        const path = require('node:path')
+        const crypto = require('node:crypto')
+        const prevBadRequestError = global.BadRequestError
+        const prevSha256 = global.Sha256
+        class MockBadRequestError extends Error {}
+        global.BadRequestError = MockBadRequestError
+        global.Sha256 = class {
+            constructor() {
+                this.h = crypto.createHash('sha256')
+            }
+            update(b) {
+                this.h.update(b)
+            }
+            digestHex() {
+                return this.h.digest('hex')
+            }
+        }
+
+        try {
+            const {
+                validateUploadedReplayFiles,
+            } = require('../pb_hooks/pages/utils/replayValidation.js')
+            const replayPath = path.resolve(
+                process.cwd(),
+                'pb_public/replays/Old Sun Temple LE.SC2Replay'
+            )
+            const bytes = fs.readFileSync(replayPath)
+            const expectedHash = crypto
+                .createHash('sha256')
+                .update(bytes)
+                .digest('hex')
+
+            // Simulate chunked reader returning 512 bytes per read (< mpqOffset of 1024)
+            let offset = 0
+            const result = validateUploadedReplayFiles({
+                request: {
+                    header: { get: () => 'multipart/form-data; boundary=abc' },
+                },
+                findUploadedFiles: () => [
+                    {
+                        originalName: 'Old Sun Temple LE.SC2Replay',
+                        size: bytes.length,
+                        reader: {
+                            open: () => ({
+                                read: (buf) => {
+                                    if (offset >= bytes.length) return 0
+                                    const n = Math.min(
+                                        512,
+                                        buf.length,
+                                        bytes.length - offset
+                                    )
+                                    buf.set(bytes.subarray(offset, offset + n))
+                                    offset += n
+                                    return n
+                                },
+                                close: () => {},
+                            }),
+                        },
+                    },
+                ],
+            })
+            assert.equal(result.uploadedCount, 1)
+            assert.equal(result.hash, expectedHash)
+
+            // Corrupt mpqOffset beyond file size must still fail
+            const corrupt = Uint8Array.from(bytes)
+            corrupt[8] = 0xff
+            corrupt[9] = 0xff
+            corrupt[10] = 0x0f
+            corrupt[11] = 0x00
+            let cOffset = 0
+            assert.throws(
+                () =>
+                    validateUploadedReplayFiles({
+                        request: {
+                            header: { get: () => 'multipart/form-data' },
+                        },
+                        findUploadedFiles: () => [
+                            {
+                                originalName: 'corrupt.SC2Replay',
+                                size: corrupt.length,
+                                reader: {
+                                    open: () => ({
+                                        read: (buf) => {
+                                            if (cOffset >= corrupt.length)
+                                                return 0
+                                            const n = Math.min(
+                                                buf.length,
+                                                corrupt.length - cOffset
+                                            )
+                                            buf.set(
+                                                corrupt.subarray(
+                                                    cOffset,
+                                                    cOffset + n
+                                                )
+                                            )
+                                            cOffset += n
+                                            return n
+                                        },
+                                        close: () => {},
+                                    }),
+                                },
+                            },
+                        ],
+                    }),
+                /corrupt or truncated MPQ user-data header/
+            )
+        } finally {
+            global.BadRequestError = prevBadRequestError
+            global.Sha256 = prevSha256
+        }
     })
 
     it('identifies and prunes duplicate replays per user while keeping canonical records', () => {
@@ -1341,5 +1485,33 @@ describe('collection & zendesk helpers', () => {
             { t: 60, workers: 22 },
         ])
         assert.equal(restored.players[0].avgApm, 172)
+    })
+
+    it('cleans up replay_players and replay_details child records before replay deletion', () => {
+        const {
+            cleanupReplayChildRecords,
+        } = require('../pb_hooks/pages/utils/replayValidation.js')
+
+        const deletedIds = []
+        const mockApp = {
+            findCollectionByNameOrId: (name) => ({ name }),
+            findRecordsByFilter: (colName, filter, sort, limit, offset, params) => {
+                assert.equal(filter, 'replay = {:replay}')
+                assert.equal(params.replay, 'rep_del_1')
+                if (colName === 'replay_players') {
+                    return [{ id: 'rp_1' }, { id: 'rp_2' }]
+                }
+                if (colName === 'replay_details') {
+                    return [{ id: 'rd_1' }]
+                }
+                return []
+            },
+            delete: (row) => {
+                deletedIds.push(row.id)
+            },
+        }
+
+        cleanupReplayChildRecords(mockApp, { id: 'rep_del_1' })
+        assert.deepEqual(deletedIds, ['rp_1', 'rp_2', 'rd_1'])
     })
 })

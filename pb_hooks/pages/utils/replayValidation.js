@@ -177,7 +177,8 @@ function validateUploadedReplayFiles(e) {
             const reader = file.reader.open()
             try {
                 const hasher = !computedHash ? new Sha256() : null
-                let headerChunk = null
+                let headerBuf = new Uint8Array(Math.min(size, 65536))
+                let headerLen = 0
                 let totalRead = 0
                 while (totalRead < size) {
                     const remaining = size - totalRead
@@ -185,16 +186,59 @@ function validateUploadedReplayFiles(e) {
                     const n = reader.read(buf)
                     if (!n || n <= 0) break
                     const slice = n === buf.length ? buf : buf.subarray(0, n)
-                    if (!headerChunk) {
-                        headerChunk = new Uint8Array(slice.subarray(0, 64))
+                    if (headerLen < headerBuf.length) {
+                        const copyLen = Math.min(
+                            slice.length,
+                            headerBuf.length - headerLen
+                        )
+                        headerBuf.set(slice.subarray(0, copyLen), headerLen)
+                        headerLen += copyLen
+
+                        if (
+                            headerLen >= 12 &&
+                            headerBuf[0] === 0x4d &&
+                            headerBuf[1] === 0x50 &&
+                            headerBuf[2] === 0x51 &&
+                            headerBuf[3] === 0x1b
+                        ) {
+                            const mpqOffset = readUint32LE(headerBuf, 8)
+                            const needed = mpqOffset + 32
+                            if (
+                                mpqOffset >= 16 &&
+                                needed <= size &&
+                                needed <= 1024 * 1024 &&
+                                needed > headerBuf.length
+                            ) {
+                                const grown = new Uint8Array(needed)
+                                grown.set(headerBuf.subarray(0, headerLen))
+                                headerBuf = grown
+                                if (copyLen < slice.length) {
+                                    const extraCopy = Math.min(
+                                        slice.length - copyLen,
+                                        headerBuf.length - headerLen
+                                    )
+                                    headerBuf.set(
+                                        slice.subarray(
+                                            copyLen,
+                                            copyLen + extraCopy
+                                        ),
+                                        headerLen
+                                    )
+                                    headerLen += extraCopy
+                                }
+                            }
+                        }
                     }
                     if (hasher) {
                         hasher.update(slice)
                     }
                     totalRead += n
                 }
-                if (headerChunk) {
-                    validateServerMpqHeader(headerChunk, size)
+                if (headerLen > 0) {
+                    validateServerMpqHeader(
+                        headerBuf.subarray(0, headerLen),
+                        totalRead || size
+                    )
                 }
                 if (hasher && totalRead > 0) {
                     computedHash = hasher.digestHex()
@@ -540,6 +584,7 @@ function validateReplayWrite(e, { isCreate = false } = {}) {
 
 module.exports = Object.assign({}, replayLibrary, {
     sanitizeReplayRecordFilename,
+    validateServerMpqHeader,
     validateParsedDataPayload,
     validateUploadedReplayFiles,
     validateReplayWrite,

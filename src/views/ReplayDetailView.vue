@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useReplayStore } from '../stores/replays'
@@ -90,6 +90,9 @@ const loading = ref(false)
 const hydratingTimeline = ref(false)
 const errorMessage = ref('')
 const deleting = ref(false)
+const confirmingDelete = ref(false)
+const deleteRedirectMessage = ref('')
+let deleteRedirectTimer = null
 const winnerRevealed = ref(false)
 const keepTimelineVisible = ref(false)
 const { activeTab, syncFromRoute: syncTabFromRoute } = useQueryParamTab(
@@ -358,19 +361,45 @@ function updateDocumentTitle() {
     }
 }
 
+function requestDelete() {
+    if (!replay.value?.dbId || !authStore.isAuthenticated || deleting.value) {
+        return
+    }
+    confirmingDelete.value = true
+}
+
+function cancelDelete() {
+    if (deleting.value) return
+    confirmingDelete.value = false
+}
+
 async function handleDelete() {
     if (!replay.value?.dbId || !authStore.isAuthenticated) return
     deleting.value = true
+    errorMessage.value = ''
     try {
         await deleteReplayFromDb(replay.value.dbId)
         replayStore.removeReplayByDbId(replay.value.dbId)
-        await router.push('/')
+        confirmingDelete.value = false
+        deleteRedirectMessage.value =
+            'Replay deleted. Redirecting back to Replays…'
+        deleteRedirectTimer = setTimeout(() => {
+            router.push({ path: '/', query: { tab: 'replays' } })
+        }, 900)
     } catch (err) {
+        confirmingDelete.value = false
         errorMessage.value = err?.message || 'Unable to delete replay.'
     } finally {
         deleting.value = false
     }
 }
+
+onBeforeUnmount(() => {
+    if (deleteRedirectTimer) {
+        clearTimeout(deleteRedirectTimer)
+        deleteRedirectTimer = null
+    }
+})
 
 watch(replayId, () => {
     winnerRevealed.value = false
@@ -464,6 +493,14 @@ onMounted(() => {
                     </div>
                 </div>
             </section>
+        </div>
+
+        <div
+            v-else-if="deleteRedirectMessage"
+            role="status"
+            class="alert alert-success shadow-md"
+        >
+            <span>{{ deleteRedirectMessage }}</span>
         </div>
 
         <div v-else-if="errorMessage" role="alert" class="alert alert-error">
@@ -608,14 +645,63 @@ onMounted(() => {
                             "
                             type="button"
                             class="btn btn-error btn-outline btn-sm"
-                            :disabled="deleting"
-                            @click="handleDelete"
+                            :disabled="deleting || Boolean(deleteRedirectMessage)"
+                            @click="requestDelete"
                         >
                             {{ deleting ? 'Deleting…' : 'Delete' }}
                         </button>
                     </div>
                 </div>
             </section>
+
+            <!-- Delete Confirmation Modal -->
+            <dialog
+                v-if="confirmingDelete"
+                class="modal modal-open"
+                aria-modal="true"
+                aria-labelledby="delete-replay-modal-title"
+            >
+                <div class="modal-box">
+                    <h3
+                        id="delete-replay-modal-title"
+                        class="text-lg font-bold text-base-content"
+                    >
+                        Delete replay?
+                    </h3>
+                    <p class="py-3 text-sm text-base-content/80">
+                        Are you sure you want to permanently delete
+                        <span class="font-semibold">{{
+                            replay.mapName || replay.filename || 'this replay'
+                        }}</span
+                        >? This action cannot be undone.
+                    </p>
+                    <div class="modal-action">
+                        <button
+                            type="button"
+                            class="btn btn-sm"
+                            :disabled="deleting"
+                            @click="cancelDelete"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-error btn-sm"
+                            :disabled="deleting"
+                            @click="handleDelete"
+                        >
+                            {{ deleting ? 'Deleting…' : 'Confirm Delete' }}
+                        </button>
+                    </div>
+                </div>
+                <form
+                    method="dialog"
+                    class="modal-backdrop"
+                    @click="cancelDelete"
+                >
+                    <button type="button">close</button>
+                </form>
+            </dialog>
 
             <!-- Replay Tabs -->
             <div

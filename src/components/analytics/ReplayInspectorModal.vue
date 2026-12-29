@@ -40,6 +40,7 @@ const activeTab = ref('overview')
 const selectedPlayerIdx = ref(0)
 const buildFilter = ref('all') // 'all' | 'building' | 'unit' | 'upgrade'
 const selectedMetric = ref('workers')
+const confirmingDelete = ref(false)
 
 watch(
     () => props.replay,
@@ -47,6 +48,7 @@ watch(
         activeTab.value = 'overview'
         selectedPlayerIdx.value = 0
         buildFilter.value = 'all'
+        confirmingDelete.value = false
     }
 )
 
@@ -592,27 +594,54 @@ onBeforeUnmount(() => {
                 </template>
             </div>
 
-            <div class="modal-action">
-                <a
-                    v-if="replay.downloadUrl"
-                    :href="replay.downloadUrl"
-                    :download="replay.filename"
-                    class="btn btn-outline btn-sm no-underline"
-                >
-                    Download .SC2Replay
-                </a>
-                <button
-                    v-if="replay.dbId && canDelete"
-                    type="button"
-                    class="btn btn-error btn-outline btn-sm"
-                    :disabled="deleting"
-                    @click="emit('delete', replay)"
-                >
-                    {{ deleting ? 'Deleting…' : 'Delete Replay' }}
-                </button>
-                <button type="button" class="btn btn-sm" @click="emit('close')">
-                    Close
-                </button>
+            <div class="modal-action flex-wrap items-center gap-2">
+                <template v-if="confirmingDelete && replay.dbId && canDelete">
+                    <span class="text-xs text-error font-medium mr-auto">
+                        Delete this replay? This cannot be undone.
+                    </span>
+                    <button
+                        type="button"
+                        class="btn btn-sm"
+                        :disabled="deleting"
+                        @click="confirmingDelete = false"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-error btn-sm"
+                        :disabled="deleting"
+                        @click="emit('delete', replay)"
+                    >
+                        {{ deleting ? 'Deleting…' : 'Confirm Delete' }}
+                    </button>
+                </template>
+                <template v-else>
+                    <a
+                        v-if="replay.downloadUrl"
+                        :href="replay.downloadUrl"
+                        :download="replay.filename"
+                        class="btn btn-outline btn-sm no-underline"
+                    >
+                        Download .SC2Replay
+                    </a>
+                    <button
+                        v-if="replay.dbId && canDelete"
+                        type="button"
+                        class="btn btn-error btn-outline btn-sm"
+                        :disabled="deleting"
+                        @click="confirmingDelete = true"
+                    >
+                        {{ deleting ? 'Deleting…' : 'Delete Replay' }}
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-sm"
+                        @click="emit('close')"
+                    >
+                        Close
+                    </button>
+                </template>
             </div>
         </div>
         <form method="dialog" class="modal-backdrop" @click="emit('close')">
