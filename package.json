@@ -15,7 +15,8 @@
         "check": "node scripts/check.mjs",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
-        "test": "node --test tests/*.test.js && vitest run"
+        "test": "node --test tests/*.test.js && vitest run",
+        "docker:publish": "node scripts/docker-publish.mjs"
     },
     "description": "SC2 Replay Vault - StarCraft II replay parsing and match analytics.",
     "author": {

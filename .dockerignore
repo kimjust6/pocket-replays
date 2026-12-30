@@ -1,0 +1,17 @@
+node_modules
+pb_data
+.git
+.github
+.agents
+.env
+.env.*
+.pockethostrc.json
+.phioconfig
+*.log
+*.pem
+*.key
+*.p12
+tmp
+dist
+tests
+
