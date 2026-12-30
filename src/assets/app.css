@@ -118,9 +118,9 @@ body {
 .btn:disabled,
 .btn[disabled],
 .btn-disabled {
-    background-color: #d5e4f3;
-    color: #6282a3;
-    border-color: rgba(45, 99, 146, 0.15);
+    background-color: #E2EAF6;
+    color: #7B92B0;
+    border-color: rgba(82, 122, 168, 0.18);
 }
 
 [data-theme='dark'] .btn:disabled,
@@ -129,8 +129,8 @@ body {
 .dark .btn:disabled,
 .dark .btn[disabled],
 .dark .btn-disabled {
-    background-color: rgba(123, 165, 212, 0.1);
-    color: rgba(176, 189, 212, 0.35);
+    background-color: rgba(147, 184, 232, 0.12);
+    color: rgba(211, 220, 240, 0.38);
     border-color: transparent;
 }
 

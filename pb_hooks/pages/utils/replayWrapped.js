@@ -819,7 +819,7 @@ function handleWrappedProfileRequest(e, deps = {}) {
                         app.findRecordsByFilter(
                             'replay_players',
                             `owner != {:user} && (${clauses.join(' || ')})`,
-                            '-created',
+                            '-id',
                             500,
                             0,
                             params

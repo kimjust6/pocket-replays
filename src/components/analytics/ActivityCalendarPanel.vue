@@ -189,7 +189,7 @@ const weekdayWinRateSeries = computed(() => [
     {
         key: 'win-rate-weekday',
         label: 'Win Rate %',
-        color: '#4fd1c5',
+        color: '#7AD7C9',
         points: (report.value.weekdays || []).map((w) => ({
             label: w.shortLabel,
             value: w.winRate,

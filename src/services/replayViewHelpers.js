@@ -1,12 +1,12 @@
 import { normalizeHexColor } from './sc2Formatters'
 
 export const DEFAULT_PLAYER_COLORS = [
-    '#ef4444',
-    '#3b82f6',
-    '#10b981',
-    '#f59e0b',
-    '#a855f7',
-    '#ec4899',
+    '#F08A8A',
+    '#85B4F2',
+    '#7ED6B2',
+    '#F5C27A',
+    '#C9A6F9',
+    '#F4A2C8',
 ]
 
 export const TIMELINE_METRICS_OVERVIEW = [
@@ -66,7 +66,7 @@ export function buildSpawnMarkers(
         color:
             normalizeHexColor(p.color) ||
             normalizeHexColor(colors[idx % colors.length]) ||
-            '#ef4444',
+            '#F08A8A',
         cx: 10 + (p.spawn.x / maxCoord) * 100,
         cy: 110 - (p.spawn.y / maxCoord) * 100,
         rawX: p.spawn.x,
@@ -110,7 +110,7 @@ export function buildPlayerTimelineSeries(
                 color:
             normalizeHexColor(p.color) ||
             normalizeHexColor(colors[idx % colors.length]) ||
-            '#ef4444',
+            '#F08A8A',
                 points: p.statsTimeline.map((pt, ptIdx) => {
                     const oppAvgIncome =
                         others.length > 0
@@ -141,7 +141,7 @@ export function buildPlayerTimelineSeries(
         color:
             normalizeHexColor(p.color) ||
             normalizeHexColor(colors[idx % colors.length]) ||
-            '#ef4444',
+            '#F08A8A',
         points: p.statsTimeline.map((pt) => ({
             label: pt.time,
             value: Number(pt[metricKey]) || 0,

@@ -4,8 +4,8 @@
     "description": "StarCraft II replay parsing and match analytics.",
     "start_url": "/",
     "display": "standalone",
-    "background_color": "#0f141c",
-    "theme_color": "#2D6392",
+    "background_color": "#191D2B",
+    "theme_color": "#527AA8",
     "icons": [
         {
             "src": "/icons/favicon-16x16.png",

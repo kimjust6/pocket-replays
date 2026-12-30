@@ -18,12 +18,12 @@ const props = defineProps({
 const emit = defineEmits(['close', 'delete'])
 
 const MODAL_PLAYER_COLORS = [
-    '#4fd1c5',
-    '#f59e0b',
-    '#60a5fa',
-    '#f472b6',
-    '#a3e635',
-    '#c084fc',
+    '#7AD7C9',
+    '#F5C27A',
+    '#8BB8F8',
+    '#F4A2C8',
+    '#B5DF8A',
+    '#C9A6F9',
 ]
 
 function commandBreakdownItems(stats) {
@@ -305,7 +305,7 @@ onBeforeUnmount(() => {
                                     :cy="m.cy"
                                     r="5.5"
                                     :fill="m.color"
-                                    stroke="#0f172a"
+                                    stroke="#191D2B"
                                     stroke-width="1.2"
                                 />
                                 <text

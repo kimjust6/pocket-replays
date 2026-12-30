@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { normalizeHexColor } from '../../services/sc2Formatters'
 
-const DEFAULT_COLORS = ['#4fd1c5', '#a3e635', '#60a5fa', '#f59e0b', '#f472b6']
+const DEFAULT_COLORS = ['#7AD7C9', '#B5DF8A', '#8BB8F8', '#F5C27A', '#F4A2C8']
 
 const props = defineProps({
     points: { type: Array, default: () => [] }, // [{ label: string, value: number }]

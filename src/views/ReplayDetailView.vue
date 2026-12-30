@@ -190,7 +190,7 @@ function safePlayerColor(raw, idx = 0) {
     return (
         normalizeHexColor(raw) ||
         PLAYER_COLORS[idx % PLAYER_COLORS.length] ||
-        '#ef4444'
+        '#F08A8A'
     )
 }
 
@@ -951,7 +951,7 @@ onMounted(() => {
                                     text-anchor="middle"
                                     font-size="6"
                                     font-weight="bold"
-                                    fill="#0b101b"
+                                    fill="#191D2B"
                                 >
                                     {{ m.raceShort }}
                                 </text>

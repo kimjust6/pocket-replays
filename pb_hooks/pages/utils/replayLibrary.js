@@ -474,7 +474,7 @@ function authorizeReplayAccess(app, authRecord, rec) {
                     app.findRecordsByFilter(
                         'replay_players',
                         `owner = {:owner} && (${clauses.join(' || ')})`,
-                        '-created',
+                        '-id',
                         50,
                         0,
                         params
@@ -795,7 +795,7 @@ function handleReplayLibraryRequest(e, deps = {}) {
                     app.findRecordsByFilter(
                         'replay_players',
                         `owner != {:user} && (${clauses.join(' || ')})`,
-                        '-created',
+                        '-id',
                         500,
                         0,
                         params

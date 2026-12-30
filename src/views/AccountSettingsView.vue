@@ -4,7 +4,10 @@ import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useReplayStore } from '../stores/replays'
-import { analyzeUserAccounts } from '../services/accountAliasService'
+import {
+    analyzeUserAccounts,
+    extractBattleNetId,
+} from '../services/accountAliasService'
 import {
     downloadAllReplays,
     fetchUserReplays,
@@ -18,7 +21,18 @@ const { replays } = storeToRefs(replayStore)
 
 const { activeTab } = useQueryParamTab(['account', 'bnet'], 'account')
 const manualAlias = ref('')
+const accountSearch = ref('')
 const statusMessage = ref('')
+
+function formatBattleNetId(acc) {
+    if (!acc) return ''
+    return (
+        acc.toonHandle ||
+        (acc.toonId ? String(acc.toonId) : '') ||
+        extractBattleNetId(acc) ||
+        ''
+    )
+}
 const DEFAULT_TIMEZONE = '(GMT -5:00) Eastern Time (US & Canada), Bogota, Lima'
 const timezone = ref(authStore.accountPreferences?.timezone || DEFAULT_TIMEZONE)
 const publicAccount = ref(authStore.accountPreferences?.publicAccount || 'Yes')
@@ -97,6 +111,51 @@ const unconfirmedSuggestions = computed(() =>
         (alias) => !alias.isConfirmed
     )
 )
+
+const otherDetectedAccounts = computed(() => {
+    const confirmedKeys = new Set(
+        (analysis.value.confirmedAccounts || []).map((a) => a.key)
+    )
+    const suggestedKeys = new Set(
+        unconfirmedSuggestions.value.map((a) => a.key)
+    )
+    const rejectedKeys = new Set(
+        (authStore.accountPreferences?.rejected || []).map((v) =>
+            String(v || '').trim().toLowerCase()
+        )
+    )
+    const query = accountSearch.value.trim().toLowerCase()
+
+    return (analysis.value.candidates || []).filter((c) => {
+        if (!c || confirmedKeys.has(c.key) || suggestedKeys.has(c.key)) {
+            return false
+        }
+        const isRejected =
+            rejectedKeys.has(c.key) ||
+            (c.toonId && rejectedKeys.has(String(c.toonId).toLowerCase())) ||
+            (c.names || []).some((n) =>
+                rejectedKeys.has(String(n || '').trim().toLowerCase())
+            )
+        if (isRejected) return false
+        if (!query) return true
+        return (
+            String(c.name || '')
+                .toLowerCase()
+                .includes(query) ||
+            String(c.toonHandle || '')
+                .toLowerCase()
+                .includes(query) ||
+            String(c.id || '')
+                .toLowerCase()
+                .includes(query) ||
+            (c.names || []).some((n) =>
+                String(n || '')
+                    .toLowerCase()
+                    .includes(query)
+            )
+        )
+    })
+})
 
 async function handleConfirmAlias(name) {
     await authStore.confirmAccountAlias(name)
@@ -520,14 +579,16 @@ async function handleChangePassword() {
                             >
                                 <div>
                                     <div
-                                        class="font-semibold text-sm text-base-content flex items-center gap-2"
+                                        class="font-semibold text-sm text-base-content flex flex-wrap items-center gap-2"
                                     >
                                         <span>{{ alias.name }}</span>
                                         <span
-                                            v-if="alias.toonHandle"
-                                            class="font-mono text-[11px] text-base-content/50"
+                                            class="badge badge-ghost badge-xs font-mono text-[11px]"
                                         >
-                                            {{ alias.toonHandle }}
+                                            {{
+                                                formatBattleNetId(alias) ||
+                                                'No Battle.net ID'
+                                            }}
                                         </span>
                                     </div>
                                     <div class="text-xs text-base-content/65">
@@ -544,7 +605,9 @@ async function handleChangePassword() {
                                         class="btn btn-xs btn-primary"
                                         @click="
                                             handleConfirmAlias(
-                                                alias.id || alias.name
+                                                formatBattleNetId(alias) ||
+                                                    alias.id ||
+                                                    alias.name
                                             )
                                         "
                                     >
@@ -555,7 +618,9 @@ async function handleChangePassword() {
                                         class="btn btn-xs btn-ghost"
                                         @click="
                                             handleDismissAlias(
-                                                alias.id || alias.name
+                                                formatBattleNetId(alias) ||
+                                                    alias.id ||
+                                                    alias.name
                                             )
                                         "
                                     >
@@ -563,6 +628,131 @@ async function handleChangePassword() {
                                     </button>
                                 </div>
                             </div>
+                        </div>
+                    </div>
+
+                    <!-- All Other Accounts Seen in Uploaded Replays -->
+                    <div class="space-y-2">
+                        <div
+                            class="flex flex-wrap items-center justify-between gap-2"
+                        >
+                            <h3
+                                class="text-xs font-semibold uppercase tracking-wider text-base-content/70"
+                            >
+                                Other Accounts from Uploaded Replays ({{
+                                    otherDetectedAccounts.length
+                                }})
+                            </h3>
+                            <input
+                                v-if="
+                                    otherDetectedAccounts.length > 0 ||
+                                    accountSearch
+                                "
+                                v-model="accountSearch"
+                                type="search"
+                                placeholder="Filter by name or Battle.net ID..."
+                                class="input input-bordered input-xs w-56"
+                            />
+                        </div>
+                        <p
+                            v-if="otherDetectedAccounts.length === 0"
+                            class="text-xs text-base-content/50"
+                        >
+                            {{
+                                accountSearch
+                                    ? 'No matching accounts found.'
+                                    : 'No additional accounts found in your uploaded replays.'
+                            }}
+                        </p>
+                        <div
+                            v-else
+                            class="overflow-x-auto max-h-72 overflow-y-auto rounded-lg border border-base-content/10"
+                        >
+                            <table class="table table-xs table-pin-rows">
+                                <thead>
+                                    <tr>
+                                        <th>Player Name</th>
+                                        <th>Battle.net ID</th>
+                                        <th>Games</th>
+                                        <th>Races</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr
+                                        v-for="acc in otherDetectedAccounts"
+                                        :key="acc.key"
+                                    >
+                                        <td class="font-semibold">
+                                            <div>{{ acc.name }}</div>
+                                            <div
+                                                v-if="
+                                                    acc.names &&
+                                                    acc.names.length > 1
+                                                "
+                                                class="text-[11px] font-normal text-base-content/55"
+                                            >
+                                                Also:
+                                                {{
+                                                    acc.names
+                                                        .filter(
+                                                            (n) =>
+                                                                n !== acc.name
+                                                        )
+                                                        .join(', ')
+                                                }}
+                                            </div>
+                                        </td>
+                                        <td
+                                            class="font-mono text-xs text-base-content/75"
+                                        >
+                                            {{ formatBattleNetId(acc) || '—' }}
+                                        </td>
+                                        <td class="font-mono">
+                                            {{ acc.games }}
+                                        </td>
+                                        <td class="text-xs">
+                                            {{ acc.races.join(', ') || '—' }}
+                                        </td>
+                                        <td class="text-right whitespace-nowrap">
+                                            <div
+                                                class="inline-flex items-center gap-1"
+                                            >
+                                                <button
+                                                    type="button"
+                                                    class="btn btn-xs btn-primary btn-outline"
+                                                    @click="
+                                                        handleConfirmAlias(
+                                                            formatBattleNetId(
+                                                                acc
+                                                            ) ||
+                                                                acc.id ||
+                                                                acc.name
+                                                        )
+                                                    "
+                                                >
+                                                    Confirm as Mine
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    class="btn btn-xs btn-ghost"
+                                                    @click="
+                                                        handleDismissAlias(
+                                                            formatBattleNetId(
+                                                                acc
+                                                            ) ||
+                                                                acc.id ||
+                                                                acc.name
+                                                        )
+                                                    "
+                                                >
+                                                    Dismiss
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </div>
                     </div>
 
@@ -586,6 +776,20 @@ async function handleChangePassword() {
                                     analysis.inferredPrimary?.name ||
                                     'None (upload replays first)'
                                 }}
+                                <span
+                                    v-if="
+                                        formatBattleNetId(
+                                            analysis.inferredPrimary
+                                        )
+                                    "
+                                    class="font-mono text-xs opacity-75"
+                                >
+                                    ({{
+                                        formatBattleNetId(
+                                            analysis.inferredPrimary
+                                        )
+                                    }})
+                                </span>
                             </span>
                         </p>
                         <div v-else class="overflow-x-auto">
@@ -608,9 +812,9 @@ async function handleChangePassword() {
                                             {{ acc.name }}
                                         </td>
                                         <td
-                                            class="font-mono text-xs text-base-content/60"
+                                            class="font-mono text-xs text-base-content/75"
                                         >
-                                            {{ acc.toonHandle || '—' }}
+                                            {{ formatBattleNetId(acc) || '—' }}
                                         </td>
                                         <td class="font-mono">
                                             {{ acc.games }}
@@ -650,8 +854,8 @@ async function handleChangePassword() {
                         <input
                             v-model="manualAlias"
                             type="text"
-                            placeholder="Add Battle.net name or alias..."
-                            class="input input-bordered input-sm w-64"
+                            placeholder="Add Battle.net ID (e.g. 1-S2-1-123456) or name..."
+                            class="input input-bordered input-sm w-72"
                         />
                         <button type="submit" class="btn btn-sm btn-outline">
                             Add Account

@@ -32,7 +32,7 @@ const winRateSeries = computed(() => [
     {
         key: 'win-rate-hour',
         label: 'Win Rate %',
-        color: '#4fd1c5',
+        color: '#7AD7C9',
         points: activeHours.value.map((h) => ({
             label: h.label,
             value: h.winRate,

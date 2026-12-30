@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { formatDuration } from '../services/sc2Formatters'
 import {
@@ -398,19 +398,19 @@ const mmrComparisonSeries = computed(() =>
                 key: 'my_mmr_min',
                 metric: 'player_mmr_min',
                 label: 'My MMR Min',
-                color: '#4fd1c5',
+                color: '#7AD7C9',
             },
             {
                 key: 'opp_mmr_avg',
                 metric: 'opp_mmr_avg',
                 label: 'Opp MMR Avg',
-                color: '#a3e635',
+                color: '#B5DF8A',
             },
             {
                 key: 'opp_mmr_max',
                 metric: 'opp_mmr_max',
                 label: 'Opp MMR Max',
-                color: '#60a5fa',
+                color: '#8BB8F8',
             },
         ],
     })
@@ -437,13 +437,13 @@ const sqVsUnspentSeries = computed(() =>
                 key: 'sq_avg',
                 metric: 'player_spending_quotient_avg',
                 label: 'My Spending Quotient Avg',
-                color: '#4fd1c5',
+                color: '#7AD7C9',
             },
             {
                 key: 'unspent_avg',
                 metric: 'player_avg_unspent_resources_avg',
                 label: 'My Unspent Resources Avg',
-                color: '#a3e635',
+                color: '#B5DF8A',
             },
         ],
     })
@@ -469,13 +469,13 @@ const supplyWorkersSeries = computed(() =>
                 key: 'supply_block',
                 metric: 'player_supply_block_time_avg',
                 label: 'My Supply Block Time Avg (s)',
-                color: '#f59e0b',
+                color: '#F5C27A',
             },
             {
                 key: 'workers_avg',
                 metric: 'player_workers_avg',
                 label: 'My Workers Avg',
-                color: '#60a5fa',
+                color: '#8BB8F8',
             },
         ],
     })
@@ -507,6 +507,40 @@ const widgetPointsById = computed(() => {
         )
     }
     return map
+})
+
+let statusToastTimer = null
+let errorToastTimer = null
+
+watch(statusMessage, (msg) => {
+    if (statusToastTimer) {
+        clearTimeout(statusToastTimer)
+        statusToastTimer = null
+    }
+    if (msg) {
+        statusToastTimer = setTimeout(() => {
+            statusMessage.value = ''
+            statusToastTimer = null
+        }, 5000)
+    }
+})
+
+watch(errorMessage, (msg) => {
+    if (errorToastTimer) {
+        clearTimeout(errorToastTimer)
+        errorToastTimer = null
+    }
+    if (msg) {
+        errorToastTimer = setTimeout(() => {
+            errorMessage.value = ''
+            errorToastTimer = null
+        }, 8000)
+    }
+})
+
+onBeforeUnmount(() => {
+    if (statusToastTimer) clearTimeout(statusToastTimer)
+    if (errorToastTimer) clearTimeout(errorToastTimer)
 })
 
 async function handleDeleteReplay(replay) {
@@ -764,22 +798,6 @@ onMounted(() => {
                         }}
                         in background…</span
                     >
-                </div>
-
-                <div
-                    v-if="statusMessage"
-                    role="status"
-                    class="alert alert-success py-2 text-sm"
-                >
-                    <span>{{ statusMessage }}</span>
-                </div>
-
-                <div
-                    v-if="errorMessage"
-                    role="alert"
-                    class="alert alert-error py-2 text-sm"
-                >
-                    <span>{{ errorMessage }}</span>
                 </div>
 
                 <div
@@ -1490,6 +1508,43 @@ onMounted(() => {
                     @close="inspectedReplay = null"
                     @delete="handleDeleteReplay"
                 />
+
+                <!-- Toast Notifications -->
+                <div
+                    v-if="statusMessage || errorMessage"
+                    class="toast toast-end toast-bottom z-50 max-w-md"
+                >
+                    <div
+                        v-if="statusMessage"
+                        role="status"
+                        class="alert alert-success py-2.5 text-sm shadow-lg flex items-center justify-between gap-3"
+                    >
+                        <span>{{ statusMessage }}</span>
+                        <button
+                            type="button"
+                            class="btn btn-ghost btn-xs"
+                            aria-label="Dismiss notification"
+                            @click="statusMessage = ''"
+                        >
+                            &times;
+                        </button>
+                    </div>
+                    <div
+                        v-if="errorMessage"
+                        role="alert"
+                        class="alert alert-error py-2.5 text-sm shadow-lg flex items-center justify-between gap-3"
+                    >
+                        <span>{{ errorMessage }}</span>
+                        <button
+                            type="button"
+                            class="btn btn-ghost btn-xs"
+                            aria-label="Dismiss error"
+                            @click="errorMessage = ''"
+                        >
+                            &times;
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
     </div>

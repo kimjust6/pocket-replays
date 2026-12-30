@@ -12,54 +12,54 @@ export default {
     daisyui: {
         themes: [
             {
-                // "Glacier Mist" — blue pastel light theme
+                // "Pastel Mist" — soft airy pastel light theme
                 nord: {
-                    primary: '#2D6392', // rich ocean blue
+                    primary: '#527AA8', // soft denim-periwinkle blue
                     'primary-content': '#ffffff',
-                    secondary: '#5B9ED4', // sky blue — hover/interactive highlight
-                    'secondary-content': '#ffffff',
-                    accent: '#D94F68', // coral rose — warm focal point
-                    'accent-content': '#ffffff',
-                    neutral: '#1C2938',
-                    'neutral-content': '#ffffff',
-                    'base-100': '#EBF2FA', // fresh sky pastel — page bg
-                    'base-200': '#D8E5F3', // medium sky pastel
-                    'base-300': '#ADC7E3', // deeper mist blue — cards, navbar, footer
-                    'base-content': '#13253A', // dark slate navy
-                    info: '#4A8FC2',
-                    'info-content': '#ffffff',
-                    success: '#358A60',
-                    'success-content': '#ffffff',
-                    warning: '#C4923A', // warm golden amber
-                    'warning-content': '#ffffff',
-                    error: '#C05050',
-                    'error-content': '#ffffff',
+                    secondary: '#8CB6E0', // pastel baby blue — hover/interactive highlight
+                    'secondary-content': '#14263C',
+                    accent: '#E58CA3', // pastel blush rose — warm focal point
+                    'accent-content': '#2B1219',
+                    neutral: '#4A5D75',
+                    'neutral-content': '#F8FAFC',
+                    'base-100': '#F3F6FB', // airy cloud pastel — page bg
+                    'base-200': '#E8EEF8', // soft periwinkle mist
+                    'base-300': '#D9E4F5', // pastel powder blue — cards, navbar, footer
+                    'base-content': '#243447', // soft slate navy
+                    info: '#7EB5DF',
+                    'info-content': '#10253A',
+                    success: '#6EC29B',
+                    'success-content': '#0E291C',
+                    warning: '#E6BE70', // pastel butter amber
+                    'warning-content': '#2B1E05',
+                    error: '#E28585',
+                    'error-content': '#2E0F0F',
                 },
             },
             {
-                // "Midnight Studio" — deep navy dark theme
+                // "Pastel Twilight" — soft pastel-on-slate dark theme
                 dark: {
                     'color-scheme': 'dark',
-                    primary: '#5B9BD5', // vivid electric blue — buttons, links
-                    'primary-content': '#06111f',
-                    secondary: '#90C3E8', // pale sky blue — lighter than primary, clear hover target
-                    'secondary-content': '#071624',
-                    accent: '#E8A833', // saffron-amber — warm focal point against cool bg
-                    'accent-content': '#1a1000',
-                    neutral: '#1e2535',
-                    'neutral-content': '#a6adbb',
-                    'base-100': '#0f141c', // deep navy — main bg
-                    'base-200': '#0b0f16', // darker navy
-                    'base-300': '#070a11', // near-black navy — cards, navbar
-                    'base-content': '#b0bdd4', // soft blue-grey text
-                    info: '#5B9BD5',
-                    'info-content': '#06111f',
-                    success: '#5cb88a',
-                    'success-content': '#061a0f',
-                    warning: '#E8A833',
-                    'warning-content': '#1a1000',
-                    error: '#d46b6b',
-                    'error-content': '#200808',
+                    primary: '#93B8E8', // pastel periwinkle blue — buttons, links
+                    'primary-content': '#0F1829',
+                    secondary: '#B4D2F5', // soft powder blue — lighter than primary, clear hover target
+                    'secondary-content': '#0F1829',
+                    accent: '#F2B8C6', // pastel blush pink — warm focal point against cool bg
+                    'accent-content': '#291219',
+                    neutral: '#272D40',
+                    'neutral-content': '#CBD5E8',
+                    'base-100': '#191D2B', // soft twilight slate — main bg
+                    'base-200': '#141824', // deeper twilight slate
+                    'base-300': '#10131D', // dark slate — cards, navbar
+                    'base-content': '#D3DCF0', // soft pastel periwinkle-white text
+                    info: '#8EC5EC',
+                    'info-content': '#0D1E2E',
+                    success: '#8CD4B0',
+                    'success-content': '#0D261A',
+                    warning: '#F2CE85',
+                    'warning-content': '#291E08',
+                    error: '#EE99A0',
+                    'error-content': '#2B1014',
                 },
             },
         ],
