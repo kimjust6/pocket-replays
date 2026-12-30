@@ -125,6 +125,7 @@ function buildLayoutContext(data = {}) {
             staticPages: Object.values(STATIC_PAGES),
             gaMeasurementId: data.gaMeasurementId || '',
             turnstileSiteKey: getConfiguredTurnstileSiteKey(),
+            isViteDev: isViteDevMode(),
         },
     }
 }

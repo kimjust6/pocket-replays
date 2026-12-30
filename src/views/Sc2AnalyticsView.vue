@@ -678,7 +678,6 @@ onMounted(() => {
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
                         <label
-                            v-if="authStore.isAuthenticated"
                             class="btn btn-outline btn-sm cursor-pointer"
                             :class="{ 'btn-accent': isDragging }"
                         >
@@ -692,11 +691,11 @@ onMounted(() => {
                             />
                         </label>
                         <router-link
-                            v-else
+                            v-if="!authStore.isAuthenticated"
                             to="/login"
-                            class="btn btn-outline btn-sm no-underline"
+                            class="btn btn-ghost btn-sm no-underline"
                         >
-                            Sign in to Upload .SC2Replay
+                            Sign in to Save
                         </router-link>
                         <span class="text-xs text-base-content/60">
                             {{ replays.length }} replay{{
@@ -705,7 +704,7 @@ onMounted(() => {
                             {{
                                 authStore.isAuthenticated
                                     ? 'saved in your account (drop files anywhere to upload)'
-                                    : 'loaded (sample preview)'
+                                    : 'loaded in browser (drop files anywhere to process)'
                             }}
                         </span>
                     </div>

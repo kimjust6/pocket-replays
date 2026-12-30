@@ -135,7 +135,7 @@ function validateParsedDataPayload(rawParsedData) {
     }
 }
 
-function validateUploadedReplayFiles(e) {
+function validateUploadedReplayFiles(e, { collectBytes = false } = {}) {
     if (typeof e?.findUploadedFiles !== 'function') return
     let contentType = ''
     try {
@@ -157,11 +157,13 @@ function validateUploadedReplayFiles(e) {
         uploaded = e.findUploadedFiles('replayFile') || []
     } catch (err) {
         if (/multipart\/form-data/i.test(String(err?.message || err || ''))) {
-            return { uploadedCount: 0, hash: '' }
+            return { uploadedCount: 0, hash: '', bytes: null, filename: '' }
         }
         throw err
     }
     let computedHash = ''
+    let collectedBytes = null
+    let collectedFilename = ''
     for (const file of uploaded) {
         const size = Number(file?.size || 0)
         const origName = String(file?.originalName || file?.name || '')
@@ -177,6 +179,8 @@ function validateUploadedReplayFiles(e) {
             const reader = file.reader.open()
             try {
                 const hasher = !computedHash ? new Sha256() : null
+                const needFullBytes = collectBytes && !collectedBytes
+                const fullBuf = needFullBytes ? new Uint8Array(size) : null
                 let headerBuf = new Uint8Array(Math.min(size, 65536))
                 let headerLen = 0
                 let totalRead = 0
@@ -186,6 +190,9 @@ function validateUploadedReplayFiles(e) {
                     const n = reader.read(buf)
                     if (!n || n <= 0) break
                     const slice = n === buf.length ? buf : buf.subarray(0, n)
+                    if (fullBuf && totalRead + slice.length <= fullBuf.length) {
+                        fullBuf.set(slice, totalRead)
+                    }
                     if (headerLen < headerBuf.length) {
                         const copyLen = Math.min(
                             slice.length,
@@ -243,6 +250,13 @@ function validateUploadedReplayFiles(e) {
                 if (hasher && totalRead > 0) {
                     computedHash = hasher.digestHex()
                 }
+                if (fullBuf && totalRead > 0) {
+                    collectedBytes =
+                        totalRead === fullBuf.length
+                            ? fullBuf
+                            : fullBuf.subarray(0, totalRead)
+                    collectedFilename = origName
+                }
             } finally {
                 if (typeof reader.close === 'function') {
                     reader.close()
@@ -250,7 +264,12 @@ function validateUploadedReplayFiles(e) {
             }
         }
     }
-    return { uploadedCount: uploaded.length, hash: computedHash }
+    return {
+        uploadedCount: uploaded.length,
+        hash: computedHash,
+        bytes: collectedBytes,
+        filename: collectedFilename,
+    }
 }
 
 function findDuplicateReplayRecords(records) {
@@ -537,6 +556,31 @@ function computeMissingReplayHashes(records, deps = {}) {
     return updatedRecords
 }
 
+function loadServerParser() {
+    if (typeof __hooks !== 'undefined' && __hooks) {
+        return require(`${__hooks}/lib/sc2ServerParser.js`)
+    }
+    return require('../../lib/sc2ServerParser.js')
+}
+
+function parseReplayOnServer(bytes, filename, hash = '') {
+    if (!bytes || bytes.length === 0) {
+        throw new BadRequestError('Uploaded replay file is empty.')
+    }
+    const { parseReplayBuffer } = loadServerParser()
+    const safeName = sanitizeReplayRecordFilename(filename)
+    let parsed
+    try {
+        parsed = parseReplayBuffer(bytes, safeName)
+    } catch (err) {
+        throw new BadRequestError(
+            err?.message || 'Unable to parse .SC2Replay file on server.'
+        )
+    }
+    const computedHash = hash || sha256Hex(bytes)
+    return Object.assign({}, parsed, { hash: computedHash })
+}
+
 function validateReplayWrite(e, { isCreate = false } = {}) {
     if (isCreate || e.record.get('filename')) {
         e.record.set(
@@ -545,10 +589,53 @@ function validateReplayWrite(e, { isCreate = false } = {}) {
         )
     }
 
-    const hash = String(e.record.get('hash') || '')
+    let hash = String(e.record.get('hash') || '')
         .trim()
         .toLowerCase()
-    const replayKey = String(e.record.get('replayKey') || '').trim()
+    let replayKey = String(e.record.get('replayKey') || '').trim()
+
+    let rawParsedData =
+        typeof e.record.getString === 'function'
+            ? e.record.getString('parsedData')
+            : e.record.get('parsedData')
+
+    const needsServerParse =
+        isCreate &&
+        (!replayKey ||
+            rawParsedData === undefined ||
+            rawParsedData === null ||
+            rawParsedData === '')
+
+    const uploadResult = validateUploadedReplayFiles(e, {
+        collectBytes: needsServerParse,
+    })
+
+    if (needsServerParse && uploadResult?.bytes) {
+        const parsed = parseReplayOnServer(
+            uploadResult.bytes,
+            uploadResult.filename || e.record.get('filename'),
+            uploadResult.hash || hash
+        )
+        replayKey = String(parsed.id || '').trim()
+        hash = String(parsed.hash || '').trim().toLowerCase()
+        const safeName = sanitizeReplayRecordFilename(
+            parsed.filename || uploadResult.filename || e.record.get('filename')
+        )
+        rawParsedData = JSON.stringify(parsed)
+        e.record.set('replayKey', replayKey)
+        e.record.set('hash', hash)
+        e.record.set('filename', safeName)
+        e.record.set('mapName', parsed.mapName || 'Unknown Map')
+        e.record.set('expansion', parsed.expansion || 'LotV')
+        e.record.set('releaseString', parsed.releaseString || '')
+        e.record.set('build', Number(parsed.build ?? 0))
+        e.record.set('gameType', parsed.gameType || '1v1')
+        e.record.set('category', parsed.category || 'AutoMM')
+        e.record.set('region', parsed.region || 'GLOBAL')
+        e.record.set('durationSeconds', Number(parsed.durationSeconds ?? 0))
+        e.record.set('replayDate', parsed.date || new Date().toISOString())
+        e.record.set('parsedData', rawParsedData)
+    }
 
     if (isCreate && !replayKey) {
         throw new BadRequestError('Replay record is missing replayKey.')
@@ -560,10 +647,6 @@ function validateReplayWrite(e, { isCreate = false } = {}) {
         e.record.set('hash', hash)
     }
 
-    const rawParsedData =
-        typeof e.record.getString === 'function'
-            ? e.record.getString('parsedData')
-            : e.record.get('parsedData')
     if (
         isCreate ||
         (rawParsedData !== undefined &&
@@ -573,7 +656,6 @@ function validateReplayWrite(e, { isCreate = false } = {}) {
         validateParsedDataPayload(rawParsedData)
     }
 
-    const uploadResult = validateUploadedReplayFiles(e)
     const effectiveHash = uploadResult?.hash ? uploadResult.hash : hash
     if (effectiveHash) {
         e.record.set('hash', effectiveHash)
@@ -587,6 +669,7 @@ module.exports = Object.assign({}, replayLibrary, {
     validateServerMpqHeader,
     validateParsedDataPayload,
     validateUploadedReplayFiles,
+    parseReplayOnServer,
     validateReplayWrite,
     findDuplicateReplayRecords,
     readStoredReplayBytes,

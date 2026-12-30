@@ -399,6 +399,41 @@ routerAdd('POST', '/api/replays/prune-duplicates', (e) => {
     })
 })
 
+// Parse an uploaded .SC2Replay file on the server (used for guest/transient replay processing)
+routerAdd('POST', '/api/replays/parse', (e) => {
+    try {
+        e.response.header().set('Cache-Control', 'no-store')
+    } catch (_) {}
+    const { getClientIp, isAuthRateLimited } = require(
+        `${__hooks}/pages/utils/turnstile.js`
+    )
+    const clientIp = getClientIp(e)
+    if (isAuthRateLimited('parse_replay', clientIp, 60)) {
+        return e.json(429, {
+            message: 'Too many replay parse requests. Please wait a moment.',
+        })
+    }
+    const {
+        validateUploadedReplayFiles,
+        parseReplayOnServer,
+    } = require(`${__hooks}/pages/utils/replayValidation.js`)
+    const uploadResult = validateUploadedReplayFiles(e, { collectBytes: true })
+    if (!uploadResult?.bytes) {
+        return e.json(400, {
+            message: 'Please attach a valid .SC2Replay file.',
+        })
+    }
+    const replay = parseReplayOnServer(
+        uploadResult.bytes,
+        uploadResult.filename,
+        uploadResult.hash
+    )
+    return e.json(200, {
+        ok: true,
+        replay,
+    })
+})
+
 // Fetch top replay uploaders and replay type breakdowns (indexed SQL aggregation)
 routerAdd('GET', '/api/replays/leaderboard', (e) => {
     try {

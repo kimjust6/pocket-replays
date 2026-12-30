@@ -161,6 +161,17 @@
 
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
+            if (appCfg.isViteDev) {
+                navigator.serviceWorker
+                    .getRegistrations()
+                    .then(function (regs) {
+                        regs.forEach(function (reg) {
+                            reg.unregister()
+                        })
+                    })
+                    .catch(function () {})
+                return
+            }
             navigator.serviceWorker.register('/sw.js').catch(function () {})
         })
     }

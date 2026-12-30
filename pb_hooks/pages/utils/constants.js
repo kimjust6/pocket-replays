@@ -129,16 +129,24 @@ const STATIC_PAGES = {
         heading: 'Privacy Policy',
         sections: [
             {
-                title: 'Replay Processing',
-                body: 'Selected .SC2Replay files are parsed locally in-browser and are not uploaded or stored on our servers.',
+                title: 'Replay Processing & Cloud Storage',
+                body: 'Selected .SC2Replay files are uploaded to our server for validation and parsing. For guest sessions, parsed match data is returned directly to your browser without saving the replay to the database. When you sign in to an account, uploaded .SC2Replay files, parsed match summaries, detailed timeline/event records, and player index data (including Battle.net toonHandle identifiers and in-game names) are saved to your PocketBase account library until you delete them.',
+            },
+            {
+                title: 'Accounts, Public Profiles & Leaderboard',
+                body: 'Account registration collects your email address, password (hashed by PocketBase), optional display name, and Battle.net account alias preferences. The public Upload Leaderboard and Player Wrapped Profile pages display aggregated match statistics and safe display names (resolved from your display name or confirmed Battle.net alias) without exposing your email address. Individual replays remain private unless shared publicly.',
+            },
+            {
+                title: 'Cookies, Local Storage & Session Storage',
+                body: 'A functional theme cookie and localStorage entry ("dark" or "nord") preserve your selected color theme. When signed in, PocketBase stores your authentication session in browser storage. Additional localStorage entries save your analytics dashboard layout and Battle.net alias preferences, while sessionStorage holds temporary filter/navigation state and asset-reload guards.',
             },
             {
                 title: 'Analytics & Telemetry',
-                body: 'This site uses Google Analytics 4 with IP anonymization enabled (anonymize_ip) and Google Signals / ad personalization disabled.',
+                body: 'This site uses Google Analytics 4 (client-side gtag.js and server-side Measurement Protocol) with IP anonymization enabled (anonymize_ip: true) and Google Signals and ad personalization disabled. Search terms are sanitized to remove HTML tags, email addresses, credentials, and URL tokens before being logged or sent to analytics.',
             },
             {
-                title: 'Cookies & Local Storage',
-                body: 'A functional theme preference cookie and localStorage entry ("dark" or "nord") are stored to preserve your selected color theme across visits.',
+                title: 'Security, Bot Protection & Feedback',
+                body: 'Sign-in, registration, password reset, and feedback endpoints use Cloudflare Turnstile verification (when configured) and in-memory IP rate limiting to prevent automated abuse. Suggestions and bug reports submitted via the feedback form are stored on our server with your submitted text and sanitized page metadata.',
             },
         ],
     },

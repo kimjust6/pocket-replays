@@ -3,15 +3,14 @@ import { storeToRefs } from 'pinia'
 import { SAMPLE_REPLAYS, loadSampleReplay } from '../services/sc2Formatters'
 import { parseReplayInBackground } from '../services/replayWorkerClient'
 import {
-    computeReplayHash,
     deleteReplayFromDb,
     fetchUserReplays,
+    parseReplayOnServer,
     saveReplayToDb,
     updateReplayParsedData,
 } from '../services/replayStorageService'
 import {
     MAX_UPLOAD_BATCH_SIZE,
-    validateReplayBuffer,
     validateReplayFile,
 } from '../services/replayUploadValidator'
 import { trackReplayAnalyzed } from '../services/analyticsService'
@@ -170,22 +169,15 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
         const files = Array.from(fileList || [])
         if (files.length === 0) return
 
-        if (!authStore.isAuthenticated || !authStore.user?.id) {
-            errorMessage.value =
-                'Please log in or create an account to upload and save replays to your library.'
-            return
-        }
-
-        if (files.length > MAX_UPLOAD_BATCH_SIZE) {
-            errorMessage.value = `Too many files selected (${files.length}). Please upload up to ${MAX_UPLOAD_BATCH_SIZE} replays at a time.`
-            return
-        }
+        const isSignedIn = Boolean(
+            authStore.isAuthenticated && authStore.user?.id
+        )
+        const userId = isSignedIn ? authStore.user.id : null
 
         errorMessage.value = ''
         backgroundQueueCount.value += files.length
         statusMessage.value = `Queued ${backgroundQueueCount.value} replay${backgroundQueueCount.value === 1 ? '' : 's'} for background processing…`
 
-        const userId = authStore.user.id
         const job = queueChain.then(async () => {
             let savedCount = 0
             let skippedCount = 0
@@ -199,100 +191,114 @@ export function useReplayLibrary({ authStore, onReplaysChanged }) {
                 if (r.id) knownKeys.add(r.id)
             }
             try {
-                let nextIndex = 0
-                const workerCount = Math.min(4, files.length)
-                await Promise.all(
-                    Array.from({ length: workerCount }, async () => {
-                        while (nextIndex < files.length) {
-                            const file = files[nextIndex++]
-                            if (
-                                !authStore.isAuthenticated ||
-                                authStore.user?.id !== userId
-                            ) {
-                                processedCount += 1
-                                backgroundQueueCount.value = Math.max(
-                                    0,
-                                    backgroundQueueCount.value - 1
-                                )
-                                continue
-                            }
-                            try {
-                                const preCheck = await validateReplayFile(file)
-                                if (!preCheck.ok) {
-                                    rejectedErrors.push(preCheck.error)
-                                    continue
-                                }
-
-                                const buffer = await file.arrayBuffer()
-                                const bufCheck = validateReplayBuffer(
-                                    buffer,
-                                    preCheck.filename
-                                )
-                                if (!bufCheck.ok) {
-                                    rejectedErrors.push(bufCheck.error)
-                                    continue
-                                }
-
-                                const hash = await computeReplayHash(buffer)
-                                if (knownHashes.has(hash)) {
-                                    skippedCount += 1
-                                    continue
-                                }
-                                knownHashes.add(hash)
-
-                                const parsed = await parseReplayInBackground(
-                                    buffer,
-                                    preCheck.filename
-                                )
+                for (
+                    let batchStart = 0;
+                    batchStart < files.length;
+                    batchStart += MAX_UPLOAD_BATCH_SIZE
+                ) {
+                    const batch = files.slice(
+                        batchStart,
+                        batchStart + MAX_UPLOAD_BATCH_SIZE
+                    )
+                    let nextIndex = 0
+                    const workerCount = Math.min(4, batch.length)
+                    await Promise.all(
+                        Array.from({ length: workerCount }, async () => {
+                            while (nextIndex < batch.length) {
+                                const file = batch[nextIndex++]
                                 if (
-                                    !authStore.isAuthenticated ||
-                                    authStore.user?.id !== userId
+                                    isSignedIn &&
+                                    (!authStore.isAuthenticated ||
+                                        authStore.user?.id !== userId)
                                 ) {
+                                    processedCount += 1
+                                    backgroundQueueCount.value = Math.max(
+                                        0,
+                                        backgroundQueueCount.value - 1
+                                    )
                                     continue
                                 }
-                                if (knownKeys.has(parsed.id)) {
-                                    skippedCount += 1
-                                    continue
+                                try {
+                                    const preCheck =
+                                        await validateReplayFile(file)
+                                    if (!preCheck.ok) {
+                                        rejectedErrors.push(preCheck.error)
+                                        continue
+                                    }
+
+                                    if (isSignedIn) {
+                                        const result = await saveReplayToDb({
+                                            userId,
+                                            file,
+                                        })
+                                        if (
+                                            !authStore.isAuthenticated ||
+                                            authStore.user?.id !== userId
+                                        ) {
+                                            continue
+                                        }
+                                        if (result.duplicate) {
+                                            skippedCount += 1
+                                            if (result.replay) {
+                                                replayStore.addReplay(
+                                                    result.replay
+                                                )
+                                            }
+                                            continue
+                                        }
+                                        replayStore.addReplay(result.replay)
+                                        savedCount += 1
+                                        trackReplayAnalyzed(
+                                            result.replay?.mapName,
+                                            result.replay?.gameType
+                                        )
+                                    } else {
+                                        const parsed =
+                                            await parseReplayOnServer(file)
+                                        if (
+                                            (parsed.hash &&
+                                                knownHashes.has(parsed.hash)) ||
+                                            knownKeys.has(parsed.id)
+                                        ) {
+                                            skippedCount += 1
+                                            continue
+                                        }
+                                        if (parsed.hash) {
+                                            knownHashes.add(parsed.hash)
+                                        }
+                                        knownKeys.add(parsed.id)
+                                        replayStore.addReplay(parsed)
+                                        savedCount += 1
+                                        trackReplayAnalyzed(
+                                            parsed.mapName,
+                                            parsed.gameType
+                                        )
+                                    }
+                                } catch (fileErr) {
+                                    rejectedErrors.push(
+                                        fileErr?.message ||
+                                            `Failed to process "${file?.name || 'file'}".`
+                                    )
+                                } finally {
+                                    processedCount += 1
+                                    backgroundQueueCount.value = Math.max(
+                                        0,
+                                        backgroundQueueCount.value - 1
+                                    )
                                 }
-                                knownKeys.add(parsed.id)
-                                const result = await saveReplayToDb({
-                                    userId,
-                                    file,
-                                    buffer,
-                                    parsed,
-                                    hash,
-                                })
-                                if (result.duplicate) {
-                                    skippedCount += 1
-                                    replayStore.addReplay(result.replay)
-                                    continue
-                                }
-                                replayStore.addReplay(result.replay)
-                                savedCount += 1
-                                trackReplayAnalyzed(
-                                    parsed.mapName,
-                                    parsed.gameType
-                                )
-                            } catch (fileErr) {
-                                rejectedErrors.push(
-                                    fileErr?.message ||
-                                        `Failed to process "${file?.name || 'file'}".`
-                                )
-                            } finally {
-                                processedCount += 1
-                                backgroundQueueCount.value = Math.max(
-                                    0,
-                                    backgroundQueueCount.value - 1
-                                )
                             }
-                        }
-                    })
-                )
+                        })
+                    )
+                }
                 if (typeof onReplaysChanged === 'function') onReplaysChanged()
                 if (savedCount > 0) {
-                    statusMessage.value = `Saved ${savedCount} replay${savedCount === 1 ? '' : 's'} to your account${skippedCount ? ` (${skippedCount} duplicate skipped)` : ''}.`
+                    statusMessage.value = isSignedIn
+                        ? `Saved ${savedCount} replay${savedCount === 1 ? '' : 's'} to your account${skippedCount ? ` (${skippedCount} duplicate skipped)` : ''}.`
+                        : `Processed ${savedCount} replay${savedCount === 1 ? '' : 's'} in your browser${skippedCount ? ` (${skippedCount} duplicate skipped)` : ''}.`
                 } else if (skippedCount > 0) {
-                    statusMessage.value = `${skippedCount} duplicate replay${skippedCount === 1 ? '' : 's'} already in your account.`
+                    statusMessage.value = isSignedIn
+                        ? `${skippedCount} duplicate replay${skippedCount === 1 ? '' : 's'} already in your account.`
+                        : `${skippedCount} duplicate replay${skippedCount === 1 ? '' : 's'} already loaded.`
                 }
                 if (rejectedErrors.length > 0) {
                     errorMessage.value =

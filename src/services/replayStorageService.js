@@ -330,8 +330,36 @@ export async function findDuplicateReplay(
     return existing ? mapRecordToReplay(existing) : null
 }
 
+export async function parseReplayOnServer(file, { fetchImpl = fetch } = {}) {
+    if (!file) {
+        throw new Error('No .SC2Replay file provided.')
+    }
+    const meta = validateReplayFileMeta(file)
+    if (!meta.ok) {
+        throw new Error(meta.error)
+    }
+
+    const formData = new FormData()
+    formData.append('replayFile', file)
+
+    const res = await fetchImpl('/api/replays/parse', {
+        method: 'POST',
+        body: formData,
+    })
+    let data = null
+    try {
+        data = await res.json()
+    } catch (_) {}
+    if (!res.ok || !data?.replay) {
+        throw new Error(
+            data?.message || `Server failed to parse "${meta.filename}".`
+        )
+    }
+    return data.replay
+}
+
 export async function saveReplayToDb(
-    { userId, file, buffer = null, parsed, hash = '' },
+    { userId, file, buffer = null, parsed = null, hash = '' },
     { pbClient = pb } = {}
 ) {
     if (!userId) {
@@ -346,6 +374,32 @@ export async function saveReplayToDb(
     if (buffer) {
         const bufCheck = validateReplayBuffer(buffer, safeFilename)
         if (!bufCheck.ok) throw new Error(bufCheck.error)
+    }
+
+    // Server-side parsing path: upload raw .SC2Replay file and let PocketBase parse & store it
+    if (!parsed) {
+        if (!file) {
+            throw new Error('No .SC2Replay file provided for server upload.')
+        }
+        const formData = new FormData()
+        formData.append('user', userId)
+        formData.append('filename', safeFilename)
+        formData.append('replayFile', file)
+
+        try {
+            const record = await pbClient.collection('replays').create(formData)
+            const fileToken = await getProtectedFileToken({ pbClient })
+            return {
+                duplicate: false,
+                replay: mapRecordToReplay(record, fileToken),
+            }
+        } catch (err) {
+            const msg = String(err?.response?.message || err?.message || '')
+            if (/duplicate replay/i.test(msg)) {
+                return { duplicate: true, replay: null }
+            }
+            throw err
+        }
     }
 
     let replayHash = hash
