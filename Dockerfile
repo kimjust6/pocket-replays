@@ -9,7 +9,7 @@ COPY . .
 RUN npm run build
 
 # Stage 2: Build Go PocketBase server (always pulling latest PocketBase by default)
-FROM golang:1.23-alpine AS go-builder
+FROM golang:1.27-alpine AS go-builder
 ARG POCKETBASE_VERSION=latest
 WORKDIR /src
 RUN apk add --no-cache git ca-certificates
